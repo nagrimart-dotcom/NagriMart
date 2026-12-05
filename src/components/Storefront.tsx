@@ -1,8 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { Search, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import {
-  BANNER_LOGO_URL,
+  ArrowRight,
+  ChevronDown,
+  Globe,
+  HelpCircle,
+  Home,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  User as UserIcon,
+  Utensils,
+  X,
+} from 'lucide-react';
+import {
   BG_PATTERN_URL,
   CAT_HI,
   DELIVERY_CHARGE,
@@ -18,6 +32,10 @@ import {
 } from '../data/nagriData';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
+import { NagriBrandLogo } from './NagriBrandLogo';
+import { HomeSection } from './HomeSection';
+import { SiteFooter } from './SiteFooter';
+import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 type ViewState =
   | { v: 'home' }
@@ -62,7 +80,7 @@ export function Storefront({
   onOpenLogin,
   onOpenAccount,
 }: StorefrontProps) {
-  const { user, profile, updateUserProfile } = useAuth();
+  const { user, profile, signOut, updateUserProfile } = useAuth();
   const [view, setView] = useState<ViewState>(() =>
     typeof window !== 'undefined' ? parsePathToView(window.location.pathname) : { v: 'home' }
   );
@@ -80,14 +98,10 @@ export function Storefront({
     }
   });
 
-  const [showHow, setShowHow] = useState<boolean>(() => {
-    try {
-      return !localStorage.getItem('nm_help_seen');
-    } catch {
-      return false;
-    }
-  });
+  const [showHow, setShowHow] = useState<boolean>(false);
   const [showCart, setShowCart] = useState(false);
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [previewItem, setPreviewItem] = useState<{
     shopId: 'fv' | 'sw' | 'grocery';
     item: MenuItem;
@@ -107,6 +121,27 @@ export function Storefront({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickKeyRef = useRef<string | null>(null);
   const customCounterRef = useRef(0);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setShowProfileMenu(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowProfileMenu(false);
+        setShowDrawer(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -432,63 +467,48 @@ export function Storefront({
 
   return (
     <div
-      className="min-h-screen w-full bg-[#fff7ea] text-[#2a1d12] pb-24"
+      className={`min-h-screen w-full bg-[#FFF7E9] text-[#092C68] flex flex-col overflow-x-clip ${
+        totals.n > 0 ? 'pb-16' : ''
+      }`}
       style={{
-        backgroundImage: `linear-gradient(rgba(255, 247, 234, 0.72), rgba(255, 247, 234, 0.80)), url(${BG_PATTERN_URL})`,
+        backgroundImage: `linear-gradient(rgba(255, 247, 233, 0.88), rgba(255, 247, 233, 0.92)), url(${BG_PATTERN_URL})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center top',
-        backgroundAttachment: 'fixed',
       }}
     >
-      {/* Top Banner with Logo */}
-      <div className="bg-white/90 border-b border-[#eadfce] py-2 px-4 flex items-center justify-center">
-        {!brokenImages['banner'] ? (
-          <img
-            src={BANNER_LOGO_URL}
-            alt="Nagri Mart"
-            referrerPolicy="no-referrer"
-            onError={() => setBrokenImages((p) => ({ ...p, banner: true }))}
-            className="h-12 sm:h-16 w-auto object-contain"
-          />
-        ) : (
-          <span className="font-display font-extrabold text-xl text-[#0b2a6b]">
-            {t('brand')}
-          </span>
-        )}
-      </div>
+      {/* Integrated Navy Header matching reference design */}
+      <header className="sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+          {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowDrawer(true)}
+              aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open navigation menu'}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+            >
+              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
+            </button>
 
-      {/* Sticky 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#0b2a6b] text-white border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Brand Title / Shop Title */}
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-            {currentShop && currentShop.logo && !brokenImages[`logo_${currentShop.id}`] && (
-              <img
-                src={currentShop.logo}
-                alt={shopName(currentShop)}
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setBrokenImages((p) => ({ ...p, [`logo_${currentShop.id}`]: true }))
-                }
-                className="w-8 h-8 rounded-full bg-white object-cover shrink-0"
-              />
-            )}
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
-              className="font-display font-bold text-base sm:text-lg tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-white rounded-lg"
             >
-              {currentShop ? shopName(currentShop) : t('brand')}
+              <NagriBrandLogo
+                lang={lang}
+                subtitle={currentShop ? shopName(currentShop) : null}
+              />
             </button>
           </div>
 
-          {/* Zone 2: Concise single-line nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-white/85">
+          {/* Center: Desktop Primary Navigation */}
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-white/85">
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view.v === 'home' ? 'text-white underline underline-offset-4' : ''
+                view.v === 'home' ? 'text-[#FF8500] font-semibold' : ''
               }`}
             >
               {lang === 'hi' ? 'होम' : 'Home'}
@@ -498,7 +518,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'rests' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery')
-                  ? 'text-white underline underline-offset-4'
+                  ? 'text-[#FF8500] font-semibold'
                   : ''
               }`}
             >
@@ -509,7 +529,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'shop', s: 'grocery' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'shop' && view.s === 'grocery'
-                  ? 'text-white underline underline-offset-4'
+                  ? 'text-[#FF8500] font-semibold'
                   : ''
               }`}
             >
@@ -520,51 +540,121 @@ export function Storefront({
               onClick={() => setShowHow(true)}
               className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {lang === 'hi' ? 'ऑर्डर कैसे करें' : 'How to order'}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleLang}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {lang === 'hi' ? 'EN' : 'हिन्दी'}
+              {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order'}
             </button>
           </nav>
 
-          {/* Zone 3: Single primary action (Account / Sign In) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Language Toggle + User Profile Dropdown / Sign In */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onToggleLang}
-              className="md:hidden px-2.5 py-1.5 rounded-lg border border-white/25 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={lang === 'hi' ? 'Switch to English' : 'हिन्दी में बदलें'}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {lang === 'hi' ? 'EN' : 'हिं'}
             </button>
+
             {user && profile ? (
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ff8a00] text-white text-xs sm:text-sm font-semibold hover:bg-[#e57c00] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {profile.photoURL ? (
-                  <img
-                    src={profile.photoURL}
-                    alt={profile.displayName}
-                    referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover"
+              <div className="relative" ref={profileMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileMenu((prev) => !prev)}
+                  aria-expanded={showProfileMenu}
+                  aria-haspopup="menu"
+                  className="h-9 sm:h-10 pl-1.5 pr-2 sm:pr-2.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {profile.photoURL ? (
+                    <img
+                      src={profile.photoURL}
+                      alt={profile.displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-7 rounded-full object-cover border border-white/40 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-7 h-7 rounded-full bg-[#FF8500] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                      {profile.displayName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="hidden min-[360px]:inline max-w-[70px] sm:max-w-[115px] truncate">
+                    {profile.displayName.split(' ')[0]}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/80 transition-transform duration-150 ${
+                      showProfileMenu ? 'rotate-180' : ''
+                    }`}
                   />
-                ) : (
-                  <UserIcon className="w-4 h-4" />
+                </button>
+
+                {showProfileMenu && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-64 rounded-2xl bg-white text-[#092C68] border border-[#EADFCB] shadow-[0_16px_40px_rgba(9,44,104,0.20)] py-2 z-50 nm-fade-up"
+                  >
+                    <div className="px-4 py-2.5 border-b border-[#EADFCB]">
+                      <div className="font-display font-bold text-sm truncate">
+                        {profile.displayName}
+                      </div>
+                      <div className="text-xs text-[#666666] truncate">{profile.email}</div>
+                      {(profile.address || profile.phone) && (
+                        <div className="text-[11px] text-[#666666] mt-1 truncate">
+                          {[profile.phone, profile.address].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onOpenAccount();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF7E9] flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <UserIcon className="w-4 h-4 text-[#092C68]" />
+                      <span>
+                        {lang === 'hi' ? 'प्रोफ़ाइल और ऑर्डर' : 'Profile & Orders'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onToggleLang();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF7E9] flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 text-[#FF8500]" />
+                      <span>
+                        {lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}
+                      </span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#EADFCB]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        void signOut();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-700 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{lang === 'hi' ? 'साइन आउट' : 'Sign out'}</span>
+                    </button>
+                  </div>
                 )}
-                <span className="max-w-[110px] truncate">
-                  {profile.displayName.split(' ')[0]}
-                </span>
-              </button>
+              </div>
             ) : (
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#ff8a00] text-white text-xs sm:text-sm font-semibold hover:bg-[#e57c00] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-9 sm:h-10 px-3.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <UserIcon className="w-4 h-4" />
                 <span>{lang === 'hi' ? 'साइन इन' : 'Sign in'}</span>
@@ -573,22 +663,22 @@ export function Storefront({
           </div>
         </div>
 
-        {/* Sub-bar when inside a shop/category for Back + Search */}
+        {/* Sub-bar when browsing Restaurants / Shop Categories / Items */}
         {(view.v !== 'home' || (currentShop && currentShop.menu.length > 0)) && (
-          <div className="bg-[#082052] border-t border-white/10">
+          <div className="bg-[#072152] border-t border-white/10">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-3">
               {view.v !== 'home' && (
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#ff8a00] text-white text-xs font-bold hover:bg-[#e57c00] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#FF8500] text-white text-xs font-bold hover:bg-[#e57800] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t('back')}
                 </button>
               )}
               {currentShop && currentShop.menu.length > 0 && (
                 <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[#7a6a5a] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={searchQuery}
@@ -597,7 +687,7 @@ export function Storefront({
                       ? t('searchG')
                       : t('searchR')
                     ).replace('{n}', shopName(currentShop))}
-                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-white text-sm text-[#2a1d12] placeholder-[#7a6a5a] border-0 outline-none"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white text-base sm:text-sm text-[#092C68] placeholder-[#666666] border-0 outline-none"
                   />
                 </div>
               )}
@@ -606,120 +696,203 @@ export function Storefront({
         )}
       </header>
 
-      {/* Main Content Container */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        {/* HOME VIEW */}
-        {view.v === 'home' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0b2a6b]">
-                  {t('whatOrder')}
-                </h1>
-                <p className="text-sm text-[#7a6a5a] mt-1">
-                  {lang === 'hi'
-                    ? 'रेस्टोरेंट और किराना सामान चुनें, और सीधे WhatsApp पर ऑर्डर करें।'
-                    : 'Choose local restaurants or daily groceries and send your order directly on WhatsApp.'}
-                </p>
-              </div>
-              {!user && (
+      {/* Slide-out Hamburger Navigation Drawer */}
+      {showDrawer && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDrawer(false);
+          }}
+        >
+          <aside className="w-80 max-w-[85vw] bg-white h-full flex flex-col justify-between shadow-2xl nm-fade-up">
+            <div>
+              <div className="bg-[#092C68] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <NagriBrandLogo lang={lang} />
                 <button
                   type="button"
-                  onClick={onOpenLogin}
-                  className="text-sm font-semibold text-[#0b2a6b] underline underline-offset-4 hover:text-[#ff8a00] cursor-pointer"
+                  onClick={() => setShowDrawer(false)}
+                  aria-label="Close menu"
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
-                  {lang === 'hi'
-                    ? 'ऑर्डर सेव करने के लिए Google से साइन इन करें'
-                    : 'Sign in with Google to save orders'}
+                  <X className="w-5 h-5" />
                 </button>
-              )}
+              </div>
+
+              <nav className="p-4 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'home' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'home'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <Home className="w-4 h-4 text-[#FF8500]" />
+                  <span>{lang === 'hi' ? 'होम' : 'Home'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'rests' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery')
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Utensils className="w-4 h-4 text-[#FF8500]" />
+                    <span>{t('restaurants')}</span>
+                  </span>
+                  <span className="text-xs text-[#666666] tabular-nums">
+                    {RESTAURANTS.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'shop', s: 'grocery' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'shop' && view.s === 'grocery'
+                      ? 'bg-[#EBF5FF] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <ShoppingCart className="w-4 h-4 text-[#1685E8]" />
+                    <span>{t('grocery')}</span>
+                  </span>
+                  <span className="text-xs text-[#666666] tabular-nums">
+                    {SHOPS.grocery.menu.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    setShowHow(true);
+                  }}
+                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#EBF5FF] transition-colors cursor-pointer"
+                >
+                  <HelpCircle className="w-4 h-4 text-[#1685E8]" />
+                  <span>{lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}</span>
+                </button>
+
+                <div className="my-3 border-t border-[#EADFCB]" />
+
+                {user && profile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDrawer(false);
+                      onOpenAccount();
+                    }}
+                    className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                  >
+                    <UserIcon className="w-4 h-4 text-[#092C68]" />
+                    <span>{lang === 'hi' ? 'मेरा अकाउंट और ऑर्डर' : 'My Account & Orders'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDrawer(false);
+                      onOpenLogin();
+                    }}
+                    className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                  >
+                    <UserIcon className="w-4 h-4 text-[#FF8500]" />
+                    <span>{lang === 'hi' ? 'Google से साइन इन करें' : 'Sign in with Google'}</span>
+                  </button>
+                )}
+              </nav>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <button
-                type="button"
-                onClick={() => navigate({ v: 'rests' })}
-                className="bg-white border-2 border-[#eadfce] hover:border-[#ff8a00] rounded-2xl p-6 text-left transition-all hover:-translate-y-0.5 cursor-pointer flex items-center gap-5"
+            <div className="p-4 border-t border-[#EADFCB] space-y-2.5 bg-[#FFF7E9]">
+              <a
+                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
-                <span className="text-5xl shrink-0" aria-hidden="true">
-                  🍽️
-                </span>
-                <div>
-                  <div className="font-display text-xl font-bold text-[#0b2a6b]">
-                    {t('restaurants')}
-                  </div>
-                  <div className="text-sm text-[#7a6a5a] mt-1">
-                    {countLabel(RESTAURANTS.length, 'restaurant')}
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate({ v: 'shop', s: 'grocery' })}
-                className="bg-white border-2 border-[#eadfce] hover:border-[#3d7a3a] rounded-2xl p-6 text-left transition-all hover:-translate-y-0.5 cursor-pointer flex items-center gap-5"
-              >
-                <span className="text-5xl shrink-0" aria-hidden="true">
-                  🛒
-                </span>
-                <div>
-                  <div className="font-display text-xl font-bold text-[#0b2a6b]">
-                    {t('grocery')}
-                  </div>
-                  <div className="text-sm text-[#7a6a5a] mt-1">
-                    {countLabel(SHOPS.grocery.menu.length, 'product')}
-                  </div>
-                </div>
-              </button>
+                <MessageCircle className="w-4 h-4" />
+                <span>+91 62636 08042</span>
+              </a>
             </div>
+          </aside>
+        </div>
+      )}
 
-            <div className="flex justify-start">
-              <button
-                type="button"
-                onClick={() => setShowHow(true)}
-                className="px-4 py-2.5 rounded-xl bg-white border border-[#eadfce] text-sm font-semibold text-[#0b2a6b] hover:border-[#0b2a6b] transition-colors cursor-pointer"
-              >
-                {t('howBtn')}
-              </button>
-            </div>
-          </div>
+      {/* Main Content Container */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-4">
+        {/* HOME VIEW */}
+        {view.v === 'home' && (
+          <HomeSection
+            lang={lang}
+            restaurantCount={RESTAURANTS.length}
+            groceryCount={SHOPS.grocery.menu.length}
+            isSignedIn={Boolean(user)}
+            onSelectRestaurants={() => navigate({ v: 'rests' })}
+            onSelectGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
+            onOpenHowToOrder={() => setShowHow(true)}
+            onOpenLogin={onOpenLogin}
+          />
         )}
 
         {/* RESTAURANTS VIEW */}
         {view.v === 'rests' && (
-          <div className="space-y-4">
-            <h1 className="font-display text-2xl font-extrabold text-[#0b2a6b]">
+          <div className="space-y-5 nm-fade-up">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#092C68]">
               {t('chooseRest')}
             </h1>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
               {RESTAURANTS.map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => navigate({ v: 'shop', s: r.id })}
-                  className="bg-white border-2 border-[#eadfce] hover:border-[#ff8a00] rounded-2xl p-5 text-left transition-all hover:-translate-y-0.5 cursor-pointer flex items-center gap-4"
+                  className="group bg-white border-2 border-[#FFD9AE] hover:border-[#FF8500] rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4"
                 >
-                  {r.logo && !brokenImages[`rest_${r.id}`] ? (
-                    <img
-                      src={r.logo}
-                      alt={shopName(r)}
-                      referrerPolicy="no-referrer"
-                      onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
-                      className="w-16 h-16 rounded-full object-cover border border-[#eadfce] shrink-0"
-                    />
-                  ) : (
-                    <span className="text-4xl w-16 h-16 flex items-center justify-center rounded-full bg-[#fff7ea] shrink-0">
-                      🍽️
-                    </span>
-                  )}
-                  <div>
-                    <div className="font-display text-lg font-bold text-[#0b2a6b]">
-                      {shopName(r)}
-                    </div>
-                    <div className="text-sm text-[#7a6a5a] mt-0.5">
-                      {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
+                  <div className="flex items-center gap-4 min-w-0">
+                    {r.logo && !brokenImages[`rest_${r.id}`] ? (
+                      <img
+                        src={r.logo}
+                        alt={shopName(r)}
+                        referrerPolicy="no-referrer"
+                        onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
+                        className="w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                      />
+                    ) : (
+                      <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] shrink-0">
+                        <Utensils className="w-7 h-7" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-display text-lg font-bold text-[#092C68] truncate">
+                        {shopName(r)}
+                      </div>
+                      <div className="text-sm text-[#666666] mt-0.5 tabular-nums">
+                        {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
+                      </div>
                     </div>
                   </div>
+                  <span
+                    aria-hidden="true"
+                    className="w-10 h-10 rounded-full bg-[#FF8500] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform"
+                  >
+                    <ArrowRight className="w-5 h-5" />
+                  </span>
                 </button>
               ))}
             </div>
@@ -728,14 +901,16 @@ export function Storefront({
 
         {/* SHOP COMING SOON */}
         {view.v === 'shop' && currentShop && !currentShop.menu.length && (
-          <div className="bg-white border border-[#eadfce] rounded-2xl p-8 text-center max-w-lg mx-auto my-8">
-            <div className="text-4xl mb-3">🍽️</div>
-            <h2 className="font-display text-xl font-bold text-[#0b2a6b] mb-1">
+          <div className="bg-white border-2 border-[#EADFCB] rounded-3xl p-8 text-center max-w-lg mx-auto my-8 shadow-sm">
+            <div className="w-16 h-16 rounded-full bg-[#FFF7E9] text-[#FF8500] flex items-center justify-center mx-auto mb-4">
+              <Utensils className="w-8 h-8" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#092C68] mb-1">
               {currentShop.id === 'grocery'
                 ? t('grocSoonT')
                 : t('menuSoonT').replace('{n}', shopName(currentShop))}
             </h2>
-            <p className="text-sm text-[#7a6a5a]">{t('checkBack')}</p>
+            <p className="text-sm text-[#666666]">{t('checkBack')}</p>
           </div>
         )}
 
@@ -953,6 +1128,15 @@ export function Storefront({
         )}
       </main>
 
+      {/* Branded Footer */}
+      <SiteFooter
+        lang={lang}
+        onGoHome={() => navigate({ v: 'home' })}
+        onGoRestaurants={() => navigate({ v: 'rests' })}
+        onGoGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
+        onOpenHowToOrder={() => setShowHow(true)}
+      />
+
       {/* Hidden Photo Upload Input */}
       <input
         ref={fileInputRef}
@@ -964,11 +1148,11 @@ export function Storefront({
 
       {/* Sticky Bottom Cart Bar */}
       {totals.n > 0 && (
-        <div className="fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#eadfce] px-4 py-2.5">
+        <div className="fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#EADFCB] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,44,104,0.08)]">
           <button
             type="button"
             onClick={() => setShowCart(true)}
-            className="w-full max-w-xl mx-auto flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#0b2a6b] text-white font-display font-bold text-sm sm:text-base hover:bg-[#092154] transition-colors tabular-nums cursor-pointer"
+            className="w-full max-w-xl mx-auto flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#092C68] text-white font-display font-bold text-sm sm:text-base hover:bg-[#072152] transition-colors tabular-nums cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" />
             <span>
@@ -986,7 +1170,7 @@ export function Storefront({
             if (e.target === e.currentTarget) setShowCart(false);
           }}
         >
-          <div className="bg-[#fffaf3] w-full sm:max-w-lg max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5">
+          <div className="bg-[#fffaf3] w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-lg text-[#0b2a6b]">
                 {t('yourOrder')}
@@ -1095,14 +1279,14 @@ export function Storefront({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder={lang === 'hi' ? 'आपका नाम' : 'Your Name'}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm outline-none focus:border-[#0b2a6b]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
                 />
                 <input
                   type="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder={lang === 'hi' ? 'फ़ोन नंबर' : 'Phone Number'}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm outline-none focus:border-[#0b2a6b]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
                 />
               </div>
 
@@ -1127,14 +1311,14 @@ export function Storefront({
                     value={customerStreet}
                     onChange={(e) => setCustomerStreet(e.target.value)}
                     placeholder={lang === 'hi' ? 'गली / मकान नंबर' : 'Street / House No.'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm outline-none focus:border-[#0b2a6b]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
                   />
                   <input
                     type="text"
                     value={customerLocality}
                     onChange={(e) => setCustomerLocality(e.target.value)}
                     placeholder={lang === 'hi' ? 'मोहल्ला / क्षेत्र' : 'Locality / Area'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm outline-none focus:border-[#0b2a6b]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
                   />
                 </div>
               )}
@@ -1275,29 +1459,46 @@ export function Storefront({
             }
           }}
         >
-          <div className="bg-[#fffaf3] rounded-2xl max-w-md w-full max-h-[88vh] overflow-y-auto p-5 border border-[#eadfce]">
-            <h3 className="font-display text-xl font-bold text-[#0b2a6b]">
-              {t('howTitle')}
-            </h3>
-            <p className="text-xs text-[#7a6a5a] mt-0.5 mb-4">{t('howSub')}</p>
-            <div className="space-y-3">
-              {[
-                [t('s1t'), t('s1d')],
-                [t('s2t'), t('s2d')],
-                [t('s3t'), t('s3d')],
-                [t('s4t'), t('s4d')],
-                [t('s5t'), t('s5d')],
-              ].map(([title, desc], idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start gap-3 pb-3 border-b border-[#eadfce] last:border-0"
-                >
-                  <div className="w-7 h-7 rounded-full bg-[#ff8a00] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                    {idx + 1}
-                  </div>
-                  <div className="text-xs sm:text-sm leading-relaxed">
-                    <div className="font-display font-bold text-[#0b2a6b]">{title}</div>
-                    <div className="text-[#2a1d12] mt-0.5">
+          <div className="bg-[#FFF7E9] rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[88dvh] overflow-y-auto border border-[#EADFCB] shadow-2xl nm-fade-up">
+            <div className="relative w-full aspect-[16/9] bg-[#DFF0FF] overflow-hidden">
+              <img
+                src={scooterDeliveryImg}
+                alt={lang === 'hi' ? 'नागरी मार्ट डिलीवरी' : 'NagriMart delivery'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain object-center block"
+              />
+              <button
+                type="button"
+                onClick={() => setShowHow(false)}
+                aria-label="Close"
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#092C68]/80 text-white flex items-center justify-center hover:bg-[#092C68] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5">
+              <h3 className="font-display text-xl font-extrabold text-[#092C68]">
+                {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}
+              </h3>
+              <p className="text-xs text-[#666666] mt-0.5 mb-4">{t('howSub')}</p>
+              <div className="space-y-3">
+                {[
+                  [t('s1t'), t('s1d')],
+                  [t('s2t'), t('s2d')],
+                  [t('s3t'), t('s3d')],
+                  [t('s4t'), t('s4d')],
+                  [t('s5t'), t('s5d')],
+                ].map(([title, desc], idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-3 pb-3 border-b border-[#EADFCB] last:border-0"
+                  >
+                    <div className="w-7 h-7 rounded-full bg-[#FF8500] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                      {idx + 1}
+                    </div>
+                    <div className="text-xs sm:text-sm leading-relaxed">
+                      <div className="font-display font-bold text-[#092C68]">{title}</div>
+                      <div className="text-[#444444] mt-0.5">
                       {desc.split(/(<em>.*?<\/em>)/g).map((part, i) =>
                         part.startsWith('<em>') && part.endsWith('</em>') ? (
                           <strong key={i} className="font-semibold text-[#0b2a6b]">
@@ -1312,20 +1513,21 @@ export function Storefront({
                 </div>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setShowHow(false);
-                try {
-                  localStorage.setItem('nm_help_seen', '1');
-                } catch {
-                  // ignore
-                }
-              }}
-              className="w-full mt-4 py-3 rounded-xl bg-[#0b2a6b] text-white font-display font-bold text-sm hover:bg-[#092154] cursor-pointer"
-            >
-              {t('gotIt')}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHow(false);
+                  try {
+                    localStorage.setItem('nm_help_seen', '1');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="w-full mt-4 py-3 rounded-xl bg-[#092C68] text-white font-display font-bold text-sm hover:bg-[#072152] cursor-pointer"
+              >
+                {t('gotIt')}
+              </button>
+            </div>
           </div>
         </div>
       )}

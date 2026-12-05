@@ -216,7 +216,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder={c.phonePh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
                     />
                   </div>
                   <div>
@@ -229,7 +229,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                       value={street}
                       onChange={(e) => setStreet(e.target.value)}
                       placeholder={c.streetPh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
                     />
                   </div>
                   <div>
@@ -242,7 +242,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                       value={locality}
                       onChange={(e) => setLocality(e.target.value)}
                       placeholder={c.localityPh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
                     />
                   </div>
                 </div>

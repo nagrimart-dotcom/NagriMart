@@ -63,7 +63,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
             />
           </div>
 
@@ -78,7 +78,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे 9876543210' : 'e.g. 9876543210'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
             />
           </div>
 
@@ -93,7 +93,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               value={street}
               onChange={(e) => setStreet(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे वार्ड 4, बस स्टैंड के पास' : 'e.g. Ward 4, Near Bus Stand'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
             />
           </div>
 

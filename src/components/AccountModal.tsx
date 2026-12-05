@@ -181,7 +181,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[#fffaf3] w-full sm:max-w-xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6">
+      <div className="bg-[#fffaf3] w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#eadfce]">
           <div className="flex items-center gap-3 min-w-0">
             {profile?.photoURL ? (
@@ -237,7 +237,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
               />
             </div>
             <div>
@@ -250,7 +250,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder="+91 ..."
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
               />
             </div>
           </div>
@@ -265,7 +265,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder={lang === 'hi' ? 'वार्ड / गली / लैंडमार्क' : 'Street / House No.'}
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
               />
             </div>
             <div>

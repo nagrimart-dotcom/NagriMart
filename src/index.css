@@ -2,14 +2,19 @@
 
 @layer base {
   :root {
-    --nm-navy: #0b2a6b;
-    --nm-orange: #ff8a00;
+    --nm-navy: #092C68;
+    --nm-orange: #FF8500;
+    --nm-blue: #1685E8;
     --nm-green: #3d7a3a;
-    --nm-bg: #fff7ea;
-    --nm-ink: #2a1d12;
-    --nm-muted: #7a6a5a;
-    --nm-border: #eadfce;
+    --nm-bg: #FFF7E9;
+    --nm-ink: #092C68;
+    --nm-muted: #666666;
+    --nm-border: #EADFCB;
     --nm-wa: #25d366;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
@@ -18,6 +23,7 @@
     color: var(--nm-ink);
     background-color: var(--nm-bg);
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -27,4 +33,39 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes nm-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes nm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nm-float {
+  animation: nm-float 5.5s ease-in-out infinite;
+}
+
+.nm-fade-up {
+  animation: nm-fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nm-float,
+  .nm-fade-up {
+    animation: none !important;
+  }
 }

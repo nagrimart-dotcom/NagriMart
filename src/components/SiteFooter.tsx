@@ -1,0 +1,145 @@
+import { MessageCircle } from 'lucide-react';
+import type { LangCode } from '../contexts/AuthContext';
+import { WHATSAPP_NUMBER } from '../data/nagriData';
+import { NagriBrandLogo } from './NagriBrandLogo';
+
+interface SiteFooterProps {
+  lang: LangCode;
+  onGoHome: () => void;
+  onGoRestaurants: () => void;
+  onGoGrocery: () => void;
+  onOpenHowToOrder: () => void;
+}
+
+export function SiteFooter({
+  lang,
+  onGoHome,
+  onGoRestaurants,
+  onGoGrocery,
+  onOpenHowToOrder,
+}: SiteFooterProps) {
+  const waHref = `https://wa.me/${WHATSAPP_NUMBER}`;
+
+  return (
+    <footer className="mt-12 relative overflow-hidden">
+      {/* Curved Orange & Navy Transition Wave matching reference */}
+      <div className="w-full overflow-hidden leading-none bg-[#FFF7E9]">
+        <svg
+          viewBox="0 0 1440 96"
+          preserveAspectRatio="none"
+          className="w-full h-12 sm:h-16 block"
+          aria-hidden="true"
+        >
+          <path
+            d="M0,26 C320,88 780,6 1440,56 L1440,96 L0,96 Z"
+            fill="#FF8500"
+          />
+          <path
+            d="M0,46 C360,96 860,18 1440,68 L1440,96 L0,96 Z"
+            fill="#092C68"
+          />
+        </svg>
+      </div>
+
+      <div className="bg-[#092C68] text-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+          {/* Brand Summary */}
+          <div className="md:col-span-5 space-y-3">
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-white rounded-lg"
+            >
+              <NagriBrandLogo lang={lang} size="footer" />
+            </button>
+            <p className="text-sm text-white/80 leading-relaxed max-w-sm">
+              {lang === 'hi'
+                ? 'नागरी मार्ट आपका स्थानीय ऑनलाइन ऑर्डरिंग प्लेटफॉर्म है — रेस्टोरेंट का स्वादिष्ट खाना और रोज़मर्रा का किराना सीधे WhatsApp पर मँगवाएँ।'
+                : 'NagriMart connects you with local restaurants and daily grocery essentials for quick, reliable doorstep delivery via WhatsApp.'}
+            </p>
+          </div>
+
+          {/* Navigation Links */}
+          <div className="md:col-span-3 space-y-2.5">
+            <h3 className="font-display font-bold text-sm text-[#FF8500]">
+              {lang === 'hi' ? 'त्वरित लिंक' : 'Explore'}
+            </h3>
+            <ul className="space-y-2 text-sm text-white/85">
+              <li>
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
+                >
+                  {lang === 'hi' ? 'होम' : 'Home'}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onGoRestaurants}
+                  className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
+                >
+                  {lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurants'}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onGoGrocery}
+                  className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
+                >
+                  {lang === 'hi' ? 'किराना' : 'Grocery'}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenHowToOrder}
+                  className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
+                >
+                  {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order'}
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Contact & WhatsApp Link */}
+          <div className="md:col-span-4 space-y-3">
+            <h3 className="font-display font-bold text-sm text-[#FF8500]">
+              {lang === 'hi' ? 'संपर्क और WhatsApp ऑर्डर' : 'Contact & Ordering'}
+            </h3>
+            <p className="text-sm text-white/80">
+              {lang === 'hi'
+                ? 'किसी भी सहायता या सीधे ऑर्डर के लिए WhatsApp पर संपर्क करें:'
+                : 'Need help or want to place a direct order? Message us on WhatsApp:'}
+            </p>
+            <div className="text-sm font-semibold text-white tabular-nums">
+              +91 62636 08042
+            </div>
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm transition-colors shadow-sm"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>{lang === 'hi' ? 'WhatsApp पर चैट करें' : 'Chat on WhatsApp'}</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="border-t border-white/15">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/75">
+            <span>
+              © {new Date().getFullYear()} NagriMart · {lang === 'hi' ? 'सर्वाधिकार सुरक्षित' : 'All rights reserved.'}
+            </span>
+            <span>
+              {lang === 'hi' ? 'नगरी · स्थानीय रेस्टोरेंट और किराना डिलीवरी' : 'Nagri · Local Food & Daily Grocery Delivery'}
+            </span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
