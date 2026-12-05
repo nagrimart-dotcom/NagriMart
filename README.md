@@ -12,7 +12,6 @@ This project has **no continuously running backend server** and builds into a st
 nagri-mart/
 ├── public/
 │   ├── _headers                 # Cloudflare Pages security & cache headers
-│   ├── _redirects               # Cloudflare Pages SPA fallback (/* /index.html 200)
 │   └── assets/
 │       └── nagri/               # Extracted storefront, category, and product images
 ├── src/
