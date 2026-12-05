@@ -523,7 +523,7 @@ export function Storefront({
     >
       {/* Integrated Navy Header matching reference design */}
       <header className="sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
           {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
@@ -544,6 +544,7 @@ export function Storefront({
                 lang={lang}
                 subtitle={currentShop ? shopName(currentShop) : null}
                 customLogoSrc="/assets/aistudio/Picsart_26-12-05_15-03-12-700_7399692b.png"
+                mobileCompact
               />
             </button>
           </div>
@@ -590,19 +591,17 @@ export function Storefront({
             </button>
           </nav>
 
-          {/* Right: Admin Shortcut (admins only) + Language Toggle + User Profile Dropdown */}
+          {/* Right: Admin Shortcut (tablet/desktop) + Language Toggle + User Profile Dropdown */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {user && isAdmin && (
               <button
                 type="button"
                 onClick={onOpenAdmin}
                 aria-label={lang === 'hi' ? 'एडमिन पैनल खोलें' : 'Open Admin Panel'}
-                className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden md:inline-flex h-10 px-3.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-sm font-bold items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Shield className="w-4 h-4 shrink-0" />
-                <span className="hidden md:inline">
-                  {lang === 'hi' ? 'एडमिन पैनल' : 'Admin Panel'}
-                </span>
+                <span>{lang === 'hi' ? 'एडमिन पैनल' : 'Admin Panel'}</span>
               </button>
             )}
 
@@ -610,19 +609,20 @@ export function Storefront({
               type="button"
               onClick={onToggleLang}
               aria-label={lang === 'hi' ? 'Switch to English' : 'हिन्दी में बदलें'}
-              className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-9 md:h-10 px-3 md:px-3.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs md:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {lang === 'hi' ? 'EN' : 'हिं'}
             </button>
 
             {user && profile ? (
-              <div className="relative" ref={profileMenuRef}>
+              <div className="relative shrink-0" ref={profileMenuRef}>
                 <button
                   type="button"
                   onClick={() => setShowProfileMenu((prev) => !prev)}
                   aria-expanded={showProfileMenu}
                   aria-haspopup="menu"
-                  className="h-9 sm:h-10 pl-1.5 pr-2 sm:pr-2.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  aria-label={profile.displayName}
+                  className="h-9 w-9 md:w-auto md:h-10 p-0.5 md:pl-1.5 md:pr-2.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold inline-flex items-center justify-center md:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {profile.photoURL ? (
                     <img
@@ -636,11 +636,11 @@ export function Storefront({
                       {profile.displayName.charAt(0).toUpperCase()}
                     </span>
                   )}
-                  <span className="hidden min-[360px]:inline max-w-[70px] sm:max-w-[115px] truncate">
+                  <span className="hidden md:inline max-w-[120px] truncate">
                     {profile.displayName.split(' ')[0]}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/80 transition-transform duration-150 ${
+                    className={`hidden md:block w-4 h-4 text-white/80 transition-transform duration-150 ${
                       showProfileMenu ? 'rotate-180' : ''
                     }`}
                   />
@@ -864,6 +864,18 @@ export function Storefront({
                 >
                   <HelpCircle className="w-4 h-4 text-[#1685E8]" />
                   <span>{lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    onToggleLang();
+                  }}
+                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                >
+                  <Globe className="w-4 h-4 text-[#FF8500]" />
+                  <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
                 </button>
 
                 <div className="my-3 border-t border-[#EADFCB]" />

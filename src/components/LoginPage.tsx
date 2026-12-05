@@ -1,6 +1,23 @@
 import React, { useState } from 'react';
-import { BANNER_LOGO_URL, BG_PATTERN_URL } from '../data/nagriData';
+import {
+  ChevronRight,
+  Globe,
+  HelpCircle,
+  Home,
+  MapPin,
+  Menu,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+  User,
+  UserPlus,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { LangCode, useAuth } from '../contexts/AuthContext';
+import { WHATSAPP_NUMBER } from '../data/nagriData';
+import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
+import { NagriBrandLogo } from './NagriBrandLogo';
 
 interface LoginPageProps {
   lang: LangCode;
@@ -8,309 +25,648 @@ interface LoginPageProps {
   onContinueAsGuest: () => void;
 }
 
+function normalizeIndianPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
+    return digits;
+  }
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2))) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]\d{9}$/.test(digits.slice(1))) {
+    return digits.slice(1);
+  }
+  return null;
+}
+
 const COPY = {
   en: {
-    signInTab: 'Sign in',
-    createTab: 'Create account',
-    signInTitle: 'Welcome back to Nagri Mart',
-    createTitle: 'Create your Nagri Mart account',
-    signInSub:
-      'Sign in with Google to auto-fill your name, phone number, and street/locality when ordering on WhatsApp.',
-    createSub:
-      'Enter your phone number and delivery location (street & locality), then create your account with Google.',
-    phoneLabel: 'Phone number',
+    signInTab: 'Sign In',
+    createTab: 'Create Account',
+    heroTitleCreateStart: 'Create your',
+    heroTitleSignInStart: 'Welcome back to',
+    heroDescCreate: 'Order delicious food and fresh groceries with ease!',
+    heroDescSignIn:
+      'Sign in with Google to auto-fill your saved phone number and delivery address at checkout.',
+    signInHelperTitle: 'Sign in with your Google account',
+    signInHelperDesc:
+      'Existing NagriMart customers can sign in directly with Google—your saved phone, street, locality, and order history load automatically.',
+    phoneLabel: 'Phone Number',
     phonePh: 'e.g. 9876543210',
     streetLabel: 'Street / House No.',
     streetPh: 'e.g. Ward 4, Near Bus Stand',
     localityLabel: 'Locality / Area',
     localityPh: 'e.g. Main Market, Nagri',
-    googleBtnSignIn: 'Continue with Google',
-    googleBtnCreate: 'Create account with Google',
+    googleBtn: 'Continue with Google',
     signingIn: 'Connecting to Google...',
-    guestBtn: 'Browse menu as guest',
-    benefit1Title: 'Saved location & phone',
-    benefit1Desc: 'Your name, phone number, and street/locality load automatically at checkout.',
-    benefit2Title: 'Ready-to-send WhatsApp orders',
-    benefit2Desc: 'Every item from grocery and restaurants is formatted clearly with your details.',
-    benefit3Title: 'Order history',
-    benefit3Desc: 'Review items and totals from every order you send on WhatsApp.',
+    whatsappBrowseBtn: 'Browse Menu & Order on WhatsApp',
+    securityText: 'Your information is safe and secure with NagriMart.',
+    alreadyHaveAccount: 'Already have an account?',
+    newToNagriMart: 'New to NagriMart?',
+    viewMenu: 'View Menu',
+    errInvalidPhone: 'Please enter a valid 10-digit Indian mobile number (e.g. 9876543210).',
+    errMissingStreet: 'Please enter your street, house number, or nearby landmark.',
+    errMissingLocality: 'Please enter your locality or area name.',
   },
   hi: {
     signInTab: 'साइन इन',
     createTab: 'नया अकाउंट',
-    signInTitle: 'नागरी मार्ट में आपका स्वागत है',
-    createTitle: 'नागरी मार्ट पर नया अकाउंट बनाएँ',
-    signInSub:
-      'WhatsApp पर ऑर्डर करते समय नाम, फ़ोन नंबर और गली/मोहल्ले का पता अपने आप भरने के लिए Google से साइन इन करें।',
-    createSub:
-      'अपना फ़ोन नंबर और लोकेशन (गली व मोहल्ला) भरें, फिर Google से अकाउंट बनाएँ।',
+    heroTitleCreateStart: 'बनाएँ अपना',
+    heroTitleSignInStart: 'स्वागत है आपके',
+    heroDescCreate: 'स्वादिष्ट खाना और ताज़ा किराना आसानी से ऑर्डर करें!',
+    heroDescSignIn:
+      'ऑर्डर करते समय अपना सेव किया गया फ़ोन नंबर और पता अपने आप भरने के लिए Google से साइन इन करें।',
+    signInHelperTitle: 'अपने Google अकाउंट से साइन इन करें',
+    signInHelperDesc:
+      'मौजूदा ग्राहक सीधे Google से साइन इन कर सकते हैं—आपका सेव किया गया नंबर, गली, मोहल्ला और पुराने ऑर्डर अपने आप लोड हो जाएँगे।',
     phoneLabel: 'मोबाइल नंबर',
     phonePh: 'जैसे 9876543210',
     streetLabel: 'गली / मकान नंबर',
     streetPh: 'जैसे वार्ड 4, बस स्टैंड के पास',
     localityLabel: 'मोहल्ला / क्षेत्र',
     localityPh: 'जैसे मेन मार्केट, नगरी',
-    googleBtnSignIn: 'Google से जारी रखें',
-    googleBtnCreate: 'Google से अकाउंट बनाएँ',
+    googleBtn: 'Google से जारी रखें',
     signingIn: 'Google से जुड़ रहा है...',
-    guestBtn: 'बिना लॉगिन मेनू देखें',
-    benefit1Title: 'सेव किया गया पता और फ़ोन',
-    benefit1Desc: 'ऑर्डर करते समय आपका नाम, फ़ोन नंबर और गली/मोहल्ला अपने आप जुड़ जाता है।',
-    benefit2Title: 'WhatsApp पर पूरा ऑर्डर मैसेज',
-    benefit2Desc: 'नाम, नंबर, लोकेशन और किराना/रेस्टोरेंट आइटम साफ लाइन में भेजे जाते हैं।',
-    benefit3Title: 'ऑर्डर हिस्ट्री',
-    benefit3Desc: 'WhatsApp पर भेजे गए अपने सभी पुराने ऑर्डर एक जगह देखें।',
+    whatsappBrowseBtn: 'मेनू देखें और WhatsApp पर ऑर्डर करें',
+    securityText: 'आपकी जानकारी NagriMart के साथ पूरी तरह सुरक्षित है।',
+    alreadyHaveAccount: 'क्या आपका पहले से अकाउंट है?',
+    newToNagriMart: 'NagriMart पर नए हैं?',
+    viewMenu: 'मेनू देखें',
+    errInvalidPhone: 'कृपया एक मान्य 10-अंकीय भारतीय मोबाइल नंबर दर्ज करें (जैसे 9876543210)।',
+    errMissingStreet: 'कृपया अपनी गली, मकान नंबर या लैंडमार्क दर्ज करें।',
+    errMissingLocality: 'कृपया अपना मोहल्ला या क्षेत्र दर्ज करें।',
   },
 } as const;
 
 export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPageProps) {
   const { signInWithGoogle, authLoading, authError, clearAuthError } = useAuth();
   const [mode, setMode] = useState<'signin' | 'create'>('create');
-  const [bannerOk, setBannerOk] = useState(true);
   const [phone, setPhone] = useState('');
   const [street, setStreet] = useState('');
   const [locality, setLocality] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
+
   const c = COPY[lang];
 
-  const handleGoogleAuth = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    await signInWithGoogle(
-      lang,
-      mode === 'create'
-        ? {
-            phone: phone.trim(),
-            street: street.trim(),
-            locality: locality.trim(),
-          }
-        : undefined
-    );
+  const switchMode = (nextMode: 'signin' | 'create') => {
+    setMode(nextMode);
+    setValidationError(null);
+    clearAuthError();
   };
+
+  const handleGoogleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setValidationError(null);
+    clearAuthError();
+
+    if (mode === 'create') {
+      const normalizedPhone = normalizeIndianPhone(phone);
+      if (!normalizedPhone) {
+        setValidationError(c.errInvalidPhone);
+        return;
+      }
+      if (!street.trim()) {
+        setValidationError(c.errMissingStreet);
+        return;
+      }
+      if (!locality.trim()) {
+        setValidationError(c.errMissingLocality);
+        return;
+      }
+
+      await signInWithGoogle(lang, {
+        phone: normalizedPhone,
+        street: street.trim(),
+        locality: locality.trim(),
+      });
+      return;
+    }
+
+    await signInWithGoogle(lang);
+  };
+
+  const activeError = validationError || authError;
 
   return (
     <div
-      className="min-h-screen w-full relative flex flex-col justify-between bg-[#fff7ea] text-[#2a1d12]"
+      className="min-h-screen w-full flex flex-col bg-[#FFF7E9] text-[#172F58] overflow-x-clip"
       style={{
-        backgroundImage: `linear-gradient(rgba(255, 247, 234, 0.88), rgba(255, 247, 234, 0.94)), url(${BG_PATTERN_URL})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center top',
+        backgroundImage:
+          'radial-gradient(circle at 12% 14%, rgba(255, 224, 178, 0.36), transparent 36%), radial-gradient(circle at 88% 22%, rgba(255, 198, 128, 0.28), transparent 38%), linear-gradient(180deg, #FFF7E9 0%, #FFF4DF 100%)',
       }}
     >
-      <header className="w-full bg-[#0b2a6b] text-white px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
-        <span className="font-display font-bold text-lg tracking-tight whitespace-nowrap shrink-0">
-          {lang === 'hi' ? 'नागरी मार्ट' : 'Nagri Mart'}
-        </span>
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleLang}
-            className="px-3 py-1.5 rounded-lg border border-white/25 text-xs font-semibold hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {lang === 'hi' ? 'English' : 'हिन्दी'}
-          </button>
-          <button
-            type="button"
-            onClick={onContinueAsGuest}
-            className="px-3.5 py-1.5 rounded-lg bg-[#ff8a00] text-white text-xs font-semibold hover:bg-[#e57c00] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {lang === 'hi' ? 'मेनू देखें' : 'View Menu'}
-          </button>
+      {/* Navy Navigation Header matching Homepage & Reference */}
+      <header className="sticky top-0 z-30 w-full bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
+          {/* Left: Hamburger + NagriMart Brand */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowDrawer(true)}
+              aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open menu'}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
+
+            <NagriBrandLogo
+              lang={lang}
+              customLogoSrc="/assets/aistudio/Picsart_26-12-05_15-03-12-700_7399692b.png"
+              mobileCompact
+            />
+          </div>
+
+          {/* Right: Language Toggle + View Menu CTA */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleLang}
+              aria-label={lang === 'hi' ? 'Switch to English' : 'हिन्दी में बदलें'}
+              className="h-9 md:h-10 px-2.5 sm:px-4 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 text-white text-xs md:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {lang === 'hi' ? (
+                <>
+                  <span className="sm:hidden">EN</span>
+                  <span className="hidden sm:inline">English</span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">हिं</span>
+                  <span className="hidden sm:inline">हिन्दी</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onContinueAsGuest}
+              className="h-9 md:h-10 px-3 sm:px-5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-xs md:text-sm flex items-center justify-center shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {c.viewMenu}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 flex items-center justify-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center">
-            {bannerOk ? (
-              <div className="mb-6 bg-white/90 border border-[#eadfce] rounded-2xl p-4 inline-flex items-center justify-center max-w-xs">
-                <img
-                  src={BANNER_LOGO_URL}
-                  alt="Nagri Mart"
-                  referrerPolicy="no-referrer"
-                  onError={() => setBannerOk(false)}
-                  className="w-full max-w-[240px] h-auto object-contain"
-                />
+      {/* Slide-out Navigation Drawer */}
+      {showDrawer && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDrawer(false);
+          }}
+        >
+          <aside className="w-80 max-w-[85vw] bg-white h-full flex flex-col justify-between shadow-2xl nm-fade-up">
+            <div>
+              <div className="bg-[#092C68] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <NagriBrandLogo lang={lang} />
+                <button
+                  type="button"
+                  onClick={() => setShowDrawer(false)}
+                  aria-label="Close menu"
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-            ) : (
-              <div className="mb-6 font-display text-3xl font-extrabold text-[#0b2a6b]">
-                Nagri Mart
-              </div>
-            )}
 
-            <h1
-              className="font-display text-3xl sm:text-4xl font-extrabold text-[#0b2a6b] tracking-tight mb-3"
-              style={{ textWrap: 'balance' }}
-            >
-              {mode === 'signin' ? c.signInTitle : c.createTitle}
-            </h1>
-            <p className="text-base text-[#7a6a5a] leading-relaxed mb-8 max-w-lg">
-              {mode === 'signin' ? c.signInSub : c.createSub}
-            </p>
+              <nav className="p-4 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    switchMode('signin');
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    mode === 'signin'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <User className="w-4 h-4 text-[#092C68]" />
+                  <span>{c.signInTab}</span>
+                </button>
 
-            <div className="space-y-4 border-t border-[#eadfce] pt-6">
-              <div>
-                <h2 className="font-display font-semibold text-sm text-[#0b2a6b]">
-                  01. {c.benefit1Title}
-                </h2>
-                <p className="text-sm text-[#7a6a5a] mt-0.5">{c.benefit1Desc}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    switchMode('create');
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    mode === 'create'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4 text-[#FF8500]" />
+                  <span>{c.createTab}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    onContinueAsGuest();
+                  }}
+                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                >
+                  <Utensils className="w-4 h-4 text-[#FF8500]" />
+                  <span>{c.viewMenu}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    onToggleLang();
+                  }}
+                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                >
+                  <Globe className="w-4 h-4 text-[#1685E8]" />
+                  <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
+                </button>
+
+                <div className="my-3 border-t border-[#EADFCB]" />
+
+                <div className="px-4 py-3 rounded-xl bg-[#EAF3FF] text-xs text-[#172F58] flex items-start gap-2.5">
+                  <HelpCircle className="w-4 h-4 text-[#1685E8] shrink-0 mt-0.5" />
+                  <span>{c.securityText}</span>
+                </div>
+              </nav>
+            </div>
+
+            <div className="p-4 border-t border-[#EADFCB] bg-[#FFF7E9]">
+              <a
+                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>+91 62636 08042</span>
+              </a>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Hero + Overlapping Authentication Card */}
+      <main className="flex-1 w-full">
+        {/* Hero Banner with Cream Backdrop, Orange Decorative Curves & 3D Food/Grocery Illustration */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF7E9] via-[#FFF3DC] to-[#FFE5BC] border-b border-[#F2DFC0]">
+          {/* Decorative Orange Sweeps matching reference */}
+          <svg
+            viewBox="0 0 1440 420"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            <path d="M0,0 L260,0 C175,62 90,104 0,132 Z" fill="#FF8500" fillOpacity="0.92" />
+            <path
+              d="M640,420 C880,350 1120,200 1440,55 L1440,420 Z"
+              fill="#FF8500"
+              fillOpacity="0.22"
+            />
+            <path
+              d="M840,420 C1060,365 1230,255 1440,145 L1440,420 Z"
+              fill="#FF8500"
+              fillOpacity="0.88"
+            />
+          </svg>
+
+          <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-12 sm:pt-9 sm:pb-16 lg:pt-10 lg:pb-20">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-center">
+              {/* Left Copy */}
+              <div className="md:col-span-6 lg:col-span-7 space-y-2.5 sm:space-y-4">
+                <h1
+                  className="font-display font-extrabold text-[#092C68] tracking-tight leading-[1.08]"
+                  style={{
+                    fontSize: 'clamp(1.85rem, 4vw, 3.35rem)',
+                    textWrap: 'balance',
+                  }}
+                >
+                  {mode === 'create' ? c.heroTitleCreateStart : c.heroTitleSignInStart}{' '}
+                  <br className="hidden sm:inline" />
+                  <span className="text-[#092C68]">
+                    {lang === 'hi' ? 'नागरी' : 'Nagri'}
+                  </span>
+                  <span className="text-[#FF8500]">
+                    {lang === 'hi' ? 'मार्ट' : 'Mart'}
+                  </span>{' '}
+                  {lang === 'hi' ? 'अकाउंट' : 'account'}
+                </h1>
+
+                <p className="text-sm sm:text-lg lg:text-xl text-[#4D4D4D] font-medium max-w-lg leading-relaxed">
+                  {mode === 'create' ? c.heroDescCreate : c.heroDescSignIn}
+                </p>
+
+                {/* Subtle hand-drawn orange accent stroke matching reference */}
+                <svg
+                  viewBox="0 0 180 18"
+                  className="w-36 sm:w-44 h-4 text-[#FF8500]"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 13 C52 5, 118 4, 175 9"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </div>
-              <div>
-                <h2 className="font-display font-semibold text-sm text-[#0b2a6b]">
-                  02. {c.benefit2Title}
-                </h2>
-                <p className="text-sm text-[#7a6a5a] mt-0.5">{c.benefit2Desc}</p>
-              </div>
-              <div>
-                <h2 className="font-display font-semibold text-sm text-[#0b2a6b]">
-                  03. {c.benefit3Title}
-                </h2>
-                <p className="text-sm text-[#7a6a5a] mt-0.5">{c.benefit3Desc}</p>
+
+              {/* Right Illustration: Burger, Vegetables, Milk Bottle & NagriMart Bag */}
+              <div className="md:col-span-6 lg:col-span-5 flex justify-center md:justify-end">
+                <div className="w-full max-w-[300px] sm:max-w-[380px] lg:max-w-[430px] rounded-2xl overflow-hidden shadow-[0_14px_32px_rgba(9,44,104,0.14)] nm-float bg-[#FFF3DC]">
+                  <img
+                    src={heroFoodImg}
+                    alt={
+                      lang === 'hi'
+                        ? 'ताज़ी सब्ज़ियों, दूध और बर्गर के साथ NagriMart बैग'
+                        : 'NagriMart grocery bag with fresh vegetables, milk bottle, and burger'
+                    }
+                    referrerPolicy="no-referrer"
+                    className="w-full aspect-[4/3] max-h-[210px] sm:max-h-[260px] object-cover block"
+                  />
+                </div>
               </div>
             </div>
           </div>
+        </section>
 
-          <div className="lg:col-span-6 flex items-center">
-            <form
-              onSubmit={handleGoogleAuth}
-              className="w-full bg-white border border-[#eadfce] rounded-2xl p-6 sm:p-8 shadow-sm"
+        {/* Centered White Rounded Authentication Card overlapping Hero */}
+        <div className="relative z-20 max-w-2xl mx-auto px-3 sm:px-6 -mt-8 sm:-mt-12 pb-10 sm:pb-14">
+          <form
+            onSubmit={handleGoogleAuth}
+            className="bg-white rounded-3xl border border-[#EADFCB] shadow-[0_18px_46px_rgba(9,44,104,0.12)] p-5 sm:p-8 nm-fade-up"
+          >
+            {/* Tabs: Sign In / Create Account */}
+            <div
+              role="tablist"
+              aria-label={lang === 'hi' ? 'अकाउंट विकल्प' : 'Authentication options'}
+              className="max-w-md mx-auto grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border border-[#E5DEC9] bg-[#FFF7E9] mb-6"
             >
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[#fff7ea] border border-[#eadfce] rounded-xl mb-6">
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearAuthError();
-                    setMode('signin');
-                  }}
-                  className={`py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    mode === 'signin'
-                      ? 'bg-[#0b2a6b] text-white'
-                      : 'text-[#7a6a5a] hover:text-[#2a1d12]'
-                  }`}
-                >
-                  {c.signInTab}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearAuthError();
-                    setMode('create');
-                  }}
-                  className={`py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    mode === 'create'
-                      ? 'bg-[#0b2a6b] text-white'
-                      : 'text-[#7a6a5a] hover:text-[#2a1d12]'
-                  }`}
-                >
-                  {c.createTab}
-                </button>
-              </div>
-
-              {mode === 'create' && (
-                <div className="space-y-3 mb-5">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
-                      {c.phoneLabel}
-                    </label>
-                    <input
-                      type="tel"
-                      maxLength={20}
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder={c.phonePh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
-                      {c.streetLabel}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={150}
-                      value={street}
-                      onChange={(e) => setStreet(e.target.value)}
-                      placeholder={c.streetPh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
-                      {c.localityLabel}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={150}
-                      value={locality}
-                      onChange={(e) => setLocality(e.target.value)}
-                      placeholder={c.localityPh}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {authError && (
-                <div
-                  role="alert"
-                  className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800"
-                >
-                  {authError}
-                </div>
-              )}
-
               <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full min-h-[48px] flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-white border-2 border-[#0b2a6b] text-[#0b2a6b] font-display font-bold text-base hover:bg-[#0b2a6b] hover:text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signin'}
+                onClick={() => switchMode('signin')}
+                className={`py-2.5 px-3 sm:px-4 rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                  mode === 'signin'
+                    ? 'bg-[#092C68] text-white shadow-sm'
+                    : 'bg-white text-[#172F58] hover:bg-[#FFFDF8]'
+                }`}
               >
-                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                  />
-                </svg>
-                <span>
-                  {authLoading
-                    ? c.signingIn
-                    : mode === 'signin'
-                    ? c.googleBtnSignIn
-                    : c.googleBtnCreate}
-                </span>
+                <User className="w-4 h-4 shrink-0" />
+                <span>{c.signInTab}</span>
               </button>
-
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-[#eadfce]" />
-                <span className="text-xs text-[#7a6a5a]">
-                  {lang === 'hi' ? 'या' : 'or'}
-                </span>
-                <div className="h-px flex-1 bg-[#eadfce]" />
-              </div>
 
               <button
                 type="button"
-                onClick={onContinueAsGuest}
-                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#fff7ea] border border-[#eadfce] text-[#2a1d12] font-semibold text-sm hover:border-[#ff8a00] transition-colors cursor-pointer"
+                role="tab"
+                aria-selected={mode === 'create'}
+                onClick={() => switchMode('create')}
+                className={`py-2.5 px-3 sm:px-4 rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                  mode === 'create'
+                    ? 'bg-[#092C68] text-white shadow-sm'
+                    : 'bg-white text-[#172F58] hover:bg-[#FFFDF8]'
+                }`}
               >
-                {c.guestBtn}
+                <UserPlus className="w-4 h-4 shrink-0" />
+                <span>{c.createTab}</span>
               </button>
-            </form>
-          </div>
+            </div>
+
+            {/* Mode Content */}
+            {mode === 'create' ? (
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label
+                    htmlFor="nm-reg-phone"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                  >
+                    {c.phoneLabel} <span className="text-[#FF8500]">*</span>
+                  </label>
+                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                      <Phone className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </span>
+                    <input
+                      id="nm-reg-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      maxLength={20}
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={c.phonePh}
+                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="nm-reg-street"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                  >
+                    {c.streetLabel} <span className="text-[#FF8500]">*</span>
+                  </label>
+                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                      <Home className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </span>
+                    <input
+                      id="nm-reg-street"
+                      type="text"
+                      autoComplete="street-address"
+                      maxLength={150}
+                      value={street}
+                      onChange={(e) => {
+                        setStreet(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={c.streetPh}
+                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="nm-reg-locality"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                  >
+                    {c.localityLabel} <span className="text-[#FF8500]">*</span>
+                  </label>
+                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                      <MapPin className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </span>
+                    <input
+                      id="nm-reg-locality"
+                      type="text"
+                      maxLength={150}
+                      value={locality}
+                      onChange={(e) => {
+                        setLocality(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={c.localityPh}
+                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mb-6 rounded-2xl bg-[#FFF7E9] border border-[#EADFCB] p-4 sm:p-5 text-center space-y-1.5">
+                <h2 className="font-display font-bold text-base sm:text-lg text-[#092C68]">
+                  {c.signInHelperTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-md mx-auto">
+                  {c.signInHelperDesc}
+                </p>
+              </div>
+            )}
+
+            {/* Validation or Auth Error Banner */}
+            {activeError && (
+              <div
+                role="alert"
+                className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800"
+              >
+                {activeError}
+              </div>
+            )}
+
+            {/* Primary Navy Google Authentication Button */}
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full min-h-[50px] flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-[#092C68] hover:bg-[#072152] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {authLoading ? (
+                <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                    />
+                  </svg>
+                </span>
+              )}
+              <span>{authLoading ? c.signingIn : c.googleBtn}</span>
+            </button>
+
+            {/* OR Divider */}
+            <div className="my-4 flex items-center gap-3">
+              <div className="h-px flex-1 bg-[#EADFCB]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[#777777]">
+                {lang === 'hi' ? 'या' : 'OR'}
+              </span>
+              <div className="h-px flex-1 bg-[#EADFCB]" />
+            </div>
+
+            {/* Orange Action Button: Browse Storefront & Order via WhatsApp */}
+            <button
+              type="button"
+              onClick={onContinueAsGuest}
+              className="w-full min-h-[50px] flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-[#FF8500] hover:bg-[#e57800] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all cursor-pointer"
+            >
+              <MessageCircle className="w-5 h-5 shrink-0" />
+              <span>{c.whatsappBrowseBtn}</span>
+            </button>
+
+            {/* Light Blue Security Information Banner */}
+            <div className="mt-5 rounded-xl bg-[#EAF3FF] px-4 py-3 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-[#172F58]">
+              <ShieldCheck className="w-5 h-5 text-[#1685E8] shrink-0" />
+              <span>{c.securityText}</span>
+            </div>
+
+            {/* Bottom Account Mode Toggle Link */}
+            <div className="mt-5 text-center text-xs sm:text-sm text-[#666666]">
+              {mode === 'create' ? (
+                <>
+                  <span>{c.alreadyHaveAccount} </span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="font-display font-bold text-[#092C68] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>{c.signInTab}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>{c.newToNagriMart} </span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('create')}
+                    className="font-display font-bold text-[#092C68] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>{c.createTab}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          </form>
         </div>
       </main>
 
-      <footer className="w-full text-center py-4 px-4 text-xs text-[#7a6a5a] border-t border-[#eadfce] bg-white/70">
-        Nagri Mart · WhatsApp Ordering · +91 62636 08042
+      {/* Curved Navy & Orange Footer Decoration */}
+      <footer className="mt-auto relative overflow-hidden">
+        <div className="w-full overflow-hidden leading-none bg-[#FFF7E9]">
+          <svg
+            viewBox="0 0 1440 80"
+            preserveAspectRatio="none"
+            className="w-full h-10 sm:h-14 block"
+            aria-hidden="true"
+          >
+            <path d="M0,22 C360,74 860,6 1440,48 L1440,80 L0,80 Z" fill="#FF8500" />
+            <path d="M0,40 C400,82 920,16 1440,60 L1440,80 L0,80 Z" fill="#092C68" />
+          </svg>
+        </div>
+
+        <div className="bg-[#092C68] text-white/90 px-4 sm:px-6 py-4 text-center">
+          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-xs sm:text-sm">
+            <span className="font-display font-bold text-white">NagriMart</span>
+            <span className="hidden sm:inline text-white/40">·</span>
+            <span>{lang === 'hi' ? 'WhatsApp ऑर्डरिंग' : 'WhatsApp Ordering'}</span>
+            <span className="hidden sm:inline text-white/40">·</span>
+            <a
+              href={`https://wa.me/${WHATSAPP_NUMBER}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#FF8500] hover:underline tabular-nums"
+            >
+              +91 62636 08042
+            </a>
+            <span className="hidden sm:inline text-white/40">·</span>
+            <span className="text-white/75">© {new Date().getFullYear()} NagriMart</span>
+          </div>
+        </div>
       </footer>
     </div>
   );

@@ -5,6 +5,7 @@ interface NagriBrandLogoProps {
   size?: 'header' | 'footer';
   subtitle?: string | null;
   customLogoSrc?: string;
+  mobileCompact?: boolean;
 }
 
 export function NagriBrandLogo({
@@ -12,13 +13,18 @@ export function NagriBrandLogo({
   size = 'header',
   subtitle,
   customLogoSrc,
+  mobileCompact = false,
 }: NagriBrandLogoProps) {
   const isFooter = size === 'footer';
 
   return (
-    <div className="inline-flex items-center gap-2.5 sm:gap-3 min-w-0">
+    <div className="inline-flex items-center gap-2 sm:gap-3 min-w-0">
       {customLogoSrc ? (
-        <span className="inline-flex items-center justify-center rounded-xl bg-white px-1.5 py-0.5 shadow-sm shrink-0">
+        <span
+          className={`${
+            mobileCompact ? 'hidden md:inline-flex' : 'inline-flex'
+          } items-center justify-center rounded-xl bg-white px-1.5 py-0.5 shadow-sm shrink-0`}
+        >
           <img
             src={customLogoSrc}
             alt="NagriMart logo"
@@ -29,7 +35,9 @@ export function NagriBrandLogo({
       ) : (
         <svg
           viewBox="0 0 64 52"
-          className={`${isFooter ? 'w-12 h-10' : 'w-9 h-7 sm:w-10 sm:h-9 lg:w-11 lg:h-9'} shrink-0`}
+          className={`${mobileCompact ? 'hidden md:block ' : ''}${
+            isFooter ? 'w-12 h-10' : 'w-9 h-7 sm:w-10 sm:h-9 lg:w-11 lg:h-9'
+          } shrink-0`}
           fill="none"
           aria-hidden="true"
         >
@@ -64,7 +72,7 @@ export function NagriBrandLogo({
 
       <div className="min-w-0 leading-none text-left">
         <div
-          className={`font-display font-extrabold tracking-tight truncate ${
+          className={`font-display font-extrabold tracking-tight whitespace-nowrap truncate ${
             isFooter ? 'text-2xl sm:text-[26px]' : 'text-lg sm:text-[22px] lg:text-[24px]'
           }`}
         >
@@ -77,7 +85,11 @@ export function NagriBrandLogo({
             </span>
           )}
         </div>
-        <div className="text-[11px] sm:text-xs font-medium text-white/90 tracking-wide mt-0.5 whitespace-nowrap">
+        <div
+          className={`${
+            mobileCompact ? 'hidden md:block ' : ''
+          }text-[11px] sm:text-xs font-medium text-white/90 tracking-wide mt-0.5 whitespace-nowrap`}
+        >
           {lang === 'hi' ? 'खरीदें • ऑर्डर करें • आनंद लें' : 'Shop • Order • Enjoy'}
         </div>
       </div>
