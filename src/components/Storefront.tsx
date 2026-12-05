@@ -1209,11 +1209,24 @@ export function Storefront({
                         <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
                           {dishName(currentShop, m)}
                         </div>
-                        <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums">
-                          {m.h
-                            ? m.u || ''
-                            : `${m.u ? `${m.u} · ` : ''}${m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}`}
+                        <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {m.h
+                              ? m.u || ''
+                              : `${m.u ? `${m.u} · ` : ''}${m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}`}
+                          </span>
+                          {m.needsPriceReview && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              {lang === 'hi' ? 'कीमत समीक्षा के लिए चिह्नित' : 'Price needs review'}
+                            </span>
+                          )}
                         </div>
+                        {m.priceNote && (
+                          <div className="text-[11px] text-[#7a6a5a] mt-0.5 leading-snug">
+                            {m.priceNote}
+                          </div>
+                        )}
                         {stockNote && (
                           <div className="text-xs font-medium text-[#1685E8] mt-0.5 truncate">
                             {stockNote}
@@ -1625,6 +1638,17 @@ export function Storefront({
                 ? `₹${previewItem.item.f}`
                 : t('priceTBD')}
             </div>
+            {previewItem.item.needsPriceReview && (
+              <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                {lang === 'hi' ? 'कीमत समीक्षा के लिए चिह्नित' : 'Flagged for manual price review'}
+              </div>
+            )}
+            {previewItem.item.priceNote && (
+              <p className="text-xs text-[#666666] mt-1.5 leading-snug">
+                {previewItem.item.priceNote}
+              </p>
+            )}
             {previewItem.shopId === 'grocery' &&
             !getGroceryItemState(previewItem.item.id).available ? (
               <div className="w-full mt-4 py-2.5 rounded-xl bg-red-100 text-red-700 font-display font-bold text-sm">

@@ -11,6 +11,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import {
+  AlertTriangle,
   CheckCircle2,
   Lock,
   Package,
@@ -35,7 +36,7 @@ import {
   GroceryCatalogItem,
   useStoreConfig,
 } from '../contexts/StoreConfigContext';
-import { CAT_HI, GROCERY_PHOTOS } from '../data/nagriData';
+import { CAT_HI, GROCERY_PHOTOS, RESTAURANTS } from '../data/nagriData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
 interface AdminEntry {
@@ -49,7 +50,7 @@ interface AdminDashboardModalProps {
   onClose: () => void;
 }
 
-type AdminTab = 'products' | 'store' | 'admins';
+type AdminTab = 'products' | 'review' | 'store' | 'admins';
 
 export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps) {
   const { user, isAdmin, isSuperAdmin } = useAuth();
@@ -151,6 +152,35 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       return `${item.n} ${item.nh || ''} ${item.c}`.toLowerCase().includes(q);
     });
   }, [groceryCatalog, searchQuery, categoryFilter, stockFilter]);
+
+  const menuReviewItems = useMemo(() => {
+    const out: Array<{
+      shopName: string;
+      id: number;
+      name: string;
+      category: string;
+      price: number | null;
+      needsPriceReview: boolean;
+      priceNote: string;
+    }> = [];
+    for (const shop of RESTAURANTS) {
+      for (const item of shop.menu) {
+        if (item.needsPriceReview || item.f === null || item.f === undefined || item.priceNote) {
+          out.push({
+            shopName: shop.name,
+            id: item.id,
+            name: item.n,
+            category: item.c,
+            price: item.f ?? null,
+            needsPriceReview: Boolean(item.needsPriceReview || item.f === null || item.f === undefined),
+            priceNote: item.priceNote || '',
+          });
+        }
+      }
+    }
+    out.sort((a, b) => Number(b.needsPriceReview) - Number(a.needsPriceReview));
+    return out;
+  }, []);
 
   if (!user || !isAdmin) {
     return null;
@@ -478,6 +508,21 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             <Package className="w-4 h-4" />
             <span>
               {lang === 'hi' ? 'किराना स्टॉक व दाम' : 'Grocery Products'} ({stats.total})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('review')}
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+              activeTab === 'review'
+                ? 'bg-[#092C68] text-white'
+                : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 text-[#FF8500]" />
+            <span>
+              {lang === 'hi' ? 'मेनू समीक्षा' : 'Menu Review'} ({menuReviewItems.length})
             </span>
           </button>
 
@@ -1071,6 +1116,64 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: MENU PRICE & TRANSCRIPTION REVIEW */}
+          {activeTab === 'review' && (
+            <div className="space-y-4 max-w-3xl">
+              <div className="bg-white border border-amber-300 rounded-2xl p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-bold text-base text-[#092C68]">
+                      {lang === 'hi'
+                        ? 'मेनू कीमत और विवरण समीक्षा सूची'
+                        : 'Menu Price & Verification Review Queue'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#666666] mt-1">
+                      {lang === 'hi'
+                        ? 'नीचे वे आइटम हैं जिनमें CSV में कीमत खाली थी या मैन्युअल सत्यापन नोट शामिल है।'
+                        : 'Items imported from the restaurant CSV with missing/blank prices or verification notes are flagged here for manual review.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {menuReviewItems.map((row) => (
+                  <div
+                    key={`${row.shopName}_${row.id}`}
+                    className={`bg-white border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      row.needsPriceReview ? 'border-amber-400 bg-amber-50/40' : 'border-[#EADFCB]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display font-bold text-sm sm:text-base text-[#092C68]">
+                          {row.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[11px] font-bold text-[#092C68]">
+                          {row.shopName} · {row.category}
+                        </span>
+                        {row.needsPriceReview && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-200 text-amber-950 text-[11px] font-bold">
+                            {lang === 'hi' ? 'कीमत खाली है — समीक्षा आवश्यक' : 'Blank price — Manual review required'}
+                          </span>
+                        )}
+                      </div>
+                      {row.priceNote && (
+                        <p className="text-xs text-[#555555] mt-1">{row.priceNote}</p>
+                      )}
+                    </div>
+                    <div className="text-sm font-extrabold tabular-nums shrink-0 text-[#092C68]">
+                      {row.price !== null ? `₹${row.price}` : lang === 'hi' ? 'कीमत निर्धारित नहीं' : 'No base price'}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}

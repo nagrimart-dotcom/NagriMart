@@ -1,0 +1,116 @@
+﻿name,category,price_inr,image_url,image_search_query,price_note,image_status
+Cold Coffee,Shakes,,,Cold Coffee Indian vegetarian food,Base price is not clearly visible; menu says ice cream is +₹30,needs_matching_image
+Chocolate Shake,Shakes,100.0,,Chocolate Shake Indian vegetarian food,,needs_matching_image
+Oreo Shake,Shakes,150.0,,Oreo Shake Indian vegetarian food,,needs_matching_image
+Mango Crush Shake,Shakes,150.0,,Mango Crush Shake Indian vegetarian food,,needs_matching_image
+Orange Crush Shake,Shakes,130.0,,Orange Crush Shake Indian vegetarian food,,needs_matching_image
+Pineapple Shake,Shakes,140.0,,Pineapple Shake Indian vegetarian food,,needs_matching_image
+Watermelon Shake,Shakes,120.0,,Watermelon Shake Indian vegetarian food,,needs_matching_image
+Butterscotch Shake,Shakes,130.0,,Butterscotch Shake Indian vegetarian food,,needs_matching_image
+Apple Crush Shake,Shakes,130.0,,Apple Crush Shake Indian vegetarian food,,needs_matching_image
+KitKat Shake,Shakes,180.0,,KitKat Shake Indian vegetarian food,,needs_matching_image
+Regular Coffee,Beverages,30.0,,Regular Coffee Indian vegetarian food,,needs_matching_image
+Tea (Chai),Beverages,20.0,,Tea (Chai) Indian vegetarian food,,needs_matching_image
+Black Coffee,Beverages,20.0,,Black Coffee Indian vegetarian food,,needs_matching_image
+Blue Mojito,Beverages,80.0,,Blue Mojito Indian vegetarian food,,needs_matching_image
+Lemon Mojito,Beverages,80.0,,Lemon Mojito Indian vegetarian food,,needs_matching_image
+Masala Cold Drink,Beverages,80.0,,Masala Cold Drink Indian vegetarian food,,needs_matching_image
+Virgin Mojito,Beverages,130.0,,Virgin Mojito Indian vegetarian food,Menu spelling appears as 'Vergine Mojito'; normalized,needs_matching_image
+Strawberry Mojito,Beverages,130.0,,Strawberry Mojito Indian vegetarian food,,needs_matching_image
+Peanuts Masala,Sabji,120.0,,Peanuts Masala Indian vegetarian food,,needs_matching_image
+Aloo Mutter,Sabji,180.0,,Aloo Mutter Indian vegetarian food,,needs_matching_image
+Gobhi Mutter Aloo,Sabji,200.0,,Gobhi Mutter Aloo Indian vegetarian food,,needs_matching_image
+Aloo Jeera,Sabji,150.0,,Aloo Jeera Indian vegetarian food,,needs_matching_image
+Soya Tandoori,Sabji,180.0,,Soya Tandoori Indian vegetarian food,,needs_matching_image
+Chana Masala,Sabji,220.0,,Chana Masala Indian vegetarian food,,needs_matching_image
+Paneer Masala,Sabji,250.0,,Paneer Masala Indian vegetarian food,,needs_matching_image
+Paneer Punjabi,Sabji,250.0,,Paneer Punjabi Indian vegetarian food,,needs_matching_image
+Paneer Mutter,Sabji,250.0,,Paneer Mutter Indian vegetarian food,,needs_matching_image
+Mushroom Masala,Sabji,250.0,,Mushroom Masala Indian vegetarian food,,needs_matching_image
+Mix Veg,Sabji,250.0,,Mix Veg Indian vegetarian food,,needs_matching_image
+Aloo Dum Punjabi,Sabji,180.0,,Aloo Dum Punjabi Indian vegetarian food,,needs_matching_image
+Shahi Paneer,Sabji,250.0,,Shahi Paneer Indian vegetarian food,,needs_matching_image
+Plain Dal,Dal,100.0,,Plain Dal Indian vegetarian food,Menu spelling appears as 'Plai Dal'; normalized,needs_matching_image
+Dal Fry,Dal,150.0,,Dal Fry Indian vegetarian food,,needs_matching_image
+Dal Tadka,Dal,180.0,,Dal Tadka Indian vegetarian food,,needs_matching_image
+Dal Khichdi,Dal,120.0,,Dal Khichdi Indian vegetarian food,,needs_matching_image
+Plain Rice,Rice,80.0,,Plain Rice Indian vegetarian food,,needs_matching_image
+Jeera Rice,Rice,100.0,,Jeera Rice Indian vegetarian food,,needs_matching_image
+Plain Dosa,Dosa,50.0,,Plain Dosa Indian vegetarian food,,needs_matching_image
+Masala Dosa,Dosa,70.0,,Masala Dosa Indian vegetarian food,,needs_matching_image
+Paneer Masala Dosa,Dosa,170.0,,Paneer Masala Dosa Indian vegetarian food,,needs_matching_image
+Jini Dosa,Dosa,170.0,,Jini Dosa Indian vegetarian food,,needs_matching_image
+Pizza Dosa,Dosa,150.0,,Pizza Dosa Indian vegetarian food,,needs_matching_image
+Paneer Bhunji Dosa,Dosa,120.0,,Paneer Bhunji Dosa Indian vegetarian food,,needs_matching_image
+Cheese Burst Dosa,Dosa,100.0,,Cheese Burst Dosa Indian vegetarian food,Menu spelling appears as 'Cheese Bust'; normalized to Cheese Burst,needs_matching_image
+Onion Dosa,Dosa,120.0,,Onion Dosa Indian vegetarian food,,needs_matching_image
+Chocolate Dosa,Dosa,140.0,,Chocolate Dosa Indian vegetarian food,,needs_matching_image
+Cheese Corn Dosa,Dosa,130.0,,Cheese Corn Dosa Indian vegetarian food,,needs_matching_image
+Veg Fried Rice,Fried Rice,140.0,,Veg Fried Rice Indian vegetarian food,Gravy option costs an additional ₹30,needs_matching_image
+Paneer Fried Rice,Fried Rice,180.0,,Paneer Fried Rice Indian vegetarian food,,needs_matching_image
+Schezwan Fried Rice,Fried Rice,170.0,,Schezwan Fried Rice Indian vegetarian food,,needs_matching_image
+Manchurian Fried Rice,Fried Rice,170.0,,Manchurian Fried Rice Indian vegetarian food,,needs_matching_image
+Chinese Corn Rice,Fried Rice,180.0,,Chinese Corn Rice Indian vegetarian food,,needs_matching_image
+Mushroom Fried Rice,Fried Rice,180.0,,Mushroom Fried Rice Indian vegetarian food,,needs_matching_image
+Triple Schezwan Rice,Fried Rice,200.0,,Triple Schezwan Rice Indian vegetarian food,Menu spelling appears as 'Tripel'; normalized,needs_matching_image
+Baked Pasta,Pasta,50.0,,Baked Pasta Indian vegetarian food,"Price transcribed as printed; unusually low, please verify",needs_matching_image
+Veg Pasta,Pasta,150.0,,Veg Pasta Indian vegetarian food,,needs_matching_image
+White Sauce Pasta,Pasta,170.0,,White Sauce Pasta Indian vegetarian food,,needs_matching_image
+Red Sauce Pasta,Pasta,170.0,,Red Sauce Pasta Indian vegetarian food,,needs_matching_image
+Pink Sauce Pasta,Pasta,170.0,,Pink Sauce Pasta Indian vegetarian food,,needs_matching_image
+Veg Sandwich,Sandwich,60.0,,Veg Sandwich Indian vegetarian food,,needs_matching_image
+Bombay Masala Sandwich,Sandwich,80.0,,Bombay Masala Sandwich Indian vegetarian food,,needs_matching_image
+Paneer Sandwich,Sandwich,100.0,,Paneer Sandwich Indian vegetarian food,,needs_matching_image
+Cheese Corn Sandwich,Sandwich,90.0,,Cheese Corn Sandwich Indian vegetarian food,,needs_matching_image
+Cheese Sandwich,Sandwich,80.0,,Cheese Sandwich Indian vegetarian food,,needs_matching_image
+Chocolate Sandwich,Sandwich,70.0,,Chocolate Sandwich Indian vegetarian food,,needs_matching_image
+Veg Cheese Sandwich,Sandwich,80.0,,Veg Cheese Sandwich Indian vegetarian food,,needs_matching_image
+Restaurant Special Sandwich,Sandwich,150.0,,Restaurant Special Sandwich Indian vegetarian food,,needs_matching_image
+Fiery Paneer Sandwich,Sandwich,180.0,,Fiery Paneer Sandwich Indian vegetarian food,Menu spelling appears as 'Panner'; normalized,needs_matching_image
+Salted Fries,Starters,80.0,,Salted Fries Indian vegetarian food,,needs_matching_image
+Chat Masala Fries,Starters,100.0,,Chat Masala Fries Indian vegetarian food,,needs_matching_image
+Peri Peri Fries,Starters,120.0,,Peri Peri Fries Indian vegetarian food,,needs_matching_image
+Cheese Loaded Fries,Starters,150.0,,Cheese Loaded Fries Indian vegetarian food,,needs_matching_image
+Salsa Cheese Fries,Starters,150.0,,Salsa Cheese Fries Indian vegetarian food,,needs_matching_image
+Masala Maggi,Maggi,50.0,,Masala Maggi Indian vegetarian food,,needs_matching_image
+Veg Maggi,Maggi,60.0,,Veg Maggi Indian vegetarian food,,needs_matching_image
+Paneer Maggi,Maggi,100.0,,Paneer Maggi Indian vegetarian food,,needs_matching_image
+Cheese Corn Maggi,Maggi,110.0,,Cheese Corn Maggi Indian vegetarian food,,needs_matching_image
+Schezwan Maggi,Maggi,70.0,,Schezwan Maggi Indian vegetarian food,,needs_matching_image
+Hot Garlic Maggi,Maggi,100.0,,Hot Garlic Maggi Indian vegetarian food,,needs_matching_image
+Cheese Maggi,Maggi,100.0,,Cheese Maggi Indian vegetarian food,,needs_matching_image
+Veg Noodles,Noodles,80.0,,Veg Noodles Indian vegetarian food,,needs_matching_image
+Hakka Noodles,Noodles,150.0,,Hakka Noodles Indian vegetarian food,,needs_matching_image
+Garlic Noodles,Noodles,150.0,,Garlic Noodles Indian vegetarian food,,needs_matching_image
+Schezwan Noodles,Noodles,160.0,,Schezwan Noodles Indian vegetarian food,,needs_matching_image
+Manchurian Noodles,Noodles,160.0,,Manchurian Noodles Indian vegetarian food,,needs_matching_image
+Salad,Main Course,30.0,,Salad Indian vegetarian food,,needs_matching_image
+Plain Papad,Main Course,20.0,,Plain Papad Indian vegetarian food,,needs_matching_image
+Masala Papad,Main Course,40.0,,Masala Papad Indian vegetarian food,,needs_matching_image
+Plain Roti,Roti,10.0,,Plain Roti Indian vegetarian food,,needs_matching_image
+Butter Roti,Roti,15.0,,Butter Roti Indian vegetarian food,,needs_matching_image
+Spring Roll,Chinese,130.0,,Spring Roll Indian vegetarian food,,needs_matching_image
+Shahi Patro,Chinese,180.0,,Shahi Patro Indian vegetarian food,Name transcribed as printed; please verify spelling,needs_matching_image
+Paneer Chilli,Chinese,180.0,,Paneer Chilli Indian vegetarian food,,needs_matching_image
+Baby Corn Chilli,Chinese,200.0,,Baby Corn Chilli Indian vegetarian food,,needs_matching_image
+Mushroom Chilli,Chinese,200.0,,Mushroom Chilli Indian vegetarian food,,needs_matching_image
+Manchurian,Chinese,180.0,,Manchurian Indian vegetarian food,,needs_matching_image
+Paneer Dragon Chilli,Chinese,200.0,,Paneer Dragon Chilli Indian vegetarian food,,needs_matching_image
+Paneer Pasanda Chilli,Chinese,200.0,,Paneer Pasanda Chilli Indian vegetarian food,,needs_matching_image
+Soya Chilli,Chinese,180.0,,Soya Chilli Indian vegetarian food,,needs_matching_image
+Corn Chilli,Chinese,180.0,,Corn Chilli Indian vegetarian food,,needs_matching_image
+Crispy Corn,Chinese,170.0,,Crispy Corn Indian vegetarian food,,needs_matching_image
+Veg Crispy Corn,Chinese,180.0,,Veg Crispy Corn Indian vegetarian food,,needs_matching_image
+Chana Roast,Chinese,180.0,,Chana Roast Indian vegetarian food,,needs_matching_image
+Cheese Corn Pizza,Pizza,150.0,,Cheese Corn Pizza Indian vegetarian food,,needs_matching_image
+Corn Pizza,Pizza,130.0,,Corn Pizza Indian vegetarian food,,needs_matching_image
+Paneer Pizza,Pizza,180.0,,Paneer Pizza Indian vegetarian food,,needs_matching_image
+Onion Pizza,Pizza,150.0,,Onion Pizza Indian vegetarian food,,needs_matching_image
+Mexican Pizza,Pizza,150.0,,Mexican Pizza Indian vegetarian food,,needs_matching_image
+Veg Cheese Pizza,Pizza,130.0,,Veg Cheese Pizza Indian vegetarian food,,needs_matching_image
+Capsicum Pizza,Pizza,140.0,,Capsicum Pizza Indian vegetarian food,,needs_matching_image
+Margherita Pizza,Pizza,180.0,,Margherita Pizza Indian vegetarian food,,needs_matching_image
+Farmhouse Pizza,Pizza,180.0,,Farmhouse Pizza Indian vegetarian food,,needs_matching_image
+Maggi Pizza,Pizza,160.0,,Maggi Pizza Indian vegetarian food,,needs_matching_image
+French Fries Pizza,Pizza,130.0,,French Fries Pizza Indian vegetarian food,Name transcribed as printed; please verify,needs_matching_image
+Peri Peri Pizza,Pizza,130.0,,Peri Peri Pizza Indian vegetarian food,,needs_matching_image

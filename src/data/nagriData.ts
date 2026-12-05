@@ -1,4 +1,6 @@
 // Auto-extracted from Nagri Mart business webpage
+import { SW_CAT_IMG, SW_LOGO_URL, SW_MENU, SW_PHOTOS } from "./secondWifeData";
+
 export interface MenuItem {
   id: number;
   c: string;
@@ -7,6 +9,8 @@ export interface MenuItem {
   u?: string;
   h?: number | null;
   f?: number | null;
+  priceNote?: string;
+  needsPriceReview?: boolean;
 }
 
 export interface ShopConfig {
@@ -55,7 +59,18 @@ export const EMOJI: Record<string, string> = {
   "Salty Snacks": "🍟",
   "Sauces & Ketchup": "🍅",
   "Soups": "🍲",
-  "Biscuits & Sweet Snacks": "🍪"
+  "Biscuits & Sweet Snacks": "🍪",
+  "Shakes": "🥤",
+  "Sabji": "🥘",
+  "Dal": "🫕",
+  "Dosa": "🫓",
+  "Fried Rice": "🍚",
+  "Starters": "🍟",
+  "Maggi": "🍜",
+  "Noodles": "🥡",
+  "Main Course": "🥗",
+  "Roti": "🫓",
+  "Chinese": "🥡"
 };
 
 export const FV_MENU: MenuItem[] = [{"id":1,"c":"Veg Soup","n":"Manchow Soup","h":null,"f":99},{"id":2,"c":"Veg Soup","n":"Hot and Sour Soup","h":null,"f":99},{"id":3,"c":"Veg Soup","n":"Mushroom Soup","h":null,"f":120},{"id":4,"c":"Veg Soup","n":"Veg Noodle Soup","h":null,"f":100},{"id":5,"c":"Veg Soup","n":"Sweet Corn Soup","h":null,"f":120},{"id":6,"c":"Veg Soup","n":"Cream of Tomato Soup","h":null,"f":120},{"id":7,"c":"Veg Soup","n":"Veg Lemon Coriander Soup","h":null,"f":120},{"id":8,"c":"Haka Fulka (Snacks)","n":"Finger Chips","h":null,"f":50},{"id":9,"c":"Haka Fulka (Snacks)","n":"Peri Peri Fries","h":null,"f":70},{"id":10,"c":"Haka Fulka (Snacks)","n":"Cheese Fries","h":null,"f":90},{"id":11,"c":"Haka Fulka (Snacks)","n":"Chhole Bhature","h":null,"f":120},{"id":12,"c":"Haka Fulka (Snacks)","n":"Extra Bhature/Chhole","h":null,"f":50},{"id":13,"c":"Beverage","n":"Mint Mojito","h":null,"f":60},{"id":14,"c":"Beverage","n":"Blue Lagoon","h":null,"f":70},{"id":15,"c":"Beverage","n":"Cold Coffee","h":null,"f":70},{"id":16,"c":"Beverage","n":"Oreo Shake","h":null,"f":90},{"id":17,"c":"Beverage","n":"Chocolate Shake","h":null,"f":90},{"id":18,"c":"Beverage","n":"KitKat Shake","h":null,"f":90},{"id":19,"c":"Pasta","n":"Masala Pasta","h":null,"f":99},{"id":20,"c":"Pasta","n":"Red Sauce Pasta","h":null,"f":99},{"id":21,"c":"Pasta","n":"White Sauce Pasta","h":null,"f":120},{"id":22,"c":"Pasta","n":"Baked Cheese Pasta (Red/White)","h":null,"f":150},{"id":23,"c":"Sandwich","n":"Bombay Masala Sandwich","h":null,"f":80},{"id":24,"c":"Sandwich","n":"Cheese Corn Sandwich","h":null,"f":80},{"id":25,"c":"Sandwich","n":"Peri Peri Paneer Sandwich","h":null,"f":90},{"id":26,"c":"Sandwich","n":"Mexican Sandwich","h":null,"f":100},{"id":27,"c":"Sandwich","n":"Foodyvilla Club Sandwich","h":null,"f":150},{"id":28,"c":"Sandwich","n":"Chocolate Sandwich","h":null,"f":120},{"id":29,"c":"Sandwich","n":"Veg Sandwich","h":null,"f":50},{"id":30,"c":"Pizza","n":"Veg Pizza","h":null,"f":150},{"id":31,"c":"Pizza","n":"Sweet Corn Pizza","h":null,"f":160},{"id":32,"c":"Pizza","n":"Mexican Pizza","h":null,"f":180},{"id":33,"c":"Pizza","n":"Peri Peri Paneer Pizza","h":null,"f":180},{"id":34,"c":"Pizza","n":"Margherita Pizza","h":null,"f":180},{"id":35,"c":"Pizza","n":"Mushroom Pizza","h":null,"f":190},{"id":36,"c":"Pizza","n":"Fresh from Pizza","h":null,"f":200},{"id":37,"c":"Pizza","n":"Paneer Barbeque Pizza","h":null,"f":250},{"id":38,"c":"Pizza","n":"Bell Pepper Pizza","h":null,"f":250},{"id":39,"c":"Chilli","n":"Corn Chilli","h":null,"f":99},{"id":40,"c":"Chilli","n":"Potato Chilli","h":null,"f":99},{"id":41,"c":"Chilli","n":"Gobhi Chilli","h":null,"f":100},{"id":42,"c":"Chilli","n":"Chana Chilli","h":null,"f":100},{"id":43,"c":"Chilli","n":"Paneer Chilli","h":120,"f":180},{"id":44,"c":"Chilli","n":"Mushroom Chilli","h":null,"f":180},{"id":45,"c":"Chilli","n":"Potato Chilli Dumpling","h":null,"f":150},{"id":46,"c":"Chilli","n":"Honey Chilli Potato","h":null,"f":120},{"id":47,"c":"China ki Pasand","n":"Manchurian","h":null,"f":100},{"id":48,"c":"China ki Pasand","n":"Gobhi Manchurian","h":null,"f":100},{"id":49,"c":"China ki Pasand","n":"Paneer Manchurian","h":null,"f":120},{"id":50,"c":"China ki Pasand","n":"Paneer Salt & Pepper","h":null,"f":150},{"id":51,"c":"China ki Pasand","n":"Corn Salt & Pepper","h":null,"f":140},{"id":52,"c":"China ki Pasand","n":"Mushroom Salt & Pepper","h":null,"f":180},{"id":53,"c":"China ki Pasand","n":"Paneer Popcorn (10 pc)","h":null,"f":150},{"id":54,"c":"China ki Pasand","n":"Dragon Paneer (6 pc)","h":null,"f":200},{"id":55,"c":"China ki Pasand","n":"Banded Veg","h":null,"f":120},{"id":56,"c":"China ki Pasand","n":"Crispy Veg","h":null,"f":120},{"id":57,"c":"China ki Pasand","n":"Crispy Corn","h":null,"f":100},{"id":58,"c":"Noodle","n":"Veg Hakka Noodle","h":null,"f":90},{"id":59,"c":"Noodle","n":"Schezan Noodle","h":null,"f":90},{"id":60,"c":"Noodle","n":"Veg Chumin","h":null,"f":70},{"id":61,"c":"Noodle","n":"Manchurian Noodle","h":null,"f":120},{"id":62,"c":"Noodle","n":"Paneer Noodle","h":null,"f":120},{"id":63,"c":"Noodle","n":"Classic Hakka Noodle","h":null,"f":120},{"id":64,"c":"Noodle","n":"Bond Garlic Noodle","h":null,"f":120},{"id":65,"c":"Noodle","n":"Chilli Garlic Noodle","h":null,"f":100},{"id":66,"c":"Noodle","n":"Singapuri Noodle","h":null,"f":120},{"id":67,"c":"Raita","n":"Plain Curd","h":null,"f":40},{"id":68,"c":"Raita","n":"Veg Raita","h":null,"f":60},{"id":69,"c":"Raita","n":"Bundi Raita","h":null,"f":70},{"id":70,"c":"Raita","n":"Butter Milk","h":null,"f":50},{"id":71,"c":"Raita","n":"Sweet Lassi","h":null,"f":60},{"id":72,"c":"Papad & Salad","n":"Dry Papad","h":null,"f":30},{"id":73,"c":"Papad & Salad","n":"Fry Papad","h":null,"f":30},{"id":74,"c":"Papad & Salad","n":"Masala Papad","h":null,"f":50},{"id":75,"c":"Papad & Salad","n":"Green Salad","h":null,"f":60},{"id":76,"c":"Papad & Salad","n":"Onion Salad","h":null,"f":50},{"id":77,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Tikka Masala","h":160,"f":280},{"id":78,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Pasanda","h":160,"f":280},{"id":79,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Patiyala","h":150,"f":260},{"id":80,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Masala","h":120,"f":200},{"id":81,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Butter Masala","h":120,"f":220},{"id":82,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Kadhai","h":150,"f":260},{"id":83,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Handi","h":140,"f":260},{"id":84,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Panjabi","h":140,"f":250},{"id":85,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Kholhapuri","h":140,"f":250},{"id":86,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Do Piyaza","h":140,"f":250},{"id":87,"c":"Rang Birangi Paneer Sabjiya","n":"Cheese Butter Masala","h":180,"f":300},{"id":88,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Bhurji Dry/Gravy","h":180,"f":300},{"id":89,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Tandoori Bharta","h":180,"f":300},{"id":90,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Lachhedar","h":140,"f":250},{"id":91,"c":"Rang Birangi Paneer Sabjiya","n":"Palak Paneer","h":160,"f":280},{"id":92,"c":"Rang Birangi Paneer Sabjiya","n":"Paneer Tiranga","h":null,"f":300},{"id":93,"c":"Rang Birangi Paneer Sabjiya","n":"Foodyvilla Special Paneer","h":null,"f":300},{"id":94,"c":"Rang Birangi Paneer Sabjiya","n":"Veg Keema Masala","h":null,"f":300},{"id":95,"c":"Kofta Special","n":"Malai Kofta (Sweet)","h":null,"f":280},{"id":96,"c":"Kofta Special","n":"Sahi Kofta (Sweet)","h":null,"f":280},{"id":97,"c":"Kofta Special","n":"Paneer Kofta","h":null,"f":260},{"id":98,"c":"Kofta Special","n":"Foodyvilla Special Kofta","h":null,"f":300},{"id":99,"c":"Mushroom Special","n":"Mushroom Masala","h":140,"f":250},{"id":100,"c":"Mushroom Special","n":"Mushroom Handi","h":140,"f":250},{"id":101,"c":"Mushroom Special","n":"Mushroom Kolhapuri","h":140,"f":250},{"id":102,"c":"Mushroom Special","n":"Mushroom Kadhai","h":140,"f":250},{"id":103,"c":"Mushroom Special","n":"Mushroom Panjabi","h":140,"f":250},{"id":104,"c":"Mushroom Special","n":"Mushroom Do Piyaza","h":160,"f":280},{"id":105,"c":"Seasonal Vegetable","n":"Bhindi Fry","h":120,"f":180},{"id":106,"c":"Seasonal Vegetable","n":"Karela Fry","h":120,"f":180},{"id":107,"c":"Seasonal Vegetable","n":"Mix Veg","h":120,"f":180},{"id":108,"c":"Seasonal Vegetable","n":"Aalu Gobhi Masala","h":120,"f":180},{"id":109,"c":"Seasonal Vegetable","n":"Chana Masala","h":120,"f":180},{"id":110,"c":"Seasonal Vegetable","n":"Matter Masala","h":130,"f":200},{"id":111,"c":"Seasonal Vegetable","n":"Sev Tamater","h":120,"f":180},{"id":112,"c":"Seasonal Vegetable","n":"Bhindi Do Piyaza","h":120,"f":180},{"id":113,"c":"Seasonal Vegetable","n":"Bhindi Masala","h":130,"f":200},{"id":114,"c":"Seasonal Vegetable","n":"Dum Aalu","h":120,"f":200},{"id":115,"c":"Seasonal Vegetable","n":"Aalu Jeera","h":120,"f":180},{"id":116,"c":"Seasonal Vegetable","n":"Stuffed Tamato / Stuffed Capsicum","h":120,"f":200},{"id":117,"c":"Dal ki Balti","n":"Dal Fry","h":90,"f":120},{"id":118,"c":"Dal ki Balti","n":"Dal Tadka","h":100,"f":140},{"id":119,"c":"Dal ki Balti","n":"Dal Makhani","h":null,"f":150},{"id":120,"c":"Dal ki Balti","n":"Dal Maharani","h":null,"f":160},{"id":121,"c":"Punjab di Roti","n":"Tandoori Roti","h":null,"f":15},{"id":122,"c":"Punjab di Roti","n":"Butter Tandoori Roti","h":null,"f":20},{"id":123,"c":"Punjab di Roti","n":"Missi Roti","h":null,"f":30},{"id":124,"c":"Punjab di Roti","n":"Butter Naan","h":null,"f":50},{"id":125,"c":"Punjab di Roti","n":"Garlic Naan","h":null,"f":60},{"id":126,"c":"Punjab di Roti","n":"Kasmiri Naan","h":null,"f":70},{"id":127,"c":"Punjab di Roti","n":"Staff Naan","h":null,"f":60},{"id":128,"c":"Punjab di Roti","n":"Masala Kulcha","h":null,"f":50},{"id":129,"c":"Punjab di Roti","n":"Paneer Kulcha","h":null,"f":80},{"id":130,"c":"Punjab di Roti","n":"Tawa Roti","h":null,"f":15},{"id":131,"c":"Punjab di Roti","n":"Butter Tawa Roti","h":null,"f":20},{"id":132,"c":"Parath","n":"Aalu Paratha","h":null,"f":50},{"id":133,"c":"Parath","n":"Lachha Paratha","h":null,"f":60},{"id":134,"c":"Parath","n":"Paneer Paratha","h":null,"f":80},{"id":135,"c":"Parath","n":"Aalu Paratha with Curd","h":null,"f":70},{"id":136,"c":"Chinese Rice","n":"Veg Fried Rice","h":null,"f":90},{"id":137,"c":"Chinese Rice","n":"Corn Fried Rice","h":null,"f":90},{"id":138,"c":"Chinese Rice","n":"Schezan Fried Rice","h":null,"f":90},{"id":139,"c":"Chinese Rice","n":"Manchurian Fried Rice","h":null,"f":100},{"id":140,"c":"Chinese Rice","n":"Paneer Fried Rice","h":null,"f":110},{"id":141,"c":"Chinese Rice","n":"Chilli Garlic Fried Rice","h":null,"f":120},{"id":142,"c":"Chinese Rice","n":"Mushroom Fried Rice","h":null,"f":140},{"id":143,"c":"Chinese Rice","n":"Shanghai Fried Rice","h":null,"f":140},{"id":144,"c":"Rice","n":"Plain Rice","h":null,"f":70},{"id":145,"c":"Rice","n":"Jeera Rice","h":null,"f":90},{"id":146,"c":"Rice","n":"Lemon Rice","h":null,"f":100},{"id":147,"c":"Rice","n":"Onion Tomato Rice","h":null,"f":120},{"id":148,"c":"Veg Dum Biryani & Pulow","n":"Veg Biryani","h":null,"f":150},{"id":149,"c":"Veg Dum Biryani & Pulow","n":"Veg Hyderabadi Biryani","h":null,"f":180},{"id":150,"c":"Veg Dum Biryani & Pulow","n":"Paneer Biryani","h":null,"f":200},{"id":151,"c":"Veg Dum Biryani & Pulow","n":"Veg Pulow","h":null,"f":120},{"id":152,"c":"Veg Dum Biryani & Pulow","n":"Paneer Pulow","h":null,"f":140}];
@@ -233,9 +248,10 @@ export const SHOPS: Record<"fv" | "sw" | "grocery", ShopConfig> = {
   sw: {
     id: "sw",
     name: "Second Wife",
-    logo: "",
-    menu: [],
-    photos: {},
+    logo: SW_LOGO_URL,
+    menu: SW_MENU,
+    photos: SW_PHOTOS,
+    catImg: SW_CAT_IMG,
   },
   grocery: {
     id: "grocery",
@@ -296,7 +312,18 @@ export const CAT_HI: Record<string, string> = {
   "Salty Snacks": "नमकीन स्नैक्स",
   "Sauces & Ketchup": "सॉस और केचप",
   "Soups": "सूप",
-  "Biscuits & Sweet Snacks": "बिस्कुट और मीठे स्नैक्स"
+  "Biscuits & Sweet Snacks": "बिस्कुट और मीठे स्नैक्स",
+  "Shakes": "शेक्स",
+  "Sabji": "सब्ज़ी",
+  "Dal": "दाल",
+  "Dosa": "डोसा",
+  "Fried Rice": "फ्राइड राइस",
+  "Starters": "स्टार्टर्स",
+  "Maggi": "मैगी",
+  "Noodles": "नूडल्स",
+  "Main Course": "मेन कोर्स",
+  "Roti": "रोटी",
+  "Chinese": "चाइनीज़"
 };
 export const DISH_HI: Record<string, string> = {
   "1": "मंचाउ सूप",
