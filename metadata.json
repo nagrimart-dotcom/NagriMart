@@ -1,0 +1,6 @@
+{
+  "name": "Nagri Mart",
+  "description": "Nagri Mart – Order food from local restaurants and groceries directly on WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
