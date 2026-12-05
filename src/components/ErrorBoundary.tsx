@@ -15,16 +15,27 @@ export class ErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    let readable = error.message || 'Something went wrong.';
-    try {
-      const parsed = JSON.parse(error.message) as { error?: string; operationType?: string; path?: string };
-      if (parsed && parsed.error) {
-        readable = `Database ${parsed.operationType || 'operation'} error on ${parsed.path || 'record'}: ${parsed.error}`;
+    const raw = error?.message || '';
+    let readable = 'Something went wrong. Please reload the page and try again.';
+
+    if (raw.includes('Firebase:') || raw.includes('auth/')) {
+      readable = 'We hit a temporary account or connection issue. Please reload and try again.';
+    } else {
+      try {
+        const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
+        if (parsed && parsed.error) {
+          readable = 'Unable to save or load your account data right now. Please check your internet connection and reload.';
+        }
+      } catch {
+        // use friendly fallback
       }
-    } catch {
-      // keep raw message
     }
+
     return { hasError: true, message: readable };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('Nagri Mart ErrorBoundary:', error, errorInfo);
   }
 
   render() {

@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   User,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import {
@@ -26,6 +28,7 @@ export interface InitialContactDetails {
   phone?: string;
   street?: string;
   locality?: string;
+  preferredLang?: LangCode;
 }
 
 export interface UserProfile {
@@ -62,6 +65,7 @@ interface AuthContextValue {
   clearAuthError: () => void;
 }
 
+const PENDING_SIGNUP_KEY = 'nm_pending_signup';
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function formatLocation(street?: string, locality?: string, fallbackAddress?: string): string {
@@ -73,95 +77,268 @@ export function formatLocation(street?: string, locality?: string, fallbackAddre
   return (fallbackAddress || '').trim().slice(0, 300);
 }
 
+function savePendingDetails(details?: InitialContactDetails | null) {
+  try {
+    if (details && (details.phone || details.street || details.locality || details.preferredLang)) {
+      sessionStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(details));
+    } else {
+      sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+function consumePendingDetails(): InitialContactDetails | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_SIGNUP_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+    return JSON.parse(raw) as InitialContactDetails;
+  } catch {
+    return null;
+  }
+}
+
+function getCurrentLang(): LangCode {
+  try {
+    return localStorage.getItem('nm_lang') === 'hi' ? 'hi' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+function formatAuthError(err: unknown, lang: LangCode): string {
+  console.error('Firebase Authentication Error:', err);
+  const code = (err as { code?: string })?.code || '';
+  const message = err instanceof Error ? err.message : String(err || '');
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
+  if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
+    return lang === 'hi'
+      ? `यह वेबसाइट डोमेन (${host}) अभी Google साइन-इन के लिए अधिकृत नहीं है। कृपया Firebase Console → Authentication → Settings → Authorized domains में "${host}" जोड़ें और पेज रीफ्रेश करें।`
+      : `Google Sign-In is not enabled for "${host}" yet. Please add "${host}" to Firebase Console → Authentication → Settings → Authorized domains, then refresh and try again.`;
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return lang === 'hi'
+      ? 'साइन-इन पूरा होने से पहले विंडो बंद हो गई। कृपया दोबारा प्रयास करें।'
+      : 'Google sign-in was closed before completing. Please try again.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return lang === 'hi'
+      ? 'एक साइन-इन विंडो पहले से खुली है। कृपया एक बार बटन दबाएँ और प्रतीक्षा करें।'
+      : 'Another sign-in window is already in progress. Please click once and wait.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return lang === 'hi'
+      ? 'आपके ब्राउज़र या ऐड-ब्लॉकर (जैसे Brave Shields) ने Google साइन-इन पॉपअप रोक दिया। कृपया पॉपअप की अनुमति दें और पुनः प्रयास करें।'
+      : 'Your browser or ad-blocker (such as Brave Shields) blocked the Google sign-in window. Please allow popups for this site and try again.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return lang === 'hi'
+      ? 'नेटवर्क त्रुटि के कारण Google से जुड़ नहीं सके। अपना इंटरनेट या प्राइवेसी शील्ड जाँचें और पुनः प्रयास करें।'
+      : 'Could not reach Google due to a network or privacy-blocker issue. Please check your connection or Shields and try again.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return lang === 'hi'
+      ? 'इस प्रोजेक्ट में Google साइन-इन अभी चालू नहीं है।'
+      : 'Google Sign-In is currently disabled in Firebase Authentication settings.';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return lang === 'hi'
+      ? 'यह ईमेल पहले से किसी अन्य साइन-इन तरीके से जुड़ा हुआ है।'
+      : 'An account already exists with this email using a different sign-in method.';
+  }
+  if (code === 'auth/user-disabled') {
+    return lang === 'hi'
+      ? 'यह अकाउंट अस्थायी रूप से बंद कर दिया गया है।'
+      : 'This account has been disabled. Please contact Nagri Mart support.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return lang === 'hi'
+      ? 'बहुत अधिक प्रयास किए गए हैं। कृपया कुछ देर बाद दोबारा कोशिश करें।'
+      : 'Too many sign-in attempts. Please wait a moment and try again.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return lang === 'hi'
+      ? 'आपके ब्राउज़र में कुकीज़/स्टोरेज बंद है। कृपया इसे चालू करें या दूसरे ब्राउज़र से प्रयास करें।'
+      : 'Browser storage or cookies are blocked. Please enable cookies for this site and try again.';
+  }
+
+  return lang === 'hi'
+    ? 'अभी Google से साइन इन नहीं हो सका। कृपया पुनः प्रयास करें या बिना लॉगिन मेनू देखें।'
+    : 'We could not complete Google Sign-In right now. Please try again or browse the menu as a guest.';
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const pendingInitialRef = useRef<InitialContactDetails | null>(null);
+  const syncInFlightUidRef = useRef<string | null>(null);
+
+  const syncUserProfile = async (
+    u: User,
+    explicitInitial?: InitialContactDetails | null
+  ): Promise<UserProfile> => {
+    const userRef = doc(db, 'users', u.uid);
+    const userPath = `users/${u.uid}`;
+    const pending = explicitInitial ?? consumePendingDetails();
+    const fallbackLang: LangCode = pending?.preferredLang || getCurrentLang();
+
+    try {
+      const snap = await getDoc(userRef);
+      const inputPhone = (pending?.phone || '').trim().slice(0, 20);
+      const inputStreet = (pending?.street || '').trim().slice(0, 150);
+      const inputLocality = (pending?.locality || '').trim().slice(0, 150);
+
+      if (!snap.exists()) {
+        const address = formatLocation(inputStreet, inputLocality);
+        const newPayload = {
+          uid: u.uid,
+          displayName: (u.displayName || 'Nagri Mart Customer').slice(0, 100),
+          email: (u.email || '').slice(0, 160),
+          ...(u.photoURL ? { photoURL: u.photoURL.slice(0, 500) } : {}),
+          phone: inputPhone,
+          street: inputStreet,
+          locality: inputLocality,
+          address,
+          preferredLang: fallbackLang,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        await setDoc(userRef, newPayload);
+        return {
+          uid: u.uid,
+          displayName: newPayload.displayName,
+          email: newPayload.email,
+          photoURL: newPayload.photoURL,
+          phone: inputPhone,
+          street: inputStreet,
+          locality: inputLocality,
+          address,
+          preferredLang: fallbackLang,
+        };
+      }
+
+      const data = snap.data();
+      const existingStreet = typeof data.street === 'string' ? data.street : '';
+      const existingLocality = typeof data.locality === 'string' ? data.locality : '';
+      const existingPhone = typeof data.phone === 'string' ? data.phone : '';
+      const existingAddress = typeof data.address === 'string' ? data.address : '';
+
+      const nextPhone = inputPhone || existingPhone;
+      const nextStreet = inputStreet || existingStreet;
+      const nextLocality = inputLocality || existingLocality;
+      const nextAddress = formatLocation(nextStreet, nextLocality, existingAddress);
+      const resolvedLang: LangCode = data.preferredLang === 'hi' ? 'hi' : 'en';
+
+      if (
+        (inputPhone && inputPhone !== existingPhone) ||
+        (inputStreet && inputStreet !== existingStreet) ||
+        (inputLocality && inputLocality !== existingLocality)
+      ) {
+        await updateDoc(userRef, {
+          phone: nextPhone,
+          street: nextStreet,
+          locality: nextLocality,
+          address: nextAddress,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        uid: u.uid,
+        displayName: String(data.displayName || u.displayName || 'Customer'),
+        email: String(data.email || u.email || ''),
+        photoURL:
+          typeof data.photoURL === 'string' ? data.photoURL : u.photoURL || undefined,
+        phone: nextPhone,
+        street: nextStreet,
+        locality: nextLocality,
+        address: nextAddress,
+        preferredLang: resolvedLang,
+      };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, userPath);
+    }
+  };
 
   useEffect(() => {
+    let active = true;
+    let redirectSettled = false;
+    let authStateSeen = false;
+
+    const maybeMarkReady = () => {
+      if (active && redirectSettled && authStateSeen) {
+        setAuthReady(true);
+      }
+    };
+
+    getRedirectResult(auth)
+      .then((cred) => {
+        if (!active) return;
+        if (cred?.user) {
+          setUser(cred.user);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(formatAuthError(err, getCurrentLang()));
+      })
+      .finally(() => {
+        redirectSettled = true;
+        maybeMarkReady();
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (!active) return;
+      authStateSeen = true;
       setUser(nextUser);
+
       if (!nextUser) {
         setProfile(null);
+        maybeMarkReady();
+        return;
+      }
+
+      if (syncInFlightUidRef.current === nextUser.uid) {
+        redirectSettled = true;
         setAuthReady(true);
         return;
       }
 
-      const userPath = `users/${nextUser.uid}`;
+      syncInFlightUidRef.current = nextUser.uid;
       try {
-        const snap = await getDoc(doc(db, 'users', nextUser.uid));
-        if (snap.exists()) {
-          const data = snap.data();
-          const street = typeof data.street === 'string' ? data.street : '';
-          const locality = typeof data.locality === 'string' ? data.locality : '';
-          const address = formatLocation(
-            street,
-            locality,
-            typeof data.address === 'string' ? data.address : ''
-          );
+        const synced = await syncUserProfile(nextUser);
+        if (active) setProfile(synced);
+      } catch (err) {
+        console.error('Failed to load or create user profile:', err);
+        if (active) {
           setProfile({
-            uid: nextUser.uid,
-            displayName: String(data.displayName || nextUser.displayName || 'Customer'),
-            email: String(data.email || nextUser.email || ''),
-            photoURL:
-              typeof data.photoURL === 'string'
-                ? data.photoURL
-                : nextUser.photoURL || undefined,
-            phone: typeof data.phone === 'string' ? data.phone : '',
-            street,
-            locality,
-            address,
-            preferredLang: data.preferredLang === 'hi' ? 'hi' : 'en',
-          });
-        } else {
-          const savedLang: LangCode =
-            typeof window !== 'undefined' && window.localStorage.getItem('nm_lang') === 'hi'
-              ? 'hi'
-              : 'en';
-          const init = pendingInitialRef.current;
-          pendingInitialRef.current = null;
-          const phone = (init?.phone || '').trim().slice(0, 20);
-          const street = (init?.street || '').trim().slice(0, 150);
-          const locality = (init?.locality || '').trim().slice(0, 150);
-          const address = formatLocation(street, locality);
-
-          const newProfile = {
             uid: nextUser.uid,
             displayName: (nextUser.displayName || 'Nagri Mart Customer').slice(0, 100),
             email: (nextUser.email || '').slice(0, 160),
-            ...(nextUser.photoURL ? { photoURL: nextUser.photoURL.slice(0, 500) } : {}),
-            phone,
-            street,
-            locality,
-            address,
-            preferredLang: savedLang,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          await setDoc(doc(db, 'users', nextUser.uid), newProfile);
-          setProfile({
-            uid: nextUser.uid,
-            displayName: newProfile.displayName,
-            email: newProfile.email,
-            photoURL: newProfile.photoURL,
-            phone,
-            street,
-            locality,
-            address,
-            preferredLang: savedLang,
+            photoURL: nextUser.photoURL || undefined,
+            phone: '',
+            street: '',
+            locality: '',
+            address: '',
+            preferredLang: getCurrentLang(),
           });
         }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, userPath);
       } finally {
-        setAuthReady(true);
+        syncInFlightUidRef.current = null;
+        redirectSettled = true;
+        if (active) setAuthReady(true);
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const signInWithGoogle = async (
@@ -170,96 +347,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ) => {
     setAuthError(null);
     setAuthLoading(true);
-    pendingInitialRef.current = initialDetails || null;
+    const mergedInitial: InitialContactDetails = {
+      ...initialDetails,
+      preferredLang,
+    };
+    savePendingDetails(mergedInitial);
+
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      const u = cred.user;
-      const userRef = doc(db, 'users', u.uid);
-      const userPath = `users/${u.uid}`;
+      syncInFlightUidRef.current = cred.user.uid;
       try {
-        const snap = await getDoc(userRef);
-        const phone = (initialDetails?.phone || '').trim().slice(0, 20);
-        const street = (initialDetails?.street || '').trim().slice(0, 150);
-        const locality = (initialDetails?.locality || '').trim().slice(0, 150);
-        const address = formatLocation(street, locality);
-
-        if (!snap.exists()) {
-          const payload = {
-            uid: u.uid,
-            displayName: (u.displayName || 'Nagri Mart Customer').slice(0, 100),
-            email: (u.email || '').slice(0, 160),
-            ...(u.photoURL ? { photoURL: u.photoURL.slice(0, 500) } : {}),
-            phone,
-            street,
-            locality,
-            address,
-            preferredLang,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          await setDoc(userRef, payload);
-          setProfile({
-            uid: u.uid,
-            displayName: payload.displayName,
-            email: payload.email,
-            photoURL: payload.photoURL,
-            phone,
-            street,
-            locality,
-            address,
-            preferredLang,
-          });
-        } else if (phone || street || locality) {
-          const existingData = snap.data();
-          const nextPhone = phone || String(existingData.phone || '');
-          const nextStreet = street || String(existingData.street || '');
-          const nextLocality = locality || String(existingData.locality || '');
-          const nextAddress = formatLocation(
-            nextStreet,
-            nextLocality,
-            String(existingData.address || '')
-          );
-          await updateDoc(userRef, {
-            phone: nextPhone,
-            street: nextStreet,
-            locality: nextLocality,
-            address: nextAddress,
-            updatedAt: serverTimestamp(),
-          });
-          setProfile({
-            uid: u.uid,
-            displayName: String(existingData.displayName || u.displayName || 'Customer'),
-            email: String(existingData.email || u.email || ''),
-            photoURL:
-              typeof existingData.photoURL === 'string'
-                ? existingData.photoURL
-                : u.photoURL || undefined,
-            phone: nextPhone,
-            street: nextStreet,
-            locality: nextLocality,
-            address: nextAddress,
-            preferredLang: existingData.preferredLang === 'hi' ? 'hi' : 'en',
-          });
-        }
-      } catch (fsErr) {
-        handleFirestoreError(fsErr, OperationType.WRITE, userPath);
+        const synced = await syncUserProfile(cred.user, mergedInitial);
+        consumePendingDetails();
+        setProfile(synced);
+      } finally {
+        syncInFlightUidRef.current = null;
       }
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError('Sign-in popup was closed before completing.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Please allow popups in your browser to sign in with Google.');
-      } else {
-        setAuthError(err instanceof Error ? err.message : 'Could not sign in with Google.');
+      const code = (err as { code?: string })?.code || '';
+      const isTopLevel = typeof window !== 'undefined' && window.self === window.top;
+
+      // In standalone browsers (mobile, Brave, strict popup blockers), fall back to redirect flow
+      if (
+        isTopLevel &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment' ||
+          code === 'auth/internal-error')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          consumePendingDetails();
+          setAuthError(formatAuthError(redirectErr, preferredLang));
+          return;
+        }
       }
+
+      consumePendingDetails();
+      setAuthError(formatAuthError(err, preferredLang));
     } finally {
-      pendingInitialRef.current = null;
       setAuthLoading(false);
     }
   };
 
   const signOut = async () => {
+    consumePendingDetails();
     await firebaseSignOut(auth);
     setProfile(null);
   };

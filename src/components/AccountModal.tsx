@@ -11,7 +11,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { LogOut, X } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db } from '../firebase';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
 
 export interface SavedOrder {
@@ -43,6 +43,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
   const [locality, setLocality] = useState(profile?.locality || '');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
   const [orders, setOrders] = useState<SavedOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -94,7 +95,14 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         });
         setOrders(list);
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'orders');
+        console.error('Failed to load orders:', err);
+        if (active) {
+          setModalError(
+            lang === 'hi'
+              ? 'पिछले ऑर्डर लोड नहीं हो सके। कृपया कुछ देर बाद प्रयास करें।'
+              : 'Could not load your past orders right now.'
+          );
+        }
       } finally {
         if (active) setOrdersLoading(false);
       }
@@ -103,12 +111,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, lang]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setSavedMsg('');
+    setModalError(null);
     try {
       await updateUserProfile({
         displayName: name,
@@ -119,6 +128,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
       });
       onLangSync(lang);
       setSavedMsg(lang === 'hi' ? 'प्रोफ़ाइल सेव हो गई ✓' : 'Profile saved ✓');
+    } catch (err) {
+      console.error('Failed to update profile:', err);
+      setModalError(
+        lang === 'hi'
+          ? 'प्रोफ़ाइल सेव नहीं हो सकी। कृपया इंटरनेट जाँचें और फिर प्रयास करें।'
+          : 'Could not save your profile right now. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -127,6 +143,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
   const handleCancelOrder = async (orderId: string) => {
     if (!user) return;
     setCancellingId(orderId);
+    setModalError(null);
     const path = `orders/${orderId}`;
     try {
       await updateDoc(doc(db, 'orders', orderId), {
@@ -137,7 +154,12 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         prev.map((o) => (o.id === orderId ? { ...o, status: 'cancelled' } : o))
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
+      console.error(`Failed to cancel ${path}:`, err);
+      setModalError(
+        lang === 'hi'
+          ? 'ऑर्डर रद्द नहीं हो सका। कृपया पुनः प्रयास करें।'
+          : 'Could not cancel this order right now. Please try again.'
+      );
     } finally {
       setCancellingId(null);
     }
@@ -192,6 +214,14 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         </div>
 
         {/* Saved Delivery Details */}
+        {modalError && (
+          <div
+            role="alert"
+            className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
+          >
+            {modalError}
+          </div>
+        )}
         <form onSubmit={handleSaveProfile} className="mt-5 space-y-3">
           <h3 className="font-display font-bold text-sm text-[#0b2a6b]">
             {lang === 'hi' ? 'डिलीवरी लोकेशन और संपर्क' : 'Saved Location & Contact'}

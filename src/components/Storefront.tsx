@@ -17,7 +17,7 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db } from '../firebase';
 
 type ViewState =
   | { v: 'home' }
@@ -354,7 +354,12 @@ export function Storefront({
             : 'Order saved to your account. Opening WhatsApp...'
         );
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'orders');
+        console.error('Failed to save order in Firestore:', err);
+        setOrderNotice(
+          lang === 'hi'
+            ? 'WhatsApp खुल रहा है...'
+            : 'Opening WhatsApp...'
+        );
       } finally {
         setSendingOrder(false);
       }

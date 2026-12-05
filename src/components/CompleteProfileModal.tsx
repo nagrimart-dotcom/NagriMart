@@ -13,10 +13,12 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
   const [street, setStreet] = useState(profile?.street || '');
   const [locality, setLocality] = useState(profile?.locality || '');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setSaveError(null);
     try {
       await updateUserProfile({
         displayName: name,
@@ -26,6 +28,13 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
         preferredLang: lang,
       });
       onDone();
+    } catch (err) {
+      console.error('CompleteProfileModal save error:', err);
+      setSaveError(
+        lang === 'hi'
+          ? 'जानकारी सेव नहीं हो सकी। कृपया इंटरनेट जाँचें और फिर से कोशिश करें।'
+          : 'Could not save your delivery details right now. Please check your connection and try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -102,6 +111,15 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
             />
           </div>
+
+          {saveError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
+            >
+              {saveError}
+            </div>
+          )}
 
           <button
             type="submit"
