@@ -1,5 +1,5 @@
 /**
- * Dirty Dozen Security Rule Verification Specification for Nagri Mart
+ * Adversarial Security Rule Verification Specification for Nagri Mart
  * Run against Firebase Emulator Suite (@firebase/rules-unit-testing) when testing locally.
  */
 export interface DirtyDozenCase {
@@ -159,6 +159,62 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
     payload: {
       address: 'A'.repeat(5000),
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 13,
+    name: 'Customer admin self-promotion',
+    operation: 'create',
+    path: 'admins/customer@gmail.com',
+    auth: { uid: 'userA', email: 'customer@gmail.com', email_verified: true },
+    payload: {
+      email: 'customer@gmail.com',
+      addedByUid: 'userA',
+      addedByEmail: 'customer@gmail.com',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Customer listing admins collection',
+    operation: 'list',
+    path: 'admins',
+    auth: { uid: 'userA', email: 'customer@gmail.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Deleting protected super-admin',
+    operation: 'delete',
+    path: 'admins/sarvagyamishra70@gmail.com',
+    auth: { uid: 'admin2', email: 'friend@gmail.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 16,
+    name: 'Non-admin grocery price/stock tampering',
+    operation: 'update',
+    path: 'groceryProducts/1',
+    auth: { uid: 'userA', email: 'customer@gmail.com', email_verified: true },
+    payload: {
+      productId: '1',
+      available: false,
+      price: 1,
+      updatedByUid: 'userA',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'Non-admin store ordering pause tampering',
+    operation: 'update',
+    path: 'storeSettings/nagrimart',
+    auth: { uid: 'userA', email: 'customer@gmail.com', email_verified: true },
+    payload: {
+      settingId: 'nagrimart',
+      orderingEnabled: false,
+      updatedByUid: 'userA',
     },
     expected: 'PERMISSION_DENIED',
   },

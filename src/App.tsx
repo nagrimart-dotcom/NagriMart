@@ -5,14 +5,17 @@
 
 import { useEffect, useState } from 'react';
 import { AuthProvider, LangCode, useAuth } from './contexts/AuthContext';
+import { StoreConfigProvider } from './contexts/StoreConfigContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './components/LoginPage';
 import { Storefront } from './components/Storefront';
 import { AccountModal } from './components/AccountModal';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
 
 function NagriMartApp() {
-  const { user, profile, authReady, updateUserProfile } = useAuth();
+  const { user, profile, authReady, isAdmin, adminReady, updateUserProfile } =
+    useAuth();
   const [lang, setLang] = useState<LangCode>(() => {
     try {
       return localStorage.getItem('nm_lang') === 'hi' ? 'hi' : 'en';
@@ -22,6 +25,7 @@ function NagriMartApp() {
   });
   const [guestMode, setGuestMode] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
   const [skippedProfilePrompt, setSkippedProfilePrompt] = useState(false);
 
   useEffect(() => {
@@ -44,8 +48,38 @@ function NagriMartApp() {
       setGuestMode(false);
     } else {
       setSkippedProfilePrompt(false);
+      setShowAdminModal(false);
     }
   }, [user]);
+
+  // Guard direct `/admin` route access strictly for verified approved admins
+  useEffect(() => {
+    if (!authReady || !adminReady || typeof window === 'undefined') return;
+    const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (cleanPath === '/admin') {
+      if (user && isAdmin) {
+        setShowAdminModal(true);
+      } else {
+        setShowAdminModal(false);
+        window.history.replaceState({ v: 'home' }, '', '/');
+      }
+    }
+  }, [authReady, adminReady, user, isAdmin]);
+
+  const handleOpenAdmin = () => {
+    if (!user || !isAdmin) return;
+    setShowAdminModal(true);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/admin') {
+      window.history.pushState({ v: 'admin' }, '', '/admin');
+    }
+  };
+
+  const handleCloseAdmin = () => {
+    setShowAdminModal(false);
+    if (typeof window !== 'undefined' && window.location.pathname === '/admin') {
+      window.history.replaceState({ v: 'home' }, '', '/');
+    }
+  };
 
   const handleToggleLang = () => {
     const next: LangCode = lang === 'hi' ? 'en' : 'hi';
@@ -77,7 +111,12 @@ function NagriMartApp() {
   }
 
   const needsContactOnboarding =
-    Boolean(user && profile && !skippedProfilePrompt && (!profile.phone?.trim() || !profile.address?.trim()));
+    Boolean(
+      user &&
+        profile &&
+        !skippedProfilePrompt &&
+        (!profile.phone?.trim() || !profile.address?.trim())
+    );
 
   return (
     <>
@@ -86,6 +125,7 @@ function NagriMartApp() {
         onToggleLang={handleToggleLang}
         onOpenLogin={() => setGuestMode(false)}
         onOpenAccount={() => setShowAccountModal(true)}
+        onOpenAdmin={handleOpenAdmin}
       />
       {needsContactOnboarding && (
         <CompleteProfileModal
@@ -100,6 +140,9 @@ function NagriMartApp() {
           onLangSync={(next) => setLang(next)}
         />
       )}
+      {showAdminModal && user && isAdmin && (
+        <AdminDashboardModal lang={lang} onClose={handleCloseAdmin} />
+      )}
     </>
   );
 }
@@ -108,7 +151,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <NagriMartApp />
+        <StoreConfigProvider>
+          <NagriMartApp />
+        </StoreConfigProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

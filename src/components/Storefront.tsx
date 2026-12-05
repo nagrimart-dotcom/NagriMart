@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import {
+  AlertTriangle,
   ArrowRight,
   ChevronDown,
   Globe,
@@ -10,6 +11,7 @@ import {
   Menu,
   MessageCircle,
   Search,
+  Shield,
   ShoppingBag,
   ShoppingCart,
   User as UserIcon,
@@ -17,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  BG_PATTERN_URL,
   CAT_HI,
   DELIVERY_CHARGE,
   DISH_HI,
@@ -31,6 +32,7 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
+import { useStoreConfig } from '../contexts/StoreConfigContext';
 import { db } from '../firebase';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
@@ -72,6 +74,7 @@ interface StorefrontProps {
   onToggleLang: () => void;
   onOpenLogin: () => void;
   onOpenAccount: () => void;
+  onOpenAdmin: () => void;
 }
 
 export function Storefront({
@@ -79,8 +82,10 @@ export function Storefront({
   onToggleLang,
   onOpenLogin,
   onOpenAccount,
+  onOpenAdmin,
 }: StorefrontProps) {
-  const { user, profile, signOut, updateUserProfile } = useAuth();
+  const { user, profile, isAdmin, signOut, updateUserProfile } = useAuth();
+  const { groceryCatalog, storeSettings, getGroceryItemState } = useStoreConfig();
   const [view, setView] = useState<ViewState>(() =>
     typeof window !== 'undefined' ? parsePathToView(window.location.pathname) : { v: 'home' }
   );
@@ -208,7 +213,22 @@ export function Storefront({
     }
   };
 
+  const liveShops = useMemo(() => {
+    return {
+      ...SHOPS,
+      grocery: {
+        ...SHOPS.grocery,
+        menu: groceryCatalog,
+      },
+    };
+  }, [groceryCatalog]);
+
   const addToCart = (shopItem: string, size: 'Half' | 'Full') => {
+    const [sid, id] = shopItem.split('|');
+    if (sid === 'grocery' && !customItems[id]) {
+      const liveState = getGroceryItemState(id);
+      if (!liveState.available) return;
+    }
     const key = `${shopItem}|${size}`;
     setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
   };
@@ -246,7 +266,7 @@ export function Storefront({
 
   const getItemInfo = (cartKey: string) => {
     const [sid, id, size] = cartKey.split('|') as ['fv' | 'sw' | 'grocery', string, 'Half' | 'Full'];
-    const sh = SHOPS[sid];
+    const sh = liveShops[sid];
     if (customItems[id]) {
       return {
         shop: sh,
@@ -254,6 +274,7 @@ export function Storefront({
         displayName: customItems[id].text,
         price: 0,
         custom: true,
+        available: true,
       };
     }
     const m = sh.menu.find((x) => String(x.id) === id);
@@ -264,10 +285,14 @@ export function Storefront({
         displayName: id,
         price: 0,
         custom: true,
+        available: true,
       };
     }
+    const isGrocery = sid === 'grocery';
+    const liveState = isGrocery ? getGroceryItemState(m.id) : null;
+    const available = isGrocery ? Boolean(liveState?.available) : true;
     const unitSuffix = m.u ? ` (${m.u})` : '';
-    const sizePrice = size === 'Half' ? m.h : m.f;
+    const sizePrice = size === 'Half' ? m.h : isGrocery ? liveState?.price ?? m.f : m.f;
     const price = sizePrice ?? 0;
     return {
       shop: sh,
@@ -276,7 +301,8 @@ export function Storefront({
         m.h ? ` (${size === 'Half' ? t('half') : t('full')})` : ''
       }`,
       price,
-      custom: !sizePrice,
+      custom: sizePrice === null || sizePrice === undefined,
+      available,
     };
   };
 
@@ -292,7 +318,24 @@ export function Storefront({
     }
     const delivery = shopSet.size * DELIVERY_CHARGE;
     return { n, subtotal, delivery, total: subtotal + delivery };
-  }, [cart, customItems, lang]);
+  }, [cart, customItems, lang, groceryCatalog]);
+
+  const unavailableCartKeys = useMemo(() => {
+    return Object.keys(cart).filter((k) => !getItemInfo(k).available);
+  }, [cart, customItems, groceryCatalog]);
+
+  const removeUnavailableFromCart = () => {
+    setCart((prev) => {
+      const next = { ...prev };
+      for (const k of unavailableCartKeys) {
+        delete next[k];
+      }
+      if (Object.keys(next).length === 0) {
+        setShowCart(false);
+      }
+      return next;
+    });
+  };
 
   const groupedCart = useMemo(() => {
     const groups: Record<string, string[]> = {};
@@ -302,7 +345,7 @@ export function Storefront({
       groups[info.shop.id].push(k);
     }
     return groups;
-  }, [cart, customItems, lang]);
+  }, [cart, customItems, lang, groceryCatalog]);
 
   const buildWhatsAppPayload = () => {
     const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
@@ -318,7 +361,7 @@ export function Storefront({
 
     const summaryLines: string[] = [];
     for (const [sid, keys] of Object.entries(groupedCart)) {
-      const sh = SHOPS[sid as 'fv' | 'sw' | 'grocery'];
+      const sh = liveShops[sid as 'fv' | 'sw' | 'grocery'];
       msg += `\n*${sh.name}*\n`;
       keys.forEach((k) => {
         const qty = cart[k];
@@ -347,6 +390,9 @@ export function Storefront({
   };
 
   const handleWhatsAppCheckout = async () => {
+    if (!storeSettings.orderingEnabled || unavailableCartKeys.length > 0) {
+      return;
+    }
     const {
       url,
       summary,
@@ -447,7 +493,7 @@ export function Storefront({
     img.src = url;
   };
 
-  const currentShop = view.v === 'shop' ? SHOPS[view.s] : null;
+  const currentShop = view.v === 'shop' ? liveShops[view.s] : null;
   const currentCategories = useMemo(() => {
     if (!currentShop) return [];
     return [...new Set(currentShop.menu.map((m) => m.c))];
@@ -471,23 +517,22 @@ export function Storefront({
         totals.n > 0 ? 'pb-16' : ''
       }`}
       style={{
-        backgroundImage: `linear-gradient(rgba(255, 247, 233, 0.88), rgba(255, 247, 233, 0.92)), url(${BG_PATTERN_URL})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center top',
+        backgroundImage:
+          'radial-gradient(circle at 12% 10%, rgba(255, 224, 178, 0.35), transparent 38%), radial-gradient(circle at 88% 18%, rgba(255, 198, 128, 0.28), transparent 40%), linear-gradient(180deg, #FFF7E9 0%, #FFF4E0 100%)',
       }}
     >
       {/* Integrated Navy Header matching reference design */}
       <header className="sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
           {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setShowDrawer(true)}
               aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open navigation menu'}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Menu className="w-6 h-6" />
             </button>
 
             <button
@@ -498,17 +543,18 @@ export function Storefront({
               <NagriBrandLogo
                 lang={lang}
                 subtitle={currentShop ? shopName(currentShop) : null}
+                customLogoSrc="/assets/aistudio/Picsart_26-12-05_15-03-12-700_7399692b.png"
               />
             </button>
           </div>
 
           {/* Center: Desktop Primary Navigation */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-white/85">
+          <nav className="hidden lg:flex items-center gap-8 text-[15px] font-semibold text-white/90">
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view.v === 'home' ? 'text-[#FF8500] font-semibold' : ''
+                view.v === 'home' ? 'text-[#FF8500] font-bold' : ''
               }`}
             >
               {lang === 'hi' ? 'होम' : 'Home'}
@@ -518,7 +564,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'rests' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery')
-                  ? 'text-[#FF8500] font-semibold'
+                  ? 'text-[#FF8500] font-bold'
                   : ''
               }`}
             >
@@ -529,7 +575,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'shop', s: 'grocery' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'shop' && view.s === 'grocery'
-                  ? 'text-[#FF8500] font-semibold'
+                  ? 'text-[#FF8500] font-bold'
                   : ''
               }`}
             >
@@ -544,13 +590,27 @@ export function Storefront({
             </button>
           </nav>
 
-          {/* Right: Language Toggle + User Profile Dropdown / Sign In */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Right: Admin Shortcut (admins only) + Language Toggle + User Profile Dropdown */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {user && isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                aria-label={lang === 'hi' ? 'एडमिन पैनल खोलें' : 'Open Admin Panel'}
+                className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Shield className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">
+                  {lang === 'hi' ? 'एडमिन पैनल' : 'Admin Panel'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleLang}
               aria-label={lang === 'hi' ? 'Switch to English' : 'हिन्दी में बदलें'}
-              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {lang === 'hi' ? 'EN' : 'हिं'}
             </button>
@@ -618,6 +678,23 @@ export function Storefront({
                       </span>
                     </button>
 
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          onOpenAdmin();
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#092C68] bg-[#FFF7E9]/70 hover:bg-[#FFEAD0] flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <Shield className="w-4 h-4 text-[#FF8500]" />
+                        <span>
+                          {lang === 'hi' ? 'एडमिन पैनल (स्टोर मैनेजर)' : 'Admin Store Manager'}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       role="menuitem"
@@ -666,19 +743,19 @@ export function Storefront({
         {/* Sub-bar when browsing Restaurants / Shop Categories / Items */}
         {(view.v !== 'home' || (currentShop && currentShop.menu.length > 0)) && (
           <div className="bg-[#072152] border-t border-white/10">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-3">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-3 flex flex-wrap items-center gap-3">
               {view.v !== 'home' && (
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#FF8500] text-white text-xs font-bold hover:bg-[#e57800] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#FF8500] text-white text-sm font-bold hover:bg-[#e57800] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t('back')}
                 </button>
               )}
               {currentShop && currentShop.menu.length > 0 && (
                 <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[#666666] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={searchQuery}
@@ -687,7 +764,7 @@ export function Storefront({
                       ? t('searchG')
                       : t('searchR')
                     ).replace('{n}', shopName(currentShop))}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white text-base sm:text-sm text-[#092C68] placeholder-[#666666] border-0 outline-none"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white text-base text-[#092C68] placeholder-[#666666] border-0 outline-none"
                   />
                 </div>
               )}
@@ -792,17 +869,33 @@ export function Storefront({
                 <div className="my-3 border-t border-[#EADFCB]" />
 
                 {user && profile ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDrawer(false);
-                      onOpenAccount();
-                    }}
-                    className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
-                  >
-                    <UserIcon className="w-4 h-4 text-[#092C68]" />
-                    <span>{lang === 'hi' ? 'मेरा अकाउंट और ऑर्डर' : 'My Account & Orders'}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDrawer(false);
+                        onOpenAccount();
+                      }}
+                      className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                    >
+                      <UserIcon className="w-4 h-4 text-[#092C68]" />
+                      <span>{lang === 'hi' ? 'मेरा अकाउंट और ऑर्डर' : 'My Account & Orders'}</span>
+                    </button>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDrawer(false);
+                          onOpenAdmin();
+                        }}
+                        className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-bold text-sm text-[#092C68] bg-[#FFF7E9] border border-[#FFD9AE] hover:bg-[#FFEAD0] transition-colors cursor-pointer"
+                      >
+                        <Shield className="w-4 h-4 text-[#FF8500]" />
+                        <span>{lang === 'hi' ? 'एडमिन स्टोर मैनेजर' : 'Admin Store Manager'}</span>
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -835,13 +928,43 @@ export function Storefront({
       )}
 
       {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-4">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 pb-6">
+        {!storeSettings.orderingEnabled && (
+          <div
+            role="status"
+            className="mb-4 sm:mb-6 rounded-2xl border-2 border-[#FF8500] bg-white px-4 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFF3E0] text-[#FF8500] flex items-center justify-center shrink-0 mt-0.5">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="text-xs sm:text-sm text-[#092C68] leading-snug">
+                <div className="font-display font-extrabold">
+                  {lang === 'hi' ? 'ऑर्डरिंग अस्थायी रूप से बंद है' : 'Store Ordering Temporarily Paused'}
+                </div>
+                <p className="text-[#666666] mt-0.5">
+                  {lang === 'hi' ? storeSettings.closedMessageHi : storeSettings.closedMessageEn}
+                </p>
+              </div>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="px-3.5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold shrink-0 self-start sm:self-center cursor-pointer"
+              >
+                {lang === 'hi' ? 'स्टोर मैनेज करें' : 'Manage Store'}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* HOME VIEW */}
         {view.v === 'home' && (
           <HomeSection
             lang={lang}
             restaurantCount={RESTAURANTS.length}
-            groceryCount={SHOPS.grocery.menu.length}
+            groceryCount={groceryCatalog.filter((x) => x.available).length}
             isSignedIn={Boolean(user)}
             onSelectRestaurants={() => navigate({ v: 'rests' })}
             onSelectGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
@@ -959,7 +1082,7 @@ export function Storefront({
               </div>
             </button>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
               {currentCategories.map((cat) => {
                 const catImage = currentShop.catImg?.[cat];
                 const count = currentShop.menu.filter((m) => m.c === cat).length;
@@ -984,11 +1107,11 @@ export function Storefront({
                         {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
                       </div>
                     )}
-                    <div className="p-3 flex-1 flex flex-col justify-center">
-                      <div className="font-display font-bold text-sm text-[#0b2a6b] leading-snug">
+                    <div className="p-3.5 flex-1 flex flex-col justify-center">
+                      <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
                         {catName(cat)}
                       </div>
-                      <div className="text-xs text-[#7a6a5a] mt-1">
+                      <div className="text-xs sm:text-sm text-[#666666] mt-1">
                         {countLabel(count, 'item')}
                       </div>
                     </div>
@@ -1003,17 +1126,17 @@ export function Storefront({
         {view.v === 'shop' && currentShop && (view.c || searchQuery.trim()) && (
           <div className="space-y-4">
             {view.c && view.c !== 'ALL' && !searchQuery.trim() && (
-              <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0b2a6b]">
                 {catName(view.c)}
               </h2>
             )}
 
             {filteredItems.length === 0 ? (
-              <p className="text-sm text-[#7a6a5a] py-8 text-center bg-white rounded-2xl border border-[#eadfce]">
+              <p className="text-base text-[#7a6a5a] py-8 text-center bg-white rounded-2xl border border-[#eadfce]">
                 {t('nothing')}
               </p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                 {filteredItems.map((m) => {
                   const pKey = `${currentShop.id}:${m.id}`;
                   const photo = localPhotos[pKey] || currentShop.photos[String(m.id)];
@@ -1021,11 +1144,19 @@ export function Storefront({
                   const halfQty = cart[`${itemKey}|Half`] || 0;
                   const fullQty = cart[`${itemKey}|Full`] || 0;
                   const imgKey = `item_${pKey}`;
+                  const groceryState =
+                    currentShop.id === 'grocery' ? getGroceryItemState(m.id) : null;
+                  const isAvailable = groceryState ? groceryState.available : true;
+                  const stockNote = groceryState?.stockNote;
 
                   return (
                     <div
                       key={m.id}
-                      className="bg-white border border-[#eadfce] rounded-2xl p-3 flex items-center gap-3"
+                      className={`bg-white border rounded-2xl p-3.5 flex items-center gap-3.5 ${
+                        isAvailable
+                          ? 'border-[#eadfce]'
+                          : 'border-red-200 bg-red-50/35 opacity-85'
+                      }`}
                     >
                       <button
                         type="button"
@@ -1036,10 +1167,10 @@ export function Storefront({
                             setPreviewItem({ shopId: currentShop.id, item: m, photo });
                           }
                         }}
-                        className={`w-16 h-16 rounded-xl shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
+                        className={`w-18 h-18 rounded-xl shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
                           photo && !brokenImages[imgKey]
                             ? 'bg-[#fff7ea]'
-                            : 'border-2 border-dashed border-[#ff8a00] bg-[#fff3e0] text-[#ff8a00] text-[10px] font-semibold'
+                            : 'border-2 border-dashed border-[#ff8a00] bg-[#fff3e0] text-[#ff8a00] text-[11px] font-semibold'
                         }`}
                       >
                         {photo && !brokenImages[imgKey] ? (
@@ -1050,7 +1181,9 @@ export function Storefront({
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
-                            className="w-full h-full object-cover"
+                            className={`w-full h-full object-cover ${
+                              isAvailable ? '' : 'grayscale opacity-65'
+                            }`}
                           />
                         ) : (
                           <>
@@ -1061,30 +1194,44 @@ export function Storefront({
                       </button>
 
                       <div className="flex-1 min-w-0">
-                        <div className="font-display font-bold text-sm text-[#2a1d12] leading-snug">
+                        <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
                           {dishName(currentShop, m)}
                         </div>
-                        <div className="text-xs text-[#7a6a5a] mt-0.5 tabular-nums">
+                        <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums">
                           {m.h
                             ? m.u || ''
-                            : `${m.u ? `${m.u} · ` : ''}${m.f ? `₹${m.f}` : t('priceTBD')}`}
+                            : `${m.u ? `${m.u} · ` : ''}${m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}`}
                         </div>
+                        {stockNote && (
+                          <div className="text-xs font-medium text-[#1685E8] mt-0.5 truncate">
+                            {stockNote}
+                          </div>
+                        )}
+                        {!isAvailable && (
+                          <div className="text-xs font-bold text-red-700 mt-0.5">
+                            {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-col gap-1.5 items-end shrink-0">
-                        {m.h ? (
+                        {!isAvailable ? (
+                          <span className="px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-xs font-bold whitespace-nowrap">
+                            {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
+                          </span>
+                        ) : m.h ? (
                           <>
                             <button
                               type="button"
                               onClick={() => addToCart(itemKey, 'Half')}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
                             >
                               {t('half')} ₹{m.h} {halfQty > 0 ? `(${halfQty})` : '+'}
                             </button>
                             <button
                               type="button"
                               onClick={() => addToCart(itemKey, 'Full')}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
                             >
                               {t('full')} ₹{m.f} {fullQty > 0 ? `(${fullQty})` : '+'}
                             </button>
@@ -1094,17 +1241,17 @@ export function Storefront({
                             <button
                               type="button"
                               onClick={() => changeQty(`${itemKey}|Full`, -1)}
-                              className="w-8 h-8 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
+                              className="w-9 h-9 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
                             >
                               −
                             </button>
-                            <span className="text-sm font-bold tabular-nums w-4 text-center">
+                            <span className="text-sm sm:text-base font-bold tabular-nums w-5 text-center">
                               {fullQty}
                             </span>
                             <button
                               type="button"
                               onClick={() => changeQty(`${itemKey}|Full`, 1)}
-                              className="w-8 h-8 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
+                              className="w-9 h-9 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
                             >
                               +
                             </button>
@@ -1113,7 +1260,7 @@ export function Storefront({
                           <button
                             type="button"
                             onClick={() => addToCart(itemKey, 'Full')}
-                            className="px-3 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs font-bold whitespace-nowrap transition-colors cursor-pointer"
+                            className="px-3.5 py-2 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer"
                           >
                             {t('add')}
                           </button>
@@ -1374,16 +1521,52 @@ export function Storefront({
               <p className="mt-2 text-xs font-semibold text-[#3d7a3a]">{orderNotice}</p>
             )}
 
+            {unavailableCartKeys.length > 0 && (
+              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-2">
+                <p className="font-semibold">
+                  {lang === 'hi'
+                    ? 'आपके कार्ट में कुछ आइटम अभी आउट ऑफ स्टॉक हैं। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
+                    : 'Some items in your cart just went out of stock. Please remove them to continue.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={removeUnavailableFromCart}
+                  className="px-3 py-1.5 rounded-lg bg-red-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  {lang === 'hi' ? 'आउट ऑफ स्टॉक आइटम हटाएँ' : 'Remove unavailable items'}
+                </button>
+              </div>
+            )}
+
+            {!storeSettings.orderingEnabled && (
+              <div className="mt-3 p-3 rounded-xl bg-[#FFF3E0] border border-[#FF8500] text-xs text-[#092C68]">
+                <span className="font-bold">
+                  {lang === 'hi' ? 'स्टोर अभी बंद है: ' : 'Store Paused: '}
+                </span>
+                <span>
+                  {lang === 'hi' ? storeSettings.closedMessageHi : storeSettings.closedMessageEn}
+                </span>
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={sendingOrder}
+              disabled={
+                sendingOrder ||
+                !storeSettings.orderingEnabled ||
+                unavailableCartKeys.length > 0
+              }
               onClick={handleWhatsAppCheckout}
-              className="w-full mt-3 py-3.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full mt-3 py-3.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {sendingOrder
                 ? lang === 'hi'
                   ? 'ऑर्डर सेव हो रहा है...'
                   : 'Saving order...'
+                : !storeSettings.orderingEnabled
+                ? lang === 'hi'
+                  ? 'ऑर्डरिंग अभी बंद है'
+                  : 'Ordering Temporarily Paused'
                 : t('send')}
             </button>
             <button
@@ -1416,30 +1599,37 @@ export function Storefront({
             </button>
             <img
               src={previewItem.photo}
-              alt={dishName(SHOPS[previewItem.shopId], previewItem.item)}
+              alt={dishName(liveShops[previewItem.shopId], previewItem.item)}
               referrerPolicy="no-referrer"
               className="w-full aspect-square object-cover rounded-xl mb-3"
             />
             <div className="font-display font-bold text-base text-[#0b2a6b]">
-              {dishName(SHOPS[previewItem.shopId], previewItem.item)}
+              {dishName(liveShops[previewItem.shopId], previewItem.item)}
             </div>
             <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums">
               {previewItem.item.h
                 ? `${t('half')} ₹${previewItem.item.h} · ${t('full')} ₹${previewItem.item.f}`
-                : previewItem.item.f
+                : previewItem.item.f !== null && previewItem.item.f !== undefined
                 ? `₹${previewItem.item.f}`
                 : t('priceTBD')}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                addToCart(`${previewItem.shopId}|${previewItem.item.id}`, 'Full');
-                setPreviewItem(null);
-              }}
-              className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
-            >
-              {previewItem.item.h ? t('addFull') : t('add')}
-            </button>
+            {previewItem.shopId === 'grocery' &&
+            !getGroceryItemState(previewItem.item.id).available ? (
+              <div className="w-full mt-4 py-2.5 rounded-xl bg-red-100 text-red-700 font-display font-bold text-sm">
+                {lang === 'hi' ? 'अभी स्टॉक में उपलब्ध नहीं' : 'Currently Out of Stock'}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  addToCart(`${previewItem.shopId}|${previewItem.item.id}`, 'Full');
+                  setPreviewItem(null);
+                }}
+                className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
+              >
+                {previewItem.item.h ? t('addFull') : t('add')}
+              </button>
+            )}
           </div>
         </div>
       )}

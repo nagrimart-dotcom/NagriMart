@@ -154,6 +154,142 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Approved admin Gmail entry stored in Firestore (in addition to protected super-admin).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercase, trimmed approved admin Gmail matching document ID."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional label or note for this admin."
+        },
+        "addedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of admin who added this entry."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Email of admin who added this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was updated."
+        }
+      },
+      "required": [
+        "email",
+        "addedByUid",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroceryProductOverride": {
+      "title": "GroceryProductOverride",
+      "description": "Real-time stock availability and price override for a Nagri Mart grocery product.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Grocery product ID matching document ID."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the product is currently in stock and orderable."
+        },
+        "price": {
+          "type": "number",
+          "description": "Current live price in INR."
+        },
+        "stockNote": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional short note shown to admins/customers (e.g. pack size or stock note)."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin who last updated this product."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when product override was saved."
+        }
+      },
+      "required": [
+        "productId",
+        "available",
+        "price",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Global Nagri Mart store status controls (such as pausing customer ordering).",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "enum": ["nagrimart"],
+          "description": "Singleton settings identifier matching document ID."
+        },
+        "orderingEnabled": {
+          "type": "boolean",
+          "description": "Whether customers can currently place orders."
+        },
+        "closedMessageEn": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional English notice displayed when ordering is paused."
+        },
+        "closedMessageHi": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional Hindi notice displayed when ordering is paused."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin who last updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were updated."
+        }
+      },
+      "required": [
+        "settingId",
+        "orderingEnabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -164,6 +300,18 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Order history records owned by individual authenticated customers."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Approved admin Gmail documents keyed by normalized lowercase email."
+    },
+    "/groceryProducts/{productId}": {
+      "schema": { "$ref": "#/entities/GroceryProductOverride" },
+      "description": "Public real-time grocery product availability and pricing overrides managed exclusively by admins."
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Public store ordering status settings managed exclusively by admins."
     }
   }
 }

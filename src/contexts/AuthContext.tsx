@@ -10,6 +10,7 @@ import {
 import {
   doc,
   getDoc,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -21,6 +22,12 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
+import {
+  isStaticAdminEmail,
+  isSuperAdminEmail,
+  isValidAdminEmail,
+  normalizeAdminEmail,
+} from '../config/admins';
 
 export type LangCode = 'en' | 'hi';
 
@@ -49,6 +56,9 @@ interface AuthContextValue {
   authReady: boolean;
   authLoading: boolean;
   authError: string | null;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+  adminReady: boolean;
   signInWithGoogle: (
     preferredLang: LangCode,
     initialDetails?: InitialContactDetails
@@ -176,6 +186,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [adminReady, setAdminReady] = useState(false);
   const syncInFlightUidRef = useRef<string | null>(null);
 
   const syncUserProfile = async (
@@ -341,6 +354,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user || !user.email || !user.emailVerified) {
+      setIsSuperAdmin(false);
+      setIsAdmin(false);
+      setAdminReady(true);
+      return;
+    }
+
+    const email = normalizeAdminEmail(user.email);
+    const superAdmin = isSuperAdminEmail(email);
+    setIsSuperAdmin(superAdmin);
+
+    if (superAdmin || isStaticAdminEmail(email)) {
+      setIsAdmin(true);
+      setAdminReady(true);
+      return;
+    }
+
+    if (!isValidAdminEmail(email)) {
+      setIsAdmin(false);
+      setAdminReady(true);
+      return;
+    }
+
+    setAdminReady(false);
+    const adminDocRef = doc(db, 'admins', email);
+    const unsubAdmin = onSnapshot(
+      adminDocRef,
+      (snap) => {
+        setIsAdmin(snap.exists());
+        setAdminReady(true);
+      },
+      (err) => {
+        console.error('Failed to verify admin status:', err);
+        setIsAdmin(false);
+        setAdminReady(true);
+      }
+    );
+
+    return () => unsubAdmin();
+  }, [authReady, user]);
+
   const signInWithGoogle = async (
     preferredLang: LangCode,
     initialDetails?: InitialContactDetails
@@ -457,6 +513,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authReady,
         authLoading,
         authError,
+        isAdmin,
+        isSuperAdmin,
+        adminReady,
         signInWithGoogle,
         signOut,
         updateUserProfile,

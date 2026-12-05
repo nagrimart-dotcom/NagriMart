@@ -16,15 +16,37 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
     }
 
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 160
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && normalizedEmail() == 'sarvagyamishra70@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(normalizedEmail())));
     }
 
     function isValidUserProfile(data) {
@@ -88,6 +110,55 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminEntry(data, adminEmail) {
+      return data.keys().hasAll(['email', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'label', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.email is string
+        && data.email == adminEmail
+        && isValidEmailId(data.email)
+        && (!('label' in data) || (data.label is string && data.label.size() <= 80))
+        && data.addedByUid is string
+        && data.addedByUid == request.auth.uid
+        && isValidId(data.addedByUid)
+        && data.addedByEmail is string
+        && data.addedByEmail.size() >= 5
+        && data.addedByEmail.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroceryProductOverride(data, productId) {
+      return data.keys().hasAll(['productId', 'available', 'price', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'available', 'price', 'stockNote', 'updatedByUid', 'updatedAt'])
+        && data.productId is string
+        && data.productId == productId
+        && data.productId.size() <= 64
+        && isValidId(data.productId)
+        && data.available is bool
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && (!('stockNote' in data) || (data.stockNote is string && data.stockNote.size() <= 120))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data, settingId) {
+      return data.keys().hasAll(['settingId', 'orderingEnabled', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'orderingEnabled', 'closedMessageEn', 'closedMessageHi', 'updatedByUid', 'updatedAt'])
+        && data.settingId == 'nagrimart'
+        && data.settingId == settingId
+        && data.orderingEnabled is bool
+        && (!('closedMessageEn' in data) || (data.closedMessageEn is string && data.closedMessageEn.size() <= 240))
+        && (!('closedMessageHi' in data) || (data.closedMessageHi is string && data.closedMessageHi.size() <= 240))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -127,6 +198,57 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().status == 'cancelled'
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{adminEmail} {
+      allow get: if isValidEmailId(adminEmail)
+        && isSignedIn()
+        && (adminEmail == normalizedEmail() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidEmailId(adminEmail)
+        && isAdmin()
+        && isValidAdminEntry(incoming(), adminEmail)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidEmailId(adminEmail)
+        && isAdmin()
+        && adminEmail != 'sarvagyamishra70@gmail.com';
+    }
+
+    match /groceryProducts/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidGroceryProductOverride(incoming(), productId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isAdmin()
+        && isValidGroceryProductOverride(incoming(), productId)
+        && incoming().productId == existing().productId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'available', 'price', 'stockNote', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /storeSettings/{settingId} {
+      allow get: if settingId == 'nagrimart';
+      allow list: if false;
+      allow create: if settingId == 'nagrimart'
+        && isAdmin()
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'nagrimart'
+        && isAdmin()
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().settingId == existing().settingId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'orderingEnabled', 'closedMessageEn', 'closedMessageHi', 'updatedByUid', 'updatedAt'
+        ]);
       allow delete: if false;
     }
   }
