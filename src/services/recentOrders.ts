@@ -1,0 +1,322 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+
+export type OrderStatus =
+  | 'sent_to_whatsapp'
+  | 'confirmed'
+  | 'preparing'
+  | 'delivered'
+  | 'cancelled';
+
+export interface SavedOrder {
+  id: string;
+  customerName: string;
+  phone?: string;
+  address?: string;
+  itemsSummary: string;
+  itemCount: number;
+  subtotal: number;
+  deliveryCharge: number;
+  total: number;
+  hasCustomItems: boolean;
+  status: OrderStatus;
+  createdAt?: Timestamp | null;
+}
+
+export const RECENT_ORDER_RETENTION_DAYS = 30;
+export const RECENT_ORDER_RETENTION_MS =
+  RECENT_ORDER_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+function normalizeStatus(raw: unknown): OrderStatus {
+  const s = String(raw || 'sent_to_whatsapp');
+  if (
+    s === 'confirmed' ||
+    s === 'preparing' ||
+    s === 'delivered' ||
+    s === 'cancelled'
+  ) {
+    return s;
+  }
+  return 'sent_to_whatsapp';
+}
+
+export async function placeCustomerOrderWithHistory(
+  uid: string,
+  payload: {
+    customerName: string;
+    phone: string;
+    address: string;
+    itemsSummary: string;
+    itemCount: number;
+    subtotal: number;
+    deliveryCharge: number;
+    total: number;
+    hasCustomItems: boolean;
+  }
+): Promise<string> {
+  const orderRef = doc(collection(db, 'orders'));
+  const recentRef = doc(db, 'users', uid, 'recentOrders', orderRef.id);
+  const expiresAt = Timestamp.fromMillis(Date.now() + RECENT_ORDER_RETENTION_MS);
+
+  const safeName = payload.customerName.trim().slice(0, 100) || 'Customer';
+  const safePhone = payload.phone.trim().slice(0, 20);
+  const safeAddress = payload.address.trim().slice(0, 300);
+  const safeSummary = payload.itemsSummary.trim().slice(0, 2000) || 'Order';
+  const safeCount = Math.min(200, Math.max(1, Math.round(payload.itemCount)));
+  const safeSubtotal = Math.min(1000000, Math.max(0, Number(payload.subtotal) || 0));
+  const safeDelivery = Math.min(10000, Math.max(0, Number(payload.deliveryCharge) || 0));
+  const safeTotal = Math.min(1010000, Math.max(0, Number(payload.total) || 0));
+
+  const batch = writeBatch(db);
+  batch.set(orderRef, {
+    userId: uid,
+    customerName: safeName,
+    phone: safePhone,
+    address: safeAddress,
+    itemsSummary: safeSummary,
+    itemCount: safeCount,
+    subtotal: safeSubtotal,
+    deliveryCharge: safeDelivery,
+    total: safeTotal,
+    hasCustomItems: Boolean(payload.hasCustomItems),
+    status: 'sent_to_whatsapp',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(recentRef, {
+    orderId: orderRef.id,
+    userId: uid,
+    customerName: safeName,
+    phone: safePhone,
+    address: safeAddress,
+    itemsSummary: safeSummary,
+    itemCount: safeCount,
+    subtotal: safeSubtotal,
+    deliveryCharge: safeDelivery,
+    total: safeTotal,
+    hasCustomItems: Boolean(payload.hasCustomItems),
+    status: 'sent_to_whatsapp',
+    orderedAt: serverTimestamp(),
+    expiresAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return orderRef.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `orders/${orderRef.id}`);
+  }
+}
+
+/**
+ * 1) Runs a one-time backfill of recent (<= 30 days) pre-existing /orders into
+ *    users/{uid}/recentOrders if recentOrdersSyncedAt is not yet set on users/{uid}.
+ * 2) Automatically deletes any users/{uid}/recentOrders documents older than 30 days
+ *    from Firestore without modifying or deleting permanent /orders records.
+ */
+export async function syncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
+  const userRef = doc(db, 'users', uid);
+  const nowMs = Date.now();
+  const cutoffMs = nowMs - RECENT_ORDER_RETENTION_MS;
+
+  try {
+    const userSnap = await getDoc(userRef);
+    const alreadySynced = Boolean(userSnap.exists() && userSnap.data()?.recentOrdersSyncedAt);
+
+    if (userSnap.exists() && !alreadySynced) {
+      const legacySnap = await getDocs(
+        query(collection(db, 'orders'), where('userId', '==', uid), limit(50))
+      );
+      const initBatch = writeBatch(db);
+      legacySnap.forEach((orderDoc) => {
+        const d = orderDoc.data();
+        const orderedAt = d.createdAt instanceof Timestamp ? d.createdAt : null;
+        if (!orderedAt) return;
+        const orderedMs = orderedAt.toMillis();
+        // Exclude legacy orders already older than 30 days from recent history
+        if (orderedMs <= cutoffMs) return;
+
+        const recentRef = doc(db, 'users', uid, 'recentOrders', orderDoc.id);
+        initBatch.set(recentRef, {
+          orderId: orderDoc.id,
+          userId: uid,
+          customerName: String(d.customerName || 'Customer').slice(0, 100),
+          phone: typeof d.phone === 'string' ? d.phone.slice(0, 20) : '',
+          address: typeof d.address === 'string' ? d.address.slice(0, 300) : '',
+          itemsSummary: String(d.itemsSummary || 'Order').slice(0, 2000),
+          itemCount: Math.min(200, Math.max(1, Math.round(Number(d.itemCount || 1)))),
+          subtotal: Math.max(0, Number(d.subtotal || 0)),
+          deliveryCharge: Math.max(0, Number(d.deliveryCharge || 0)),
+          total: Math.max(0, Number(d.total || 0)),
+          hasCustomItems: Boolean(d.hasCustomItems),
+          status: normalizeStatus(d.status),
+          orderedAt,
+          expiresAt: Timestamp.fromMillis(orderedMs + RECENT_ORDER_RETENTION_MS),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      initBatch.update(userRef, {
+        recentOrdersSyncedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await initBatch.commit();
+    }
+  } catch (err) {
+    // Non-fatal if user doc was not created yet; log only for diagnostics
+    console.warn('Recent order history initialization skipped:', err);
+  }
+
+  const recentPath = `users/${uid}/recentOrders`;
+  let snap;
+  try {
+    snap = await getDocs(
+      query(
+        collection(db, 'users', uid, 'recentOrders'),
+        where('userId', '==', uid),
+        limit(100)
+      )
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, recentPath);
+  }
+
+  const expiredIds: string[] = [];
+  const activeList: SavedOrder[] = [];
+
+  snap.docs.forEach((d) => {
+    const data = d.data();
+    const orderedAt =
+      data.orderedAt instanceof Timestamp
+        ? data.orderedAt
+        : data.createdAt instanceof Timestamp
+        ? data.createdAt
+        : null;
+    const expiresAt = data.expiresAt instanceof Timestamp ? data.expiresAt : null;
+
+    const orderedMs = orderedAt ? orderedAt.toMillis() : 0;
+    const isExpiredByOrderDate = orderedMs > 0 && orderedMs <= cutoffMs;
+    const isExpiredByTtl = Boolean(expiresAt && expiresAt.toMillis() <= nowMs);
+
+    if (isExpiredByOrderDate || isExpiredByTtl) {
+      expiredIds.push(d.id);
+      return;
+    }
+
+    activeList.push({
+      id: d.id,
+      customerName: String(data.customerName || ''),
+      phone: typeof data.phone === 'string' ? data.phone : '',
+      address: typeof data.address === 'string' ? data.address : '',
+      itemsSummary: String(data.itemsSummary || ''),
+      itemCount: Number(data.itemCount || 0),
+      subtotal: Number(data.subtotal || 0),
+      deliveryCharge: Number(data.deliveryCharge || 0),
+      total: Number(data.total || 0),
+      hasCustomItems: Boolean(data.hasCustomItems),
+      status: normalizeStatus(data.status),
+      createdAt: orderedAt,
+    });
+  });
+
+  // Automatically delete expired (> 30 days) history records from Firestore database
+  if (expiredIds.length > 0) {
+    try {
+      for (let i = 0; i < expiredIds.length; i += 400) {
+        const chunk = expiredIds.slice(i, i + 400);
+        const pruneBatch = writeBatch(db);
+        chunk.forEach((id) => {
+          pruneBatch.delete(doc(db, 'users', uid, 'recentOrders', id));
+        });
+        await pruneBatch.commit();
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, recentPath);
+    }
+  }
+
+  activeList.sort((a, b) => {
+    const ta = a.createdAt?.toMillis() || 0;
+    const tb = b.createdAt?.toMillis() || 0;
+    return tb - ta;
+  });
+
+  return activeList;
+}
+
+/**
+ * Deletes ALL recent order history documents for the signed-in user from Firestore
+ * (users/{uid}/recentOrders/*) without cancelling active orders or touching /orders/*.
+ */
+export async function deleteAllRecentOrderHistory(uid: string): Promise<number> {
+  const recentPath = `users/${uid}/recentOrders`;
+  let totalDeleted = 0;
+
+  for (let page = 0; page < 10; page++) {
+    let snap;
+    try {
+      snap = await getDocs(
+        query(
+          collection(db, 'users', uid, 'recentOrders'),
+          where('userId', '==', uid),
+          limit(400)
+        )
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, recentPath);
+    }
+
+    if (snap.empty) break;
+
+    try {
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => {
+        batch.delete(doc(db, 'users', uid, 'recentOrders', d.id));
+      });
+      await batch.commit();
+      totalDeleted += snap.docs.length;
+      if (snap.docs.length < 400) break;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, recentPath);
+    }
+  }
+
+  return totalDeleted;
+}
+
+export async function cancelCustomerOrder(uid: string, orderId: string): Promise<void> {
+  const orderPath = `orders/${orderId}`;
+  try {
+    await updateDoc(doc(db, 'orders', orderId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, orderPath);
+  }
+
+  // Keep user's recentOrders view in sync if that history document still exists
+  try {
+    await updateDoc(doc(db, 'users', uid, 'recentOrders', orderId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore if history entry was already deleted by user or retention cleanup
+  }
+}

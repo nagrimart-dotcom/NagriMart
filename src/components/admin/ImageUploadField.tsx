@@ -1,7 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
-import { StorageFolder, uploadAdminImage } from '../../utils/imageUpload';
+import { useStoreConfig } from '../../contexts/StoreConfigContext';
+import {
+  isCloudinaryConfigured,
+  StorageFolder,
+  uploadAdminImage,
+} from '../../utils/imageUpload';
 
 interface ImageUploadFieldProps {
   lang: LangCode;
@@ -24,9 +29,16 @@ export function ImageUploadField({
   disabled = false,
   maxDimension,
 }: ImageUploadFieldProps) {
+  const { storeSettings } = useStoreConfig();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const cloudinaryOverride = {
+    cloudName: storeSettings.cloudinaryCloudName,
+    uploadPreset: storeSettings.cloudinaryUploadPreset,
+  };
+  const uploadReady = isCloudinaryConfigured(cloudinaryOverride);
 
   const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -36,6 +48,7 @@ export function ImageUploadField({
     try {
       const url = await uploadAdminImage(file, folder, entityKey, {
         maxDimension,
+        cloudinary: cloudinaryOverride,
       });
       onChange(url);
     } catch (err) {
@@ -103,7 +116,10 @@ export function ImageUploadField({
               <button
                 type="button"
                 disabled={disabled || uploading}
-                onClick={() => onChange('')}
+                onClick={() => {
+                  setError(null);
+                  onChange('');
+                }}
                 className="px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -116,6 +132,13 @@ export function ImageUploadField({
               ? 'JPG, JPEG, PNG या WEBP · ऑटो-कम्प्रेस और पूर्ण अनुपात में सेव होता है'
               : 'JPG, JPEG, PNG, or WEBP · Auto-compressed without cropping'}
           </p>
+          {!uploadReady && (
+            <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+              {lang === 'hi'
+                ? 'नए अपलोड के लिए Website Settings → Image Hosting (Cloudinary Free) में Cloud Name और Unsigned Preset सेव करें।'
+                : 'To upload new device photos, set your free Cloudinary Cloud Name & Unsigned Upload Preset in Website Settings.'}
+            </p>
+          )}
         </div>
       </div>
 

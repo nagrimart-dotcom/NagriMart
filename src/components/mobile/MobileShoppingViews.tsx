@@ -20,6 +20,7 @@ import type {
   LiveCategoryItem,
   LiveRestaurant,
   LiveRestaurantFood,
+  LooseCategorySummary,
   StoreSettingsState,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
@@ -484,6 +485,7 @@ export function MobileRestaurantGrid({
 export function CategoriesPageView({
   lang,
   groceryCategories,
+  looseCategories = [],
   restaurantCategories,
   restaurants,
   brokenImages,
@@ -492,6 +494,7 @@ export function CategoriesPageView({
 }: {
   lang: LangCode;
   groceryCategories: LiveCategoryItem[];
+  looseCategories?: LooseCategorySummary[];
   restaurantCategories: LiveCategoryItem[];
   restaurants: LiveRestaurant[];
   brokenImages: Record<string, boolean>;
@@ -564,42 +567,105 @@ export function CategoriesPageView({
       )}
 
       {scopeTab === 'grocery' ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-          {activeGrocCats.map((cat) => {
-            const label = lang === 'hi' ? cat.nameHi || CAT_HI[cat.name] || cat.name : cat.name;
-            const imgKey = `catpage_g_${cat.categoryId}`;
-            return (
-              <button
-                key={cat.categoryId}
-                type="button"
-                onClick={() => onSelectCategory('grocery', cat.name)}
-                className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
-              >
-                {cat.imageUrl && !brokenImages[imgKey] ? (
-                  <img
-                    src={cat.imageUrl}
-                    alt={label}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={() => onImageError(imgKey)}
-                    className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
-                  />
-                ) : (
-                  <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
-                    {EMOJI[cat.name] || '🛒'}
-                  </div>
-                )}
-                <div className="p-3">
-                  <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
-                    {label}
-                  </div>
-                  <div className="text-xs text-[#777777] mt-1 tabular-nums">
-                    {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+        <div className="space-y-5">
+          {looseCategories.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-extrabold text-sm sm:text-base text-[#10254A]">
+                  {lang === 'hi'
+                    ? 'खुला किराना और दैनिक सामान'
+                    : 'Loose Grocery & Daily Essentials'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('grocery', 'LOOSE_ALL')}
+                  className="text-xs font-bold text-[#FF8500] hover:underline cursor-pointer"
+                >
+                  {lang === 'hi' ? 'सभी देखें →' : 'View all →'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {looseCategories.map((cat) => {
+                  const label = lang === 'hi' ? cat.nameHi : cat.name;
+                  const imgKey = `catpage_lg_${cat.name}`;
+                  return (
+                    <button
+                      key={`loose_${cat.name}`}
+                      type="button"
+                      onClick={() => onSelectCategory('grocery', cat.name)}
+                      className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                    >
+                      {cat.imageUrl && !brokenImages[imgKey] ? (
+                        <img
+                          src={cat.imageUrl}
+                          alt={label}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() => onImageError(imgKey)}
+                          className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                        />
+                      ) : (
+                        <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                          {cat.emoji || '🌾'}
+                        </div>
+                      )}
+                      <div className="p-3">
+                        <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
+                          {label}
+                        </div>
+                        <div className="text-xs text-[#777777] mt-1 tabular-nums">
+                          {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <h2 className="font-display font-extrabold text-sm sm:text-base text-[#10254A]">
+              {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+              {activeGrocCats.map((cat) => {
+                const label = lang === 'hi' ? cat.nameHi || CAT_HI[cat.name] || cat.name : cat.name;
+                const imgKey = `catpage_g_${cat.categoryId}`;
+                return (
+                  <button
+                    key={cat.categoryId}
+                    type="button"
+                    onClick={() => onSelectCategory('grocery', cat.name)}
+                    className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                  >
+                    {cat.imageUrl && !brokenImages[imgKey] ? (
+                      <img
+                        src={cat.imageUrl}
+                        alt={label}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={() => onImageError(imgKey)}
+                        className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                      />
+                    ) : (
+                      <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                        {EMOJI[cat.name] || '🛒'}
+                      </div>
+                    )}
+                    <div className="p-3">
+                      <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
+                        {label}
+                      </div>
+                      <div className="text-xs text-[#777777] mt-1 tabular-nums">
+                        {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : activeRestCats.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center text-sm text-[#777777]">

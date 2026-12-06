@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   Lock,
   Package,
+  Scale,
   Settings,
   Shield,
   Store,
@@ -46,6 +47,7 @@ import {
 } from './admin/AdminCatalogAndSettings';
 import { AdminFoodManager } from './admin/AdminFoodManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
+import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 
 interface AdminEntry {
@@ -63,6 +65,7 @@ interface AdminDashboardModalProps {
 type AdminTab =
   | 'overview'
   | 'grocery'
+  | 'loose_grocery'
   | 'restaurants'
   | 'foods'
   | 'categories'
@@ -75,6 +78,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const {
     allGroceryItems,
+    allLooseGroceryItems,
     allRestaurants,
     allCategories,
     storeSettings,
@@ -136,6 +140,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
 
   const kpis = useMemo(() => {
     const totalGrocery = allGroceryItems.length;
+    const totalLooseGrocery = allLooseGroceryItems.length;
     const totalRestaurants = allRestaurants.length;
     const openRestaurants = allRestaurants.filter((r) => r.enabled && r.isOpen).length;
     const allFoods = allRestaurants.flatMap((r) => r.allMenu);
@@ -143,12 +148,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     const totalCategories = allCategories.filter((c) => !c.deleted).length;
 
     const availGrocery = allGroceryItems.filter((g) => g.available && g.enabled).length;
+    const availLoose = allLooseGroceryItems.filter((g) => g.available && g.enabled).length;
     const availFoods = allFoods.filter((f) => f.available && f.enabled).length;
-    const totalAvailable = availGrocery + availFoods;
+    const totalAvailable = availGrocery + availLoose + availFoods;
 
     const outGrocery = allGroceryItems.filter((g) => !g.available || !g.enabled).length;
+    const outLoose = allLooseGroceryItems.filter((g) => !g.available || !g.enabled).length;
     const outFoods = allFoods.filter((f) => !f.available || !f.enabled).length;
-    const totalOutOfStock = outGrocery + outFoods;
+    const totalOutOfStock = outGrocery + outLoose + outFoods;
 
     const reviewNeededCount = allFoods.filter(
       (f) => f.needsPriceReview || f.f === null || f.f === undefined
@@ -156,6 +163,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
 
     return {
       totalGrocery,
+      totalLooseGrocery,
       totalRestaurants,
       openRestaurants,
       totalFoods,
@@ -164,7 +172,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       totalOutOfStock,
       reviewNeededCount,
     };
-  }, [allGroceryItems, allRestaurants, allCategories]);
+  }, [allGroceryItems, allLooseGroceryItems, allRestaurants, allCategories]);
 
   if (!user || !isAdmin) {
     return null;
@@ -303,6 +311,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelHi: 'किराना',
       icon: <Package className="w-4 h-4 shrink-0" />,
       badge: kpis.totalGrocery,
+    },
+    {
+      id: 'loose_grocery',
+      labelEn: 'Loose Grocery',
+      labelHi: 'खुला किराना',
+      icon: <Scale className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalLooseGrocery,
     },
     {
       id: 'restaurants',
@@ -521,13 +536,29 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                   className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left transition-colors cursor-pointer"
                 >
                   <div className="text-xs font-semibold text-[#666666]">
-                    {lang === 'hi' ? 'कुल किराना प्रोडक्ट' : 'Total Grocery Products'}
+                    {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
                   </div>
                   <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
                     {kpis.totalGrocery}
                   </div>
                   <div className="text-[11px] font-semibold text-[#1685E8] mt-1">
-                    {lang === 'hi' ? 'प्रबंधन खोलें →' : 'Manage grocery →'}
+                    {lang === 'hi' ? 'प्रबंधन खोलें →' : 'Manage packaged →'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('loose_grocery')}
+                  className="bg-white border border-[#EADFCB] hover:border-[#218838] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-[#666666]">
+                    {lang === 'hi' ? 'खुला किराना व सब्ज़ियाँ' : 'Loose Grocery & Essentials'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#218838] tabular-nums mt-1">
+                    {kpis.totalLooseGrocery}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#218838] mt-1">
+                    {lang === 'hi' ? 'तौल व दाम बदलें →' : 'Manage weights & rates →'}
                   </div>
                 </button>
 
@@ -670,6 +701,11 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
           {/* 2. GROCERY MANAGEMENT */}
           {activeTab === 'grocery' && (
             <AdminGroceryManager lang={lang} isSuperAdmin={isSuperAdmin} />
+          )}
+
+          {/* 2B. LOOSE GROCERY & DAILY ESSENTIALS MANAGEMENT */}
+          {activeTab === 'loose_grocery' && (
+            <AdminLooseGroceryManager lang={lang} isSuperAdmin={isSuperAdmin} />
           )}
 
           {/* 3. RESTAURANT MANAGEMENT */}

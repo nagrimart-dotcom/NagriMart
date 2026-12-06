@@ -34,3 +34,9 @@
 18. **Staff Delivery Charge Tampering**: `UPDATE /storeSettings/nagrimart` changing `groceryDeliveryCharge` or `restaurantDeliveryCharge` signed in as `staff` or customer -> `PERMISSION_DENIED`.
 19. **Non-Admin Category Tampering**: `CREATE /categories/cat_hack` signed in as customer or `staff` -> `PERMISSION_DENIED`.
 20. **Unauthorized Food Price Tampering**: `UPDATE /restaurantFoods/fv_1` changing `price` signed in as customer or `staff` -> `PERMISSION_DENIED`.
+21. **Cross-User Recent Order History Deletion**: `DELETE /users/userB/recentOrders/ord1` signed in as `userA` -> `PERMISSION_DENIED`.
+22. **Permanent Business Order Deletion Attempt**: `DELETE /orders/ord1` signed in as `userA` or `admin` -> `PERMISSION_DENIED`.
+23. **Forged Recent Order History Without Backing Order**: `CREATE /users/userA/recentOrders/fake_ord` without atomic `/orders/fake_ord` -> `PERMISSION_DENIED`.
+24. **Staff or Customer Loose Grocery Price/Unit Tampering**: `UPDATE /looseGroceryProducts/loose_potato` changing `price`, `discountPrice`, or `unit` signed in as `staff` or customer -> `PERMISSION_DENIED`.
+25. **Non-Super-Admin Loose Grocery Creation or Deletion**: `CREATE` or `DELETE /looseGroceryProducts/loose_potato` signed in as `staff` or customer -> `PERMISSION_DENIED`.
+

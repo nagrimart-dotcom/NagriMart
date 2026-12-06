@@ -1,40 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  Timestamp,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { LogOut, X } from 'lucide-react';
-import { db } from '../firebase';
+import { CheckCircle2, LogOut, Trash2, X } from 'lucide-react';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
+import {
+  cancelCustomerOrder,
+  deleteAllRecentOrderHistory,
+  OrderStatus,
+  SavedOrder,
+  syncAndPruneRecentOrders,
+} from '../services/recentOrders';
 
-export type OrderStatus =
-  | 'sent_to_whatsapp'
-  | 'confirmed'
-  | 'preparing'
-  | 'delivered'
-  | 'cancelled';
-
-export interface SavedOrder {
-  id: string;
-  customerName: string;
-  phone?: string;
-  address?: string;
-  itemsSummary: string;
-  itemCount: number;
-  subtotal: number;
-  deliveryCharge: number;
-  total: number;
-  hasCustomItems: boolean;
-  status: OrderStatus;
-  createdAt?: Timestamp | null;
-}
+export type { OrderStatus, SavedOrder };
 
 interface AccountModalProps {
   lang: LangCode;
@@ -54,6 +29,9 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
   const [orders, setOrders] = useState<SavedOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingHistory, setDeletingHistory] = useState(false);
+  const [historySuccessMsg, setHistorySuccessMsg] = useState('');
 
   useEffect(() => {
     setName(profile?.displayName || '');
@@ -70,47 +48,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         return;
       }
       setOrdersLoading(true);
+      setModalError(null);
       try {
-        const q = query(
-          collection(db, 'orders'),
-          where('userId', '==', user.uid),
-          limit(25)
-        );
-        const snap = await getDocs(q);
+        const list = await syncAndPruneRecentOrders(user.uid);
         if (!active) return;
-        const list: SavedOrder[] = snap.docs.map((d) => {
-          const data = d.data();
-          const rawStatus = String(data.status || 'sent_to_whatsapp');
-          const status: OrderStatus =
-            rawStatus === 'confirmed' ||
-            rawStatus === 'preparing' ||
-            rawStatus === 'delivered' ||
-            rawStatus === 'cancelled'
-              ? rawStatus
-              : 'sent_to_whatsapp';
-          return {
-            id: d.id,
-            customerName: String(data.customerName || ''),
-            phone: typeof data.phone === 'string' ? data.phone : '',
-            address: typeof data.address === 'string' ? data.address : '',
-            itemsSummary: String(data.itemsSummary || ''),
-            itemCount: Number(data.itemCount || 0),
-            subtotal: Number(data.subtotal || 0),
-            deliveryCharge: Number(data.deliveryCharge || 0),
-            total: Number(data.total || 0),
-            hasCustomItems: Boolean(data.hasCustomItems),
-            status,
-            createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null,
-          };
-        });
-        list.sort((a, b) => {
-          const ta = a.createdAt?.toMillis() || 0;
-          const tb = b.createdAt?.toMillis() || 0;
-          return tb - ta;
-        });
         setOrders(list);
       } catch (err) {
-        console.error('Failed to load orders:', err);
+        console.error('Failed to load recent orders:', err);
         if (active) {
           setModalError(
             lang === 'hi'
@@ -159,17 +103,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
     if (!user) return;
     setCancellingId(orderId);
     setModalError(null);
-    const path = `orders/${orderId}`;
     try {
-      await updateDoc(doc(db, 'orders', orderId), {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
-      });
+      await cancelCustomerOrder(user.uid, orderId);
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: 'cancelled' } : o))
       );
     } catch (err) {
-      console.error(`Failed to cancel ${path}:`, err);
+      console.error(`Failed to cancel orders/${orderId}:`, err);
       setModalError(
         lang === 'hi'
           ? 'ऑर्डर रद्द नहीं हो सका। कृपया पुनः प्रयास करें।'
@@ -177,6 +117,33 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
       );
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleConfirmDeleteAllHistory = async () => {
+    if (!user || deletingHistory) return;
+    setDeletingHistory(true);
+    setModalError(null);
+    setHistorySuccessMsg('');
+    try {
+      await deleteAllRecentOrderHistory(user.uid);
+      setOrders([]);
+      setShowDeleteConfirm(false);
+      setHistorySuccessMsg(
+        lang === 'hi'
+          ? 'ऑर्डर इतिहास सफलतापूर्वक हटा दिया गया है।'
+          : 'Order history deleted successfully.'
+      );
+    } catch (err) {
+      console.error('Failed to delete recent order history:', err);
+      setShowDeleteConfirm(false);
+      setModalError(
+        lang === 'hi'
+          ? 'ऑर्डर इतिहास हटाया नहीं जा सका। कृपया पुनः प्रयास करें।'
+          : 'Could not delete your recent order history right now. Please try again.'
+      );
+    } finally {
+      setDeletingHistory(false);
     }
   };
 
@@ -193,7 +160,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
     <div
       className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !showDeleteConfirm) onClose();
       }}
     >
       <div className="bg-[#fffaf3] w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
@@ -293,7 +260,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder={lang === 'hi' ? 'मेन मार्केट, नगरी' : 'Locality / Area'}
                 value={locality}
                 onChange={(e) => setLocality(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
               />
             </div>
           </div>
@@ -321,11 +288,44 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           </div>
         </form>
 
-        {/* Past Orders */}
+        {/* Recent Orders */}
         <div className="mt-6 pt-5 border-t border-[#eadfce]">
-          <h3 className="font-display font-bold text-sm text-[#0b2a6b] mb-3">
-            {lang === 'hi' ? 'आपके पिछले ऑर्डर' : 'Your Recent Orders'}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="font-display font-bold text-sm text-[#0b2a6b]">
+                {lang === 'hi' ? 'आपके पिछले ऑर्डर' : 'Your Recent Orders'}
+              </h3>
+              <p className="text-[11px] text-[#7a6a5a]">
+                {lang === 'hi'
+                  ? 'पिछले 30 दिनों का इतिहास स्वचालित रूप से सुरक्षित रहता है'
+                  : 'Automatically keeps orders from the last 30 days'}
+              </p>
+            </div>
+            {!ordersLoading && orders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHistorySuccessMsg('');
+                  setShowDeleteConfirm(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{lang === 'hi' ? 'सारा इतिहास हटाएं' : 'Delete All History'}</span>
+              </button>
+            )}
+          </div>
+
+          {historySuccessMsg && (
+            <div
+              role="status"
+              className="mb-3 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{historySuccessMsg}</span>
+            </div>
+          )}
+
           {ordersLoading ? (
             <p className="text-sm text-[#7a6a5a] py-4">
               {lang === 'hi' ? 'ऑर्डर लोड हो रहे हैं...' : 'Loading your orders...'}
@@ -333,8 +333,8 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           ) : orders.length === 0 ? (
             <p className="text-sm text-[#7a6a5a] py-4 bg-white rounded-xl border border-[#eadfce] px-4">
               {lang === 'hi'
-                ? 'अभी तक कोई ऑर्डर नहीं मिला। WhatsApp पर पहला ऑर्डर भेजें!'
-                : 'No saved orders yet. Orders you send on WhatsApp will appear here.'}
+                ? 'कोई हालिया ऑर्डर इतिहास नहीं मिला।'
+                : 'No recent order history found.'}
             </p>
           ) : (
             <div className="space-y-3">
@@ -351,7 +351,8 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                         ? 'हालिया ऑर्डर'
                         : 'Recent order'}
                       {' · '}
-                      {ord.itemCount} {lang === 'hi' ? 'आइटम' : ord.itemCount === 1 ? 'item' : 'items'}
+                      {ord.itemCount}{' '}
+                      {lang === 'hi' ? 'आइटम' : ord.itemCount === 1 ? 'item' : 'items'}
                     </span>
                     <span
                       className={`text-xs font-semibold ${
@@ -431,6 +432,67 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           </button>
         </div>
       </div>
+
+      {/* Delete All History Confirmation Popup */}
+      {showDeleteConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-history-dialog-title"
+          className="fixed inset-0 z-[60] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingHistory) {
+              setShowDeleteConfirm(false);
+            }
+          }}
+        >
+          <div className="bg-[#fffaf3] w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4
+                  id="delete-history-dialog-title"
+                  className="font-display font-bold text-base text-[#0b2a6b]"
+                >
+                  {lang === 'hi' ? 'सारा इतिहास हटाएं' : 'Delete All History'}
+                </h4>
+                <p className="mt-1.5 text-sm text-[#2a1d12] leading-relaxed">
+                  {lang === 'hi'
+                    ? 'क्या आप वाकई अपना सारा हालिया ऑर्डर इतिहास हटाना चाहते हैं? यह क्रिया पूर्ववत नहीं की जा सकती।'
+                    : 'Are you sure you want to delete all your recent order history? This action cannot be undone.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deletingHistory}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm font-semibold text-[#2a1d12] hover:bg-[#f7efe3] transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={deletingHistory}
+                onClick={handleConfirmDeleteAllHistory}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {deletingHistory
+                  ? lang === 'hi'
+                    ? 'हटाया जा रहा है...'
+                    : 'Deleting...'
+                  : lang === 'hi'
+                  ? 'हाँ, सब हटाएं'
+                  : 'Yes, Delete All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

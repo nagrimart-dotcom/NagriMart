@@ -20,13 +20,13 @@ service firebase.storage {
     match /nagrimart/{folder}/{fileName} {
       allow read: if true;
       allow write: if isPrimarySuperAdmin()
-        && folder in ['grocery', 'restaurants', 'foods', 'categories']
+        && folder in ['grocery', 'looseGrocery', 'restaurants', 'foods', 'categories']
         && fileName.size() <= 160
         && request.resource != null
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
       allow delete: if isPrimarySuperAdmin()
-        && folder in ['grocery', 'restaurants', 'foods', 'categories'];
+        && folder in ['grocery', 'looseGrocery', 'restaurants', 'foods', 'categories'];
     }
   }
 }

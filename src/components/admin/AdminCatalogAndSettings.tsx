@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import {
   CheckCircle2,
+  CloudUpload,
   Edit3,
   Eye,
   EyeOff,
@@ -27,6 +28,7 @@ import {
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
+import { isCloudinaryConfigured } from '../../utils/imageUpload';
 import { ImageUploadField } from './ImageUploadField';
 
 /* =========================================================
@@ -455,12 +457,14 @@ export function StockControlPanel({
 }) {
   const {
     allGroceryItems,
+    allLooseGroceryItems,
     allRestaurants,
     updateGroceryProduct,
+    toggleLooseGroceryStock,
     toggleFoodStock,
   } = useStoreConfig();
 
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'grocery' | string>('all');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'grocery' | 'loose_grocery' | string>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'low'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [qtyInputs, setQtyInputs] = useState<Record<string, string>>({});
@@ -470,7 +474,7 @@ export function StockControlPanel({
   const unifiedRows = useMemo(() => {
     const rows: Array<{
       key: string;
-      kind: 'grocery' | 'food';
+      kind: 'grocery' | 'loose' | 'food';
       shopName: string;
       restaurantId?: string;
       itemId: string;
@@ -479,8 +483,27 @@ export function StockControlPanel({
       available: boolean;
       stockQty?: number;
       price: number | null;
+      unitSuffix?: string;
       stockNote?: string;
     }> = [];
+
+    if (scopeFilter === 'all' || scopeFilter === 'loose_grocery') {
+      allLooseGroceryItems.forEach((lg) => {
+        rows.push({
+          key: `lg_${lg.id}`,
+          kind: 'loose',
+          shopName: lang === 'hi' ? 'खुला किराना' : 'Loose Grocery',
+          itemId: lg.id,
+          name: lang === 'hi' && lg.nh ? `${lg.n} (${lg.nh})` : lg.n,
+          category: lg.c,
+          available: lg.available,
+          stockQty: lg.stockQty,
+          price: lg.price,
+          unitSuffix: `/${lg.unit}`,
+          stockNote: lg.stockNote,
+        });
+      });
+    }
 
     if (scopeFilter === 'all' || scopeFilter === 'grocery') {
       allGroceryItems.forEach((g) => {
@@ -524,7 +547,7 @@ export function StockControlPanel({
       if (!q) return true;
       return `${row.name} ${row.category} ${row.shopName}`.toLowerCase().includes(q);
     });
-  }, [allGroceryItems, allRestaurants, scopeFilter, stockFilter, searchQuery, lang]);
+  }, [allGroceryItems, allLooseGroceryItems, allRestaurants, scopeFilter, stockFilter, searchQuery, lang]);
 
   const handleToggle = async (row: (typeof unifiedRows)[number]) => {
     setBusyKey(row.key);
@@ -533,7 +556,14 @@ export function StockControlPanel({
       ? Number(qtyInputs[row.key])
       : row.stockQty;
     try {
-      if (row.kind === 'grocery') {
+      if (row.kind === 'loose') {
+        await toggleLooseGroceryStock(
+          row.itemId,
+          !row.available,
+          Number.isFinite(parsedQty) ? parsedQty : undefined,
+          row.stockNote
+        );
+      } else if (row.kind === 'grocery') {
         await updateGroceryProduct(row.itemId, {
           available: !row.available,
           price: row.price ?? 0,
@@ -563,7 +593,14 @@ export function StockControlPanel({
     setBusyKey(row.key);
     setFeedback(null);
     try {
-      if (row.kind === 'grocery') {
+      if (row.kind === 'loose') {
+        await toggleLooseGroceryStock(
+          row.itemId,
+          qty > 0 ? row.available : false,
+          qty,
+          row.stockNote
+        );
+      } else if (row.kind === 'grocery') {
         await updateGroceryProduct(row.itemId, {
           available: qty > 0 ? row.available : false,
           price: row.price ?? 0,
@@ -606,8 +643,9 @@ export function StockControlPanel({
               onChange={(e) => setScopeFilter(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
             >
-              <option value="all">{lang === 'hi' ? 'किराना + सभी रेस्टोरेंट' : 'Grocery + All Restaurants'}</option>
-              <option value="grocery">{lang === 'hi' ? 'केवल किराना' : 'Grocery Only'}</option>
+              <option value="all">{lang === 'hi' ? 'सभी स्टोर आइटम' : 'All Grocery & Restaurants'}</option>
+              <option value="loose_grocery">{lang === 'hi' ? 'केवल खुला किराना' : 'Loose Grocery & Essentials'}</option>
+              <option value="grocery">{lang === 'hi' ? 'केवल पैकेज्ड किराना' : 'Packaged Grocery Only'}</option>
               {allRestaurants.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -652,7 +690,12 @@ export function StockControlPanel({
                 <div className="text-xs text-[#666666] flex items-center gap-1.5">
                   <span className="font-semibold text-[#FF8500]">{row.shopName}</span>
                   <span>· {row.category}</span>
-                  {row.price !== null && <span>· ₹{row.price}</span>}
+                  {row.price !== null && (
+                    <span>
+                      · ₹{row.price}
+                      {row.unitSuffix || ''}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1213,6 +1256,12 @@ export function WebsiteSettingsPanel({
   const [whatsappNumber, setWhatsappNumber] = useState(storeSettings.whatsappNumber);
   const [announcementEn, setAnnouncementEn] = useState(storeSettings.announcementEn);
   const [announcementHi, setAnnouncementHi] = useState(storeSettings.announcementHi);
+  const [cloudinaryCloudName, setCloudinaryCloudName] = useState(
+    storeSettings.cloudinaryCloudName
+  );
+  const [cloudinaryUploadPreset, setCloudinaryUploadPreset] = useState(
+    storeSettings.cloudinaryUploadPreset
+  );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -1222,7 +1271,14 @@ export function WebsiteSettingsPanel({
     setWhatsappNumber(storeSettings.whatsappNumber);
     setAnnouncementEn(storeSettings.announcementEn);
     setAnnouncementHi(storeSettings.announcementHi);
+    setCloudinaryCloudName(storeSettings.cloudinaryCloudName);
+    setCloudinaryUploadPreset(storeSettings.cloudinaryUploadPreset);
   }, [storeSettings]);
+
+  const cloudinaryReady = isCloudinaryConfigured({
+    cloudName: cloudinaryCloudName,
+    uploadPreset: cloudinaryUploadPreset,
+  });
 
   const handleToggleOrdering = async () => {
     if (!isSuperAdmin) return;
@@ -1263,6 +1319,29 @@ export function WebsiteSettingsPanel({
       return;
     }
 
+    const cleanCloud = cloudinaryCloudName.trim();
+    const cleanPreset = cloudinaryUploadPreset.trim();
+    if (cleanCloud && !/^[a-zA-Z0-9_-]{2,100}$/.test(cleanCloud)) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'Cloudinary Cloud Name में केवल अक्षर, अंक, _ या - उपयोग करें।'
+            : 'Cloudinary Cloud Name should only contain letters, numbers, underscores, or hyphens.',
+      });
+      return;
+    }
+    if (cleanPreset && !/^[a-zA-Z0-9_.-]{2,100}$/.test(cleanPreset)) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'Cloudinary Upload Preset नाम मान्य नहीं है।'
+            : 'Cloudinary Upload Preset name contains invalid characters.',
+      });
+      return;
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -1272,6 +1351,8 @@ export function WebsiteSettingsPanel({
         whatsappNumber: digits,
         announcementEn,
         announcementHi,
+        cloudinaryCloudName: cleanCloud,
+        cloudinaryUploadPreset: cleanPreset,
       });
       setFeedback({
         type: 'ok',
@@ -1414,6 +1495,81 @@ export function WebsiteSettingsPanel({
               className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
             />
           </div>
+        </div>
+
+        {/* Free External Image Hosting (Cloudinary Unsigned Upload) */}
+        <div className="pt-3 border-t border-[#EADFCB] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-[#FFF7E9] text-[#FF8500] flex items-center justify-center shrink-0">
+                <CloudUpload className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="font-display font-bold text-sm text-[#092C68]">
+                  {lang === 'hi'
+                    ? 'इमेज होस्टिंग (Cloudinary फ्री प्लान)'
+                    : 'Image Hosting (Cloudinary Free Tier)'}
+                </h4>
+                <p className="text-[11px] text-[#666666]">
+                  {lang === 'hi'
+                    ? 'Firebase Spark प्लान पर बिना Blaze अपग्रेड किए सभी प्रोडक्ट, कैटेगरी और रेस्टोरेंट इमेज अपलोड करें।'
+                    : 'Upload Grocery, Loose Grocery, Restaurant, Menu, Category & Offer images on Firebase Spark without upgrading to Blaze.'}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                cloudinaryReady
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+              }`}
+            >
+              {cloudinaryReady
+                ? lang === 'hi'
+                  ? 'तैयार ✓'
+                  : 'Ready ✓'
+                : lang === 'hi'
+                ? 'सेटअप आवश्यक'
+                : 'Setup Needed'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                Cloudinary Cloud Name
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                disabled={!isSuperAdmin}
+                value={cloudinaryCloudName}
+                onChange={(e) => setCloudinaryCloudName(e.target.value)}
+                placeholder="e.g. nagrimart_cdn"
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-medium text-[#092C68] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                Unsigned Upload Preset
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                disabled={!isSuperAdmin}
+                value={cloudinaryUploadPreset}
+                onChange={(e) => setCloudinaryUploadPreset(e.target.value)}
+                placeholder="e.g. nagrimart_unsigned"
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-medium text-[#092C68] outline-none"
+              />
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[#555555] bg-[#FFF7E9] border border-[#EADFCB] rounded-xl px-3 py-2 leading-relaxed">
+            {lang === 'hi'
+              ? 'फ्री सेटअप: cloudinary.com पर मुफ्त अकाउंट बनाएँ → Dashboard से Cloud Name कॉपी करें → Settings → Upload → Add upload preset में Signing Mode को "Unsigned" चुनें और यहाँ पेस्ट कर सेव करें।'
+              : 'Free Setup: Create a free Cloudinary account → copy Cloud Name from Dashboard → Settings → Upload → Add upload preset (set Signing Mode to "Unsigned") → paste both values here and save.'}
+          </p>
         </div>
 
         {feedback && (

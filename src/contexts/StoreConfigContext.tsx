@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -24,6 +25,14 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { SW_CAT_IMG, SW_LOGO_URL, SW_MENU, SW_PHOTOS } from '../data/secondWifeData';
+import {
+  getPresetsForLooseUnit,
+  INITIAL_LOOSE_GROCERY,
+  isLooseUnit,
+  LOOSE_CATEGORY_META,
+  LoosePresetOption,
+  LooseUnit,
+} from '../data/looseGroceryData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { useAuth } from './AuthContext';
 
@@ -44,6 +53,8 @@ export interface StoreSettingsState {
   whatsappNumber: string;
   announcementEn: string;
   announcementHi: string;
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
 }
 
 export interface GroceryProductDoc {
@@ -79,6 +90,57 @@ export interface GroceryCatalogItem extends Omit<MenuItem, 'id'> {
   isCustom: boolean;
   originalPrice: number | null;
   hasOverride: boolean;
+}
+
+export interface LooseGroceryProductDoc {
+  productId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit: LooseUnit;
+  price: number;
+  discountPrice?: number;
+  imageUrl?: string;
+  available: boolean;
+  stockQty?: number;
+  stockNote?: string;
+  enabled: boolean;
+  deleted?: boolean;
+  isCustom?: boolean;
+  sortOrder?: number;
+}
+
+export interface LooseGroceryItem {
+  id: string;
+  rawCategory: string;
+  c: string;
+  n: string;
+  nh?: string;
+  description?: string;
+  unit: LooseUnit;
+  price: number;
+  regularPrice: number;
+  discountPrice?: number;
+  imageUrl?: string;
+  available: boolean;
+  stockQty?: number;
+  stockNote?: string;
+  enabled: boolean;
+  deleted: boolean;
+  isCustom: boolean;
+  originalPrice: number;
+  hasOverride: boolean;
+  presets: LoosePresetOption[];
+  sortOrder: number;
+}
+
+export interface LooseCategorySummary {
+  name: string;
+  nameHi: string;
+  imageUrl?: string;
+  emoji: string;
+  itemCount: number;
 }
 
 export interface RestaurantDoc {
@@ -332,6 +394,8 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   whatsappNumber: WHATSAPP_NUMBER,
   announcementEn: '',
   announcementHi: '',
+  cloudinaryCloudName: '',
+  cloudinaryUploadPreset: '',
 };
 
 interface UpsertGroceryPayload {
@@ -350,6 +414,25 @@ interface UpsertGroceryPayload {
   stockNote?: string;
   enabled: boolean;
   isCustom?: boolean;
+}
+
+interface UpsertLooseGroceryPayload {
+  productId?: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit: LooseUnit;
+  price: number;
+  discountPrice?: number;
+  imageUrl?: string;
+  hasExplicitImageUrl?: boolean;
+  available: boolean;
+  stockQty?: number;
+  stockNote?: string;
+  enabled: boolean;
+  isCustom?: boolean;
+  sortOrder?: number;
 }
 
 interface UpsertRestaurantPayload {
@@ -408,6 +491,10 @@ interface StoreConfigContextValue {
   allGroceryItems: GroceryCatalogItem[];
   groceryCatalog: GroceryCatalogItem[];
   groceryOverrides: Record<string, GroceryProductDoc>;
+  allLooseGroceryItems: LooseGroceryItem[];
+  looseGroceryCatalog: LooseGroceryItem[];
+  looseGroceryOverrides: Record<string, LooseGroceryProductDoc>;
+  looseGroceryCategories: LooseCategorySummary[];
   allRestaurants: LiveRestaurant[];
   liveRestaurants: LiveRestaurant[];
   allCategories: LiveCategoryItem[];
@@ -423,6 +510,7 @@ interface StoreConfigContextValue {
     stockNote?: string;
     originalPrice: number | null;
   };
+  getLooseGroceryItemState: (productId: string) => LooseGroceryItem | null;
   getFoodItemState: (
     restaurantId: string,
     itemId: number | string
@@ -435,6 +523,16 @@ interface StoreConfigContextValue {
   upsertGroceryProduct: (payload: UpsertGroceryPayload) => Promise<string>;
   deleteGroceryProduct: (productId: string, isCustom: boolean) => Promise<void>;
   resetGroceryProduct: (productId: string) => Promise<void>;
+  // Loose Grocery CRUD
+  upsertLooseGroceryProduct: (payload: UpsertLooseGroceryPayload) => Promise<string>;
+  toggleLooseGroceryStock: (
+    productId: string,
+    available: boolean,
+    stockQty?: number,
+    stockNote?: string
+  ) => Promise<void>;
+  deleteLooseGroceryProduct: (productId: string, isCustom: boolean) => Promise<void>;
+  resetLooseGroceryProduct: (productId: string) => Promise<void>;
   // Restaurant CRUD
   upsertRestaurant: (payload: UpsertRestaurantPayload) => Promise<string>;
   toggleRestaurantOpen: (restaurantId: string, isOpen: boolean) => Promise<void>;
@@ -461,6 +559,7 @@ const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
 export function StoreConfigProvider({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const [groceryDocs, setGroceryDocs] = useState<Record<string, GroceryProductDoc>>({});
+  const [looseGroceryDocs, setLooseGroceryDocs] = useState<Record<string, LooseGroceryProductDoc>>({});
   const [restaurantDocs, setRestaurantDocs] = useState<Record<string, RestaurantDoc>>({});
   const [foodDocs, setFoodDocs] = useState<Record<string, RestaurantFoodDoc>>({});
   const [categoryDocs, setCategoryDocs] = useState<Record<string, CategoryDoc>>({});
@@ -509,6 +608,52 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       (err) => {
         console.error('Failed to sync live grocery catalog:', err);
         setCatalogLoading(false);
+      }
+    );
+
+    const unsubLooseProducts = onSnapshot(
+      query(collection(db, 'looseGroceryProducts'), limit(400)),
+      (snapshot) => {
+        const next: Record<string, LooseGroceryProductDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            typeof d.name === 'string' &&
+            typeof d.category === 'string' &&
+            isLooseUnit(d.unit) &&
+            typeof d.price === 'number' &&
+            Number.isFinite(d.price) &&
+            d.price >= 0 &&
+            typeof d.available === 'boolean' &&
+            typeof d.enabled === 'boolean'
+          ) {
+            next[docSnap.id] = {
+              productId: docSnap.id,
+              name: d.name,
+              nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
+              description: typeof d.description === 'string' ? d.description : undefined,
+              category: d.category,
+              unit: d.unit,
+              price: d.price,
+              discountPrice:
+                typeof d.discountPrice === 'number' && Number.isFinite(d.discountPrice)
+                  ? d.discountPrice
+                  : undefined,
+              imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
+              available: d.available,
+              stockQty: typeof d.stockQty === 'number' ? d.stockQty : undefined,
+              stockNote: typeof d.stockNote === 'string' ? d.stockNote : undefined,
+              enabled: d.enabled,
+              deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
+              isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+            };
+          }
+        });
+        setLooseGroceryDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync loose grocery catalog:', err);
       }
     );
 
@@ -674,6 +819,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof data.announcementEn === 'string' ? data.announcementEn.trim() : '',
           announcementHi:
             typeof data.announcementHi === 'string' ? data.announcementHi.trim() : '',
+          cloudinaryCloudName:
+            typeof data.cloudinaryCloudName === 'string'
+              ? data.cloudinaryCloudName.trim()
+              : '',
+          cloudinaryUploadPreset:
+            typeof data.cloudinaryUploadPreset === 'string'
+              ? data.cloudinaryUploadPreset.trim()
+              : '',
         });
       },
       (err) => {
@@ -683,6 +836,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     return () => {
       unsubProducts();
+      unsubLooseProducts();
       unsubRestaurants();
       unsubFoods();
       unsubCategories();
@@ -814,6 +968,116 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       stockNote: undefined,
       originalPrice: base?.f ?? null,
     };
+  };
+
+  // Merge Loose Grocery & Daily Essentials (built-in 17 seeds + Super Admin Firestore items)
+  const allLooseGroceryItems = useMemo<LooseGroceryItem[]>(() => {
+    const seenIds = new Set<string>();
+    const merged: LooseGroceryItem[] = [];
+
+    for (const seed of INITIAL_LOOSE_GROCERY) {
+      seenIds.add(seed.id);
+      const ov = looseGroceryDocs[seed.id];
+      if (ov?.deleted) continue;
+
+      const unit: LooseUnit = ov && isLooseUnit(ov.unit) ? ov.unit : seed.unit;
+      const regularPrice = ov ? ov.price : seed.price;
+      const discountPrice =
+        ov?.discountPrice !== undefined && ov.discountPrice > 0 && ov.discountPrice < regularPrice
+          ? ov.discountPrice
+          : undefined;
+      const effectivePrice = discountPrice ?? regularPrice;
+      const imageUrl = ov && ov.imageUrl !== undefined ? ov.imageUrl : seed.imageUrl;
+
+      merged.push({
+        id: seed.id,
+        rawCategory: ov?.category || seed.c,
+        c: ov?.category || seed.c,
+        n: ov?.name || seed.n,
+        nh: ov?.nameHi !== undefined ? ov.nameHi : seed.nh,
+        description: ov?.description,
+        unit,
+        price: effectivePrice,
+        regularPrice,
+        discountPrice,
+        imageUrl: imageUrl || undefined,
+        available: ov ? ov.available : true,
+        stockQty: ov?.stockQty,
+        stockNote: ov?.stockNote,
+        enabled: ov ? ov.enabled : true,
+        deleted: false,
+        isCustom: false,
+        originalPrice: seed.price,
+        hasOverride: Boolean(ov),
+        presets: getPresetsForLooseUnit(unit, seed.presets),
+        sortOrder: ov?.sortOrder ?? seed.sortOrder,
+      });
+    }
+
+    for (const ov of Object.values(looseGroceryDocs)) {
+      if (seenIds.has(ov.productId) || ov.deleted) continue;
+      const regularPrice = ov.price;
+      const discountPrice =
+        ov.discountPrice !== undefined && ov.discountPrice > 0 && ov.discountPrice < regularPrice
+          ? ov.discountPrice
+          : undefined;
+      const effectivePrice = discountPrice ?? regularPrice;
+
+      merged.push({
+        id: ov.productId,
+        rawCategory: ov.category || 'Daily Essentials',
+        c: ov.category || 'Daily Essentials',
+        n: ov.name || ov.productId,
+        nh: ov.nameHi,
+        description: ov.description,
+        unit: ov.unit,
+        price: effectivePrice,
+        regularPrice,
+        discountPrice,
+        imageUrl: ov.imageUrl || undefined,
+        available: ov.available,
+        stockQty: ov.stockQty,
+        stockNote: ov.stockNote,
+        enabled: ov.enabled,
+        deleted: false,
+        isCustom: true,
+        originalPrice: regularPrice,
+        hasOverride: true,
+        presets: getPresetsForLooseUnit(ov.unit),
+        sortOrder: ov.sortOrder ?? 100,
+      });
+    }
+
+    merged.sort((a, b) => a.sortOrder - b.sortOrder || a.n.localeCompare(b.n));
+    return merged;
+  }, [looseGroceryDocs]);
+
+  const looseGroceryCatalog = useMemo<LooseGroceryItem[]>(() => {
+    return allLooseGroceryItems.filter((item) => item.enabled);
+  }, [allLooseGroceryItems]);
+
+  const looseGroceryCategories = useMemo<LooseCategorySummary[]>(() => {
+    const counts = new Map<string, number>();
+    looseGroceryCatalog.forEach((item) => {
+      counts.set(item.c, (counts.get(item.c) || 0) + 1);
+    });
+    const order = ['Vegetables', 'Daily Essentials'];
+    const allNames = [...new Set([...order.filter((n) => (counts.get(n) || 0) > 0), ...counts.keys()])];
+    return allNames.map((name) => {
+      const meta = LOOSE_CATEGORY_META[name];
+      const firstWithImg = looseGroceryCatalog.find((x) => x.c === name && x.imageUrl)?.imageUrl;
+      return {
+        name,
+        nameHi: meta?.nameHi || CAT_HI[name] || name,
+        imageUrl: meta?.imageUrl || firstWithImg,
+        emoji: meta?.emoji || '🌾',
+        itemCount: counts.get(name) || 0,
+      };
+    });
+  }, [looseGroceryCatalog]);
+
+  const getLooseGroceryItemState = (productId: string) => {
+    return allLooseGroceryItems.find((x) => x.id === productId) || null;
   };
 
   // Merge Restaurants + Restaurant Foods + Categories
@@ -1322,6 +1586,170 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  // Loose Grocery & Daily Essentials CRUD (Strictly Super Admin for prices/units/create/delete)
+  const upsertLooseGroceryProduct = async (
+    payload: UpsertLooseGroceryPayload
+  ): Promise<string> => {
+    requireSuperAdmin();
+    const isNew = !payload.productId;
+    const cleanId = payload.productId
+      ? sanitizeFirestoreId(payload.productId, 64)
+      : `loose_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const docPath = `looseGroceryProducts/${cleanId}`;
+    const existingOverride = looseGroceryDocs[cleanId];
+    const seedMatch = INITIAL_LOOSE_GROCERY.find((x) => x.id === cleanId);
+    const cleanPrice = Math.max(
+      0,
+      Math.min(100000, Math.round(Number(payload.price) * 100) / 100)
+    );
+    const cleanDiscount =
+      payload.discountPrice !== undefined &&
+      Number.isFinite(payload.discountPrice) &&
+      payload.discountPrice > 0 &&
+      payload.discountPrice < cleanPrice
+        ? Math.round(Number(payload.discountPrice) * 100) / 100
+        : 0;
+
+    const record: Record<string, unknown> = {
+      productId: cleanId,
+      name: payload.name.trim().slice(0, 120) || 'Product',
+      nameHi: (payload.nameHi || '').trim().slice(0, 120),
+      description: (payload.description || '').trim().slice(0, 300),
+      category: payload.category.trim().slice(0, 80) || 'Daily Essentials',
+      unit: payload.unit,
+      price: cleanPrice,
+      discountPrice: cleanDiscount,
+      stockNote: (payload.stockNote || '').trim().slice(0, 120),
+      available: Boolean(payload.available),
+      enabled: Boolean(payload.enabled),
+      deleted: false,
+      isCustom: Boolean(
+        payload.isCustom ?? (isNew || Boolean(existingOverride?.isCustom) || !seedMatch)
+      ),
+      sortOrder: Math.max(
+        0,
+        Math.min(
+          1000,
+          Math.round(payload.sortOrder ?? existingOverride?.sortOrder ?? seedMatch?.sortOrder ?? 50)
+        )
+      ),
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (payload.stockQty !== undefined && Number.isFinite(payload.stockQty)) {
+      record.stockQty = Math.max(0, Math.min(100000, Math.round(payload.stockQty)));
+    }
+    if (payload.hasExplicitImageUrl) {
+      record.imageUrl = (payload.imageUrl || '').trim().slice(0, 1000);
+    } else if (existingOverride?.imageUrl !== undefined) {
+      record.imageUrl = existingOverride.imageUrl;
+    }
+
+    try {
+      await setDoc(doc(db, 'looseGroceryProducts', cleanId), record);
+      return cleanId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const toggleLooseGroceryStock = async (
+    productId: string,
+    available: boolean,
+    stockQty?: number,
+    stockNote?: string
+  ) => {
+    requireAdmin();
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const existingOv = looseGroceryDocs[cleanId];
+    const seed = INITIAL_LOOSE_GROCERY.find((x) => x.id === cleanId);
+    const docPath = `looseGroceryProducts/${cleanId}`;
+
+    if (!isSuperAdmin && !existingOv) {
+      throw new Error('Only Super Admin can create initial loose product records or modify prices.');
+    }
+
+    const cleanNote = (stockNote ?? existingOv?.stockNote ?? '').trim().slice(0, 120);
+    const cleanQty =
+      stockQty !== undefined && Number.isFinite(stockQty)
+        ? Math.max(0, Math.min(100000, Math.round(stockQty)))
+        : existingOv?.stockQty;
+
+    try {
+      if (existingOv) {
+        await updateDoc(doc(db, 'looseGroceryProducts', cleanId), {
+          available: Boolean(available),
+          ...(cleanQty !== undefined ? { stockQty: cleanQty } : {}),
+          stockNote: cleanNote,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (seed && isSuperAdmin) {
+        await setDoc(doc(db, 'looseGroceryProducts', cleanId), {
+          productId: cleanId,
+          name: seed.n,
+          nameHi: seed.nh,
+          category: seed.c,
+          unit: seed.unit,
+          price: seed.price,
+          available: Boolean(available),
+          ...(cleanQty !== undefined ? { stockQty: cleanQty } : {}),
+          stockNote: cleanNote,
+          enabled: true,
+          deleted: false,
+          isCustom: false,
+          sortOrder: seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const deleteLooseGroceryProduct = async (productId: string, isCustom: boolean) => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const docPath = `looseGroceryProducts/${cleanId}`;
+    const seed = INITIAL_LOOSE_GROCERY.find((x) => x.id === cleanId);
+    try {
+      if (isCustom || !seed) {
+        await deleteDoc(doc(db, 'looseGroceryProducts', cleanId));
+      } else {
+        await setDoc(doc(db, 'looseGroceryProducts', cleanId), {
+          productId: cleanId,
+          name: seed.n,
+          nameHi: seed.nh,
+          category: seed.c,
+          unit: seed.unit,
+          price: seed.price,
+          available: false,
+          enabled: false,
+          deleted: true,
+          isCustom: false,
+          sortOrder: seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  const resetLooseGroceryProduct = async (productId: string) => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const docPath = `looseGroceryProducts/${cleanId}`;
+    try {
+      await deleteDoc(doc(db, 'looseGroceryProducts', cleanId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
   // Restaurant CRUD
   const upsertRestaurant = async (payload: UpsertRestaurantPayload): Promise<string> => {
     requireSuperAdmin();
@@ -1706,6 +2134,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const cleanAnnHi = (payload.announcementHi ?? storeSettings.announcementHi)
       .trim()
       .slice(0, 240);
+    const cleanCloudName = (payload.cloudinaryCloudName ?? storeSettings.cloudinaryCloudName)
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 100);
+    const cleanUploadPreset = (
+      payload.cloudinaryUploadPreset ?? storeSettings.cloudinaryUploadPreset
+    )
+      .trim()
+      .replace(/[^a-zA-Z0-9_.-]/g, '')
+      .slice(0, 100);
 
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
@@ -1721,6 +2159,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         whatsappNumber: safeWa,
         announcementEn: cleanAnnEn,
         announcementHi: cleanAnnHi,
+        cloudinaryCloudName: cleanCloudName,
+        cloudinaryUploadPreset: cleanUploadPreset,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });
@@ -1733,13 +2173,29 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     requireAdmin();
     const cleanId = sanitizeFirestoreId(orderId, 128);
     const docPath = `orders/${cleanId}`;
+    let orderUserId: string | null = null;
     try {
+      const snap = await getDoc(doc(db, 'orders', cleanId));
+      if (snap.exists() && typeof snap.data()?.userId === 'string') {
+        orderUserId = snap.data().userId;
+      }
       await updateDoc(doc(db, 'orders', cleanId), {
         status,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
+    }
+
+    if (orderUserId) {
+      try {
+        await updateDoc(doc(db, 'users', orderUserId, 'recentOrders', cleanId), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore if user deleted their recent order history or entry expired after 30 days
+      }
     }
   };
 
@@ -1749,6 +2205,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         allGroceryItems,
         groceryCatalog,
         groceryOverrides: groceryDocs,
+        allLooseGroceryItems,
+        looseGroceryCatalog,
+        looseGroceryOverrides: looseGroceryDocs,
+        looseGroceryCategories,
         allRestaurants,
         liveRestaurants,
         allCategories,
@@ -1756,11 +2216,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         storeSettings,
         catalogLoading,
         getGroceryItemState,
+        getLooseGroceryItemState,
         getFoodItemState,
         updateGroceryProduct,
         upsertGroceryProduct,
         deleteGroceryProduct,
         resetGroceryProduct,
+        upsertLooseGroceryProduct,
+        toggleLooseGroceryStock,
+        deleteLooseGroceryProduct,
+        resetLooseGroceryProduct,
         upsertRestaurant,
         toggleRestaurantOpen,
         deleteRestaurant,

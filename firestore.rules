@@ -61,7 +61,11 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredLang', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'phone', 'address', 'street', 'locality', 'preferredLang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'phone', 'address',
+          'street', 'locality', 'preferredLang', 'recentOrdersSyncedAt',
+          'createdAt', 'updatedAt'
+        ])
         && data.uid is string
         && data.uid == request.auth.uid
         && isValidId(data.uid)
@@ -77,6 +81,7 @@ service cloud.firestore {
         && (!('street' in data) || (data.street is string && data.street.size() <= 150))
         && (!('locality' in data) || (data.locality is string && data.locality.size() <= 150))
         && data.preferredLang in ['en', 'hi']
+        && (!('recentOrdersSyncedAt' in data) || data.recentOrdersSyncedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -115,6 +120,52 @@ service cloud.firestore {
         && data.total <= 1010000
         && data.hasCustomItems is bool
         && data.status in ['sent_to_whatsapp', 'confirmed', 'preparing', 'delivered', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecentOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'customerName', 'itemsSummary', 'itemCount',
+          'subtotal', 'deliveryCharge', 'total', 'hasCustomItems',
+          'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'userId', 'customerName', 'phone', 'address', 'itemsSummary',
+          'itemCount', 'subtotal', 'deliveryCharge', 'total',
+          'hasCustomItems', 'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.orderId is string
+        && data.orderId == orderId
+        && isValidId(data.orderId)
+        && data.userId is string
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.customerName is string
+        && data.customerName.size() <= 100
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && data.itemsSummary is string
+        && data.itemsSummary.size() >= 1
+        && data.itemsSummary.size() <= 2000
+        && data.itemCount is int
+        && data.itemCount >= 1
+        && data.itemCount <= 200
+        && data.subtotal is number
+        && data.subtotal >= 0
+        && data.subtotal <= 1000000
+        && data.deliveryCharge is number
+        && data.deliveryCharge >= 0
+        && data.deliveryCharge <= 10000
+        && data.total is number
+        && data.total >= 0
+        && data.total <= 1010000
+        && data.hasCustomItems is bool
+        && data.status in ['sent_to_whatsapp', 'confirmed', 'preparing', 'delivered', 'cancelled']
+        && data.orderedAt is timestamp
+        && data.expiresAt is timestamp
+        && data.expiresAt > data.orderedAt
+        && data.expiresAt <= data.orderedAt + duration.value(32, 'd')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -164,6 +215,48 @@ service cloud.firestore {
         && (!('enabled' in data) || data.enabled is bool)
         && (!('deleted' in data) || data.deleted is bool)
         && (!('isCustom' in data) || data.isCustom is bool)
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLooseGroceryProduct(data, productId) {
+      return data.keys().hasAll([
+          'productId', 'name', 'category', 'unit', 'price',
+          'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'name', 'nameHi', 'description', 'category', 'unit',
+          'price', 'discountPrice', 'imageUrl', 'available', 'stockQty',
+          'stockNote', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.productId is string
+        && data.productId == productId
+        && data.productId.size() <= 64
+        && isValidId(data.productId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && data.unit in ['kg', 'g', 'L', 'ml', 'pcs']
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.available is bool
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && (!('stockNote' in data) || (data.stockNote is string && data.stockNote.size() <= 120))
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -285,7 +378,9 @@ service cloud.firestore {
           'settingId', 'orderingEnabled', 'closedMessageEn', 'closedMessageHi',
           'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
-          'announcementEn', 'announcementHi', 'updatedByUid', 'updatedAt'
+          'announcementEn', 'announcementHi',
+          'cloudinaryCloudName', 'cloudinaryUploadPreset',
+          'updatedByUid', 'updatedAt'
         ])
         && data.settingId == 'nagrimart'
         && data.settingId == settingId
@@ -304,6 +399,8 @@ service cloud.firestore {
         && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 20 && data.whatsappNumber.matches('^[0-9]{10,15}$')))
         && (!('announcementEn' in data) || (data.announcementEn is string && data.announcementEn.size() <= 240))
         && (!('announcementHi' in data) || (data.announcementHi is string && data.announcementHi.size() <= 240))
+        && (!('cloudinaryCloudName' in data) || (data.cloudinaryCloudName is string && data.cloudinaryCloudName.size() <= 100 && data.cloudinaryCloudName.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('cloudinaryUploadPreset' in data) || (data.cloudinaryUploadPreset is string && data.cloudinaryUploadPreset.size() <= 100 && data.cloudinaryUploadPreset.matches('^[a-zA-Z0-9_.\\-]*$')))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -316,6 +413,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming())
+        && !('recentOrdersSyncedAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
@@ -325,9 +423,55 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'photoURL', 'phone', 'address', 'street', 'locality', 'preferredLang', 'updatedAt'
-        ]);
+          'displayName', 'photoURL', 'phone', 'address', 'street', 'locality',
+          'preferredLang', 'recentOrdersSyncedAt', 'updatedAt'
+        ])
+        && (!('recentOrdersSyncedAt' in incoming().diff(existing()).affectedKeys()) || incoming().recentOrdersSyncedAt == request.time);
       allow delete: if false;
+
+      match /recentOrders/{orderId} {
+        allow get: if isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow create: if isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && isValidRecentOrder(incoming(), userId, orderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == userId
+          && incoming().orderedAt == getAfter(/databases/$(database)/documents/orders/$(orderId)).data.createdAt;
+        allow update: if isValidId(userId)
+          && isValidId(orderId)
+          && isSignedIn()
+          && isValidRecentOrder(incoming(), userId, orderId)
+          && incoming().orderId == existing().orderId
+          && incoming().userId == existing().userId
+          && incoming().orderedAt == existing().orderedAt
+          && incoming().expiresAt == existing().expiresAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && existing().status == 'sent_to_whatsapp'
+              && incoming().status == 'cancelled'
+            )
+          );
+        allow delete: if isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId);
+      }
     }
 
     match /orders/{orderId} {
@@ -390,6 +534,29 @@ service cloud.firestore {
             'available', 'price', 'discountPrice', 'stockNote',
             'name', 'nameHi', 'description', 'category', 'unit', 'imageUrl',
             'stockQty', 'enabled', 'deleted', 'isCustom', 'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(productId) && isSuperAdmin();
+    }
+
+    match /looseGroceryProducts/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId)
+        && isSuperAdmin()
+        && isValidLooseGroceryProduct(incoming(), productId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidLooseGroceryProduct(incoming(), productId)
+        && incoming().productId == existing().productId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameHi', 'description', 'category', 'unit', 'price',
+            'discountPrice', 'imageUrl', 'available', 'stockQty', 'stockNote',
+            'enabled', 'deleted', 'isCustom', 'sortOrder', 'updatedByUid', 'updatedAt'
           ]))
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
@@ -481,7 +648,9 @@ service cloud.firestore {
           'orderingEnabled', 'closedMessageEn', 'closedMessageHi',
           'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
-          'announcementEn', 'announcementHi', 'updatedByUid', 'updatedAt'
+          'announcementEn', 'announcementHi',
+          'cloudinaryCloudName', 'cloudinaryUploadPreset',
+          'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;
     }

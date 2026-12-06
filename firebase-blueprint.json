@@ -62,6 +62,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when profile was last updated."
+        },
+        "recentOrdersSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp marking one-time initialization of user recent order history."
         }
       },
       "required": [
@@ -151,6 +156,109 @@
         "total",
         "hasCustomItems",
         "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecentOrderHistory": {
+      "title": "RecentOrderHistory",
+      "description": "User-facing 30-day recent order history mirror under users/{userId}/recentOrders/{orderId}, deletable manually or automatically after 30 days without affecting permanent /orders records.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Matching permanent /orders/{orderId} document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Customer name on order."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Optional customer phone."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional customer address."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Formatted items ordered."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Total item count."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Order subtotal in INR."
+        },
+        "deliveryCharge": {
+          "type": "number",
+          "description": "Order delivery fee in INR."
+        },
+        "total": {
+          "type": "number",
+          "description": "Grand total in INR."
+        },
+        "hasCustomItems": {
+          "type": "boolean",
+          "description": "Whether order includes custom typed grocery items."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent_to_whatsapp", "confirmed", "preparing", "delivered", "cancelled"],
+          "description": "Order lifecycle status."
+        },
+        "orderedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Original order placement timestamp matching /orders/{orderId}.createdAt."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "30-day automatic history expiration timestamp (for Firestore TTL and auto-purge)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when history record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when history record was updated."
+        }
+      },
+      "required": [
+        "orderId",
+        "userId",
+        "customerName",
+        "itemsSummary",
+        "itemCount",
+        "subtotal",
+        "deliveryCharge",
+        "total",
+        "hasCustomItems",
+        "status",
+        "orderedAt",
+        "expiresAt",
         "createdAt",
         "updatedAt"
       ]
@@ -655,6 +763,18 @@
           "maxLength": 240,
           "description": "Optional Hindi website announcement banner."
         },
+        "cloudinaryCloudName": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional public Cloudinary Cloud Name for free external image uploads."
+        },
+        "cloudinaryUploadPreset": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_.\\-]*$",
+          "description": "Optional public Cloudinary Unsigned Upload Preset name."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -673,6 +793,111 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "LooseGroceryProduct": {
+      "title": "LooseGroceryProduct",
+      "description": "Loose & unpackaged grocery product sold by weight, volume, or piece with Super-Admin-only price and unit control.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Loose grocery product ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Product name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional short description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Loose grocery category (e.g., Vegetables, Daily Essentials)."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "g", "L", "ml", "pcs"],
+          "description": "Base measurement unit for per-unit pricing."
+        },
+        "price": {
+          "type": "number",
+          "description": "Regular price per base unit in INR (Super Admin only)."
+        },
+        "discountPrice": {
+          "type": "number",
+          "description": "Optional discounted price per base unit in INR (Super Admin only)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Firebase Storage or local image URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether product is currently in stock."
+        },
+        "stockQty": {
+          "type": "integer",
+          "description": "Optional stock count."
+        },
+        "stockNote": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional short freshness or stock note."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether visible to customers."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag for built-in loose items."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin/super-admin who updated this doc."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "productId",
+        "name",
+        "category",
+        "unit",
+        "price",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -680,9 +905,13 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private customer profile documents keyed by Firebase Auth UID."
     },
+    "/users/{userId}/recentOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/RecentOrderHistory" },
+      "description": "Customer's 30-day recent order history records (deletable by owner or automatically purged after 30 days without modifying permanent /orders)."
+    },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Order history records owned by customers and readable/updatable by approved admins."
+      "description": "Permanent order records owned by customers and readable/updatable by approved admins (never deleted by history cleanup)."
     },
     "/admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AdminUser" },
@@ -690,7 +919,11 @@
     },
     "/groceryProducts/{productId}": {
       "schema": { "$ref": "#/entities/GroceryProductOverride" },
-      "description": "Public real-time grocery catalog items and overrides managed by Super Admin."
+      "description": "Public real-time packaged grocery catalog items and overrides managed by Super Admin."
+    },
+    "/looseGroceryProducts/{productId}": {
+      "schema": { "$ref": "#/entities/LooseGroceryProduct" },
+      "description": "Public real-time loose grocery & daily essentials catalog with Super-Admin-only price and unit mutations."
     },
     "/restaurants/{restaurantId}": {
       "schema": { "$ref": "#/entities/Restaurant" },

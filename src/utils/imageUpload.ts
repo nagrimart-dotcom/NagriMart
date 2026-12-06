@@ -1,7 +1,9 @@
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from '../firebase';
+export type StorageFolder = 'grocery' | 'looseGrocery' | 'restaurants' | 'foods' | 'categories';
 
-export type StorageFolder = 'grocery' | 'restaurants' | 'foods' | 'categories';
+export interface CloudinaryConfig {
+  cloudName?: string;
+  uploadPreset?: string;
+}
 
 const ALLOWED_TYPES = new Set([
   'image/jpeg',
@@ -9,6 +11,33 @@ const ALLOWED_TYPES = new Set([
   'image/png',
   'image/webp',
 ]);
+
+const VALID_CLOUD_NAME_REGEX = /^[a-zA-Z0-9_-]{2,100}$/;
+const VALID_PRESET_REGEX = /^[a-zA-Z0-9_.-]{2,100}$/;
+
+export function resolveCloudinaryConfig(override?: CloudinaryConfig): {
+  cloudName: string;
+  uploadPreset: string;
+} {
+  const envCloudName =
+    typeof import.meta.env.VITE_CLOUDINARY_CLOUD_NAME === 'string'
+      ? import.meta.env.VITE_CLOUDINARY_CLOUD_NAME.trim()
+      : '';
+  const envPreset =
+    typeof import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET === 'string'
+      ? import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET.trim()
+      : '';
+
+  const cloudName = (override?.cloudName || '').trim() || envCloudName;
+  const uploadPreset = (override?.uploadPreset || '').trim() || envPreset;
+
+  return { cloudName, uploadPreset };
+}
+
+export function isCloudinaryConfigured(override?: CloudinaryConfig): boolean {
+  const { cloudName, uploadPreset } = resolveCloudinaryConfig(override);
+  return VALID_CLOUD_NAME_REGEX.test(cloudName) && VALID_PRESET_REGEX.test(uploadPreset);
+}
 
 function compressImageFile(
   file: File,
@@ -68,51 +97,114 @@ function compressImageFile(
   });
 }
 
+function mapCloudinaryError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('cloud_name') || lower.includes('invalid cloud')) {
+    return 'Cloudinary Cloud Name is invalid. Please check Website Settings → Image Hosting.';
+  }
+  if (lower.includes('upload preset') && (lower.includes('not found') || lower.includes('does not exist'))) {
+    return 'Cloudinary Upload Preset was not found. Please create an Unsigned Upload Preset and update Website Settings.';
+  }
+  if (lower.includes('unsigned') || lower.includes('whitelisted')) {
+    return 'Selected Cloudinary Upload Preset must be set to "Unsigned" mode in your Cloudinary Upload Settings.';
+  }
+  if (lower.includes('file size too large')) {
+    return 'Compressed image exceeds Cloudinary free upload size limit. Please try a smaller image.';
+  }
+  return `Image upload failed: ${rawMessage}`;
+}
+
 export async function uploadAdminImage(
   file: File,
   folder: StorageFolder,
   entityKey: string,
-  options?: { maxDimension?: number; quality?: number }
+  options?: { maxDimension?: number; quality?: number; cloudinary?: CloudinaryConfig }
 ): Promise<string> {
-  if (!ALLOWED_TYPES.has(file.type.toLowerCase())) {
+  const mime = (file.type || '').toLowerCase();
+  const hasImageExt = /\.(jpe?g|png|webp)$/i.test(file.name || '');
+  if (!ALLOWED_TYPES.has(mime) && !(mime === '' && hasImageExt)) {
     throw new Error('Please choose a JPG, JPEG, PNG, or WEBP image file.');
   }
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error('Image file is too large (max 10 MB).');
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('Image file is too large (max 15 MB before compression).');
   }
 
-  const maxDim = options?.maxDimension ?? (folder === 'restaurants' || folder === 'categories' ? 700 : 900);
-  const quality = options?.quality ?? 0.84;
-  const compressed = await compressImageFile(file, maxDim, quality);
+  const { cloudName, uploadPreset } = resolveCloudinaryConfig(options?.cloudinary);
+  if (!cloudName || !uploadPreset) {
+    throw new Error(
+      'Cloudinary image hosting is not configured yet. Go to Admin → Website Settings → Image Hosting (Cloudinary Free) and enter your Cloud Name and Unsigned Upload Preset.'
+    );
+  }
+  if (!VALID_CLOUD_NAME_REGEX.test(cloudName)) {
+    throw new Error(
+      'Invalid Cloudinary Cloud Name format. Please verify it in Admin → Website Settings.'
+    );
+  }
+  if (!VALID_PRESET_REGEX.test(uploadPreset)) {
+    throw new Error(
+      'Invalid Cloudinary Upload Preset name. Please verify it in Admin → Website Settings.'
+    );
+  }
 
-  if (compressed.size > 4.8 * 1024 * 1024) {
-    throw new Error('Compressed image exceeds 5 MB upload limit.');
+  const maxDim =
+    options?.maxDimension ?? (folder === 'restaurants' || folder === 'categories' ? 700 : 900);
+  const initialQuality = options?.quality ?? 0.84;
+
+  let compressed = await compressImageFile(file, maxDim, initialQuality);
+  if (compressed.size > 4.5 * 1024 * 1024) {
+    compressed = await compressImageFile(file, Math.min(maxDim, 800), 0.72);
+  }
+  if (compressed.size > 9.5 * 1024 * 1024) {
+    throw new Error('Compressed image exceeds 9.5 MB upload limit.');
   }
 
   const safeKey = (entityKey || 'item')
     .replace(/[^a-zA-Z0-9_-]/g, '_')
     .slice(0, 60);
-  const filePath = `nagrimart/${folder}/${safeKey}_${Date.now()}.jpg`;
-  const storageRef = ref(storage, filePath);
+  const fileName = `${safeKey}_${Date.now()}.jpg`;
 
+  const formData = new FormData();
+  formData.append('file', compressed, fileName);
+  formData.append('upload_preset', uploadPreset);
+  formData.append('folder', `nagrimart/${folder}`);
+
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
+
+  let response: Response;
   try {
-    await uploadBytes(storageRef, compressed, {
-      contentType: 'image/jpeg',
-      cacheControl: 'public,max-age=31536000',
+    response = await fetch(endpoint, {
+      method: 'POST',
+      body: formData,
     });
-    const url = await getDownloadURL(storageRef);
-    return url.slice(0, 1000);
-  } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'storage/unauthorized') {
-      throw new Error(
-        'Firebase Storage denied upload. Deploy storage.rules or verify Super Admin access.'
-      );
-    }
+  } catch {
     throw new Error(
-      err instanceof Error
-        ? `Image upload failed: ${err.message}`
-        : 'Image upload failed. Please ensure Firebase Storage is enabled.'
+      'Network error while uploading image to Cloudinary. Please check your internet connection and try again.'
     );
   }
+
+  let data: { secure_url?: unknown; error?: { message?: unknown } } | null = null;
+  try {
+    data = (await response.json()) as { secure_url?: unknown; error?: { message?: unknown } };
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const rawMsg =
+      typeof data?.error?.message === 'string' && data.error.message.trim()
+        ? data.error.message.trim()
+        : `HTTP ${response.status}`;
+    throw new Error(mapCloudinaryError(rawMsg));
+  }
+
+  const secureUrl = typeof data?.secure_url === 'string' ? data.secure_url.trim() : '';
+  if (!secureUrl.startsWith('https://')) {
+    throw new Error('Cloudinary did not return a valid HTTPS image URL.');
+  }
+
+  if (secureUrl.length > 1000) {
+    throw new Error('Returned image URL exceeds the 1,000-character limit.');
+  }
+
+  return secureUrl;
 }

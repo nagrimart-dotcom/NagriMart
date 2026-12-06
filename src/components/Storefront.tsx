@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { placeCustomerOrderWithHistory } from '../services/recentOrders';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -38,11 +38,20 @@ import {
   calculateDeliverySummary,
   GroceryCatalogItem,
   LiveRestaurantFood,
+  LooseGroceryItem,
   useStoreConfig,
 } from '../contexts/StoreConfigContext';
-import { db } from '../firebase';
+import {
+  calculateLoosePrice,
+  formatLoosePrice,
+  formatLooseQuantityLabel,
+  isCompatibleUnit,
+  isLooseUnit,
+  LooseUnit,
+} from '../data/looseGroceryData';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
+import { LooseGroceryCard } from './LooseGroceryCard';
 import { SiteFooter } from './SiteFooter';
 import {
   CategoriesPageView,
@@ -125,6 +134,19 @@ interface CustomItemRecord {
   text: string;
 }
 
+interface LooseCartMeta {
+  metaId: string;
+  productId: string;
+  nameEn: string;
+  nameHi?: string;
+  category: string;
+  selectedQty: number;
+  selectedUnit: LooseUnit;
+  basePricePerUnit: number;
+  baseUnit: LooseUnit;
+  linePrice: number;
+}
+
 interface StorefrontProps {
   lang: LangCode;
   onToggleLang: () => void;
@@ -143,12 +165,15 @@ export function Storefront({
   const { user, profile, isAdmin, signOut, updateUserProfile } = useAuth();
   const {
     groceryCatalog,
+    looseGroceryCatalog,
+    looseGroceryCategories,
     liveRestaurants,
     allRestaurants,
     groceryCategories,
     allCategories,
     storeSettings,
     getGroceryItemState,
+    getLooseGroceryItemState,
     getFoodItemState,
   } = useStoreConfig();
   const [view, setView] = useState<ViewState>(() =>
@@ -156,6 +181,7 @@ export function Storefront({
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [looseCartMeta, setLooseCartMeta] = useState<Record<string, LooseCartMeta>>({});
   const [customItems, setCustomItems] = useState<Record<string, CustomItemRecord>>({});
   const [customText, setCustomText] = useState('');
   const [customMsg, setCustomMsg] = useState('');
@@ -174,8 +200,9 @@ export function Storefront({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [previewItem, setPreviewItem] = useState<{
     shopId: string;
-    item: GroceryCatalogItem | LiveRestaurantFood | MenuItem;
+    item: GroceryCatalogItem | LiveRestaurantFood | MenuItem | LooseGroceryItem;
     photo: string;
+    isLoose?: boolean;
   } | null>(null);
 
   const [customerName, setCustomerName] = useState('');
@@ -267,6 +294,9 @@ export function Storefront({
     lang === 'hi' ? sh.nameHi || SHOP_HI[sh.id] || sh.name : sh.name;
 
   const catName = (c: string, shopId?: string) => {
+    if (c === 'LOOSE_ALL') {
+      return lang === 'hi' ? 'खुला किराना और दैनिक सामान' : 'Loose Grocery & Daily Essentials';
+    }
     const matched = allCategories.find((cat) => {
       if (cat.deleted || cat.name !== c) return false;
       if (shopId === 'grocery') return cat.scope === 'grocery';
@@ -380,10 +410,61 @@ export function Storefront({
     return map;
   }, [groceryCatalog, groceryCategories, liveRestaurants]);
 
+  const addLooseToCart = (
+    item: LooseGroceryItem,
+    selectedQty: number,
+    selectedUnit: LooseUnit
+  ) => {
+    if (!item.available || !item.enabled) return;
+    if (!Number.isFinite(selectedQty) || selectedQty <= 0) return;
+    if (!isCompatibleUnit(selectedUnit, item.unit)) return;
+
+    const cleanQty = Math.round(selectedQty * 1000) / 1000;
+    const linePrice = calculateLoosePrice(item.price, item.unit, cleanQty, selectedUnit);
+    const qtySlug = String(cleanQty).replace('.', '_');
+    const priceSlug = String(item.price).replace('.', '_');
+    const metaId = `loose__${item.id}__${qtySlug}_${selectedUnit}__p${priceSlug}`;
+
+    setLooseCartMeta((prev) => ({
+      ...prev,
+      [metaId]: {
+        metaId,
+        productId: item.id,
+        nameEn: item.n,
+        nameHi: item.nh,
+        category: item.c,
+        selectedQty: cleanQty,
+        selectedUnit,
+        basePricePerUnit: item.price,
+        baseUnit: item.unit,
+        linePrice,
+      },
+    }));
+
+    const cartKey = `grocery|${metaId}|Full`;
+    setCart((prev) => ({ ...prev, [cartKey]: (prev[cartKey] || 0) + 1 }));
+  };
+
+  const getLoosePackCountForProduct = (productId: string): number => {
+    let total = 0;
+    for (const [k, qty] of Object.entries(cart)) {
+      const [, id] = k.split('|');
+      if (looseCartMeta[id]?.productId === productId) {
+        total += qty;
+      }
+    }
+    return total;
+  };
+
   const addToCart = (shopItem: string, size: 'Half' | 'Full') => {
     const [sid, id] = shopItem.split('|');
     if (sid === 'grocery') {
-      if (!customItems[id]) {
+      if (!customItems[id] && !looseCartMeta[id]) {
+        const looseMatch = getLooseGroceryItemState(id);
+        if (looseMatch) {
+          addLooseToCart(looseMatch, 1, looseMatch.unit);
+          return;
+        }
         const liveState = getGroceryItemState(id);
         if (!liveState.available) return;
       }
@@ -398,11 +479,16 @@ export function Storefront({
   };
 
   const changeQty = (cartKey: string, delta: number) => {
+    let removedMetaId: string | null = null;
     setCart((prev) => {
       const next = { ...prev };
       const nextVal = (next[cartKey] || 0) + delta;
       if (nextVal <= 0) {
         delete next[cartKey];
+        const [, id] = cartKey.split('|');
+        if (id && looseCartMeta[id]) {
+          removedMetaId = id;
+        }
       } else {
         next[cartKey] = nextVal;
       }
@@ -411,6 +497,15 @@ export function Storefront({
       }
       return next;
     });
+    if (removedMetaId) {
+      const idToDelete = removedMetaId;
+      setLooseCartMeta((prev) => {
+        if (!prev[idToDelete]) return prev;
+        const copy = { ...prev };
+        delete copy[idToDelete];
+        return copy;
+      });
+    }
   };
 
   const handleAddCustomList = () => {
@@ -462,6 +557,22 @@ export function Storefront({
       };
     }
 
+    if (looseCartMeta[id]) {
+      const meta = looseCartMeta[id];
+      const liveLoose = getLooseGroceryItemState(meta.productId);
+      const available = Boolean(liveLoose && liveLoose.available && liveLoose.enabled);
+      const qtyLabel = formatLooseQuantityLabel(meta.selectedQty, meta.selectedUnit);
+      const displayPrimary = lang === 'hi' ? meta.nameHi || meta.nameEn : meta.nameEn;
+      return {
+        shop: sh,
+        name: `${meta.nameEn} (${qtyLabel} @ ₹${formatLoosePrice(meta.basePricePerUnit)}/${meta.baseUnit})`,
+        displayName: `${displayPrimary} · ${qtyLabel}`,
+        price: meta.linePrice,
+        custom: false,
+        available,
+      };
+    }
+
     const m = sh.menu.find((x) => String(x.id) === id);
     if (!m) {
       return {
@@ -503,19 +614,20 @@ export function Storefront({
 
   const totals = useMemo(() => {
     let n = 0;
-    let subtotal = 0;
+    let rawSubtotal = 0;
     let hasGrocery = false;
     let hasRestaurant = false;
     for (const [k, qty] of Object.entries(cart)) {
       const info = getItemInfo(k);
       n += qty;
-      subtotal += qty * info.price;
+      rawSubtotal += qty * info.price;
       if (info.shop.id === 'grocery') {
         hasGrocery = true;
       } else {
         hasRestaurant = true;
       }
     }
+    const subtotal = Math.round(rawSubtotal * 100) / 100;
     const deliverySummary = calculateDeliverySummary({
       subtotal,
       hasItems: n > 0,
@@ -524,11 +636,12 @@ export function Storefront({
       locality: customerLocality || profile?.locality || '',
       settings: storeSettings,
     });
+    const total = Math.round((subtotal + deliverySummary.deliveryCharge) * 100) / 100;
     return {
       n,
       subtotal,
       delivery: deliverySummary.deliveryCharge,
-      total: subtotal + deliverySummary.deliveryCharge,
+      total,
       hasGrocery,
       hasRestaurant,
       deliverySummary,
@@ -536,8 +649,10 @@ export function Storefront({
   }, [
     cart,
     customItems,
+    looseCartMeta,
     lang,
     groceryCatalog,
+    looseGroceryCatalog,
     liveRestaurants,
     allRestaurants,
     customerLocality,
@@ -547,19 +662,33 @@ export function Storefront({
 
   const unavailableCartKeys = useMemo(() => {
     return Object.keys(cart).filter((k) => !getItemInfo(k).available);
-  }, [cart, customItems, groceryCatalog, liveRestaurants, allRestaurants]);
+  }, [cart, customItems, looseCartMeta, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
 
   const removeUnavailableFromCart = () => {
+    const metaIdsToRemove: string[] = [];
     setCart((prev) => {
       const next = { ...prev };
       for (const k of unavailableCartKeys) {
         delete next[k];
+        const [, id] = k.split('|');
+        if (id && looseCartMeta[id]) {
+          metaIdsToRemove.push(id);
+        }
       }
       if (Object.keys(next).length === 0) {
         setShowCart(false);
       }
       return next;
     });
+    if (metaIdsToRemove.length > 0) {
+      setLooseCartMeta((prev) => {
+        const next = { ...prev };
+        for (const id of metaIdsToRemove) {
+          delete next[id];
+        }
+        return next;
+      });
+    }
   };
 
   const groupedCart = useMemo(() => {
@@ -570,7 +699,7 @@ export function Storefront({
       groups[info.shop.id].push(k);
     }
     return groups;
-  }, [cart, customItems, lang, groceryCatalog, liveRestaurants, allRestaurants]);
+  }, [cart, customItems, looseCartMeta, lang, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
 
   const buildWhatsAppPayload = () => {
     const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
@@ -645,8 +774,7 @@ export function Storefront({
             locality: customerLocality.trim(),
           });
         }
-        await addDoc(collection(db, 'orders'), {
-          userId: user.uid,
+        await placeCustomerOrderWithHistory(user.uid, {
           customerName: (trimmedName || profile?.displayName || 'Customer').slice(0, 100),
           phone: trimmedPhone.slice(0, 20),
           address: combinedLocation.slice(0, 300),
@@ -656,9 +784,6 @@ export function Storefront({
           deliveryCharge: totals.delivery,
           total: totals.total,
           hasCustomItems: hasCustom,
-          status: 'sent_to_whatsapp',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
         });
         setOrderNotice(
           lang === 'hi'
@@ -730,22 +855,102 @@ export function Storefront({
     return [...new Set(currentShop.menu.map((m) => m.c))];
   }, [currentShop]);
 
+  const looseCategoryNames = useMemo(() => {
+    return new Set(looseGroceryCategories.map((c) => c.name));
+  }, [looseGroceryCategories]);
+
+  const isViewingLooseOnly =
+    view.v === 'shop' &&
+    view.s === 'grocery' &&
+    !searchQuery.trim() &&
+    Boolean(view.c && (view.c === 'LOOSE_ALL' || looseCategoryNames.has(view.c)));
+
+  const filteredLooseItems = useMemo(() => {
+    if (view.v !== 'shop' || view.s !== 'grocery') return [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!view.c && !q) return [];
+    if (view.c && !q && view.c !== 'ALL' && view.c !== 'LOOSE_ALL' && !looseCategoryNames.has(view.c)) {
+      return [];
+    }
+    return looseGroceryCatalog.filter((item) => {
+      const matchesCat =
+        !view.c ||
+        view.c === 'ALL' ||
+        view.c === 'LOOSE_ALL' ||
+        item.c === view.c;
+      const matchesSearch =
+        !q ||
+        `${item.n} ${item.nh || ''} ${item.c} ${item.description || ''}`
+          .toLowerCase()
+          .includes(q);
+      return matchesCat && matchesSearch;
+    });
+  }, [looseGroceryCatalog, view, searchQuery, looseCategoryNames]);
+
+  const mobileLooseItems = useMemo(() => {
+    if (view.v !== 'shop' || view.s !== 'grocery') return [];
+    const q = searchQuery.trim().toLowerCase();
+    const activeCat = view.c || 'ALL';
+    if (activeCat !== 'ALL' && activeCat !== 'LOOSE_ALL' && !looseCategoryNames.has(activeCat) && !q) {
+      return [];
+    }
+    let list = looseGroceryCatalog.filter((item) => {
+      const matchesCat =
+        activeCat === 'ALL' || activeCat === 'LOOSE_ALL' || item.c === activeCat;
+      const matchesSearch =
+        !q ||
+        `${item.n} ${item.nh || ''} ${item.c} ${item.description || ''}`
+          .toLowerCase()
+          .includes(q);
+      if (!matchesCat || !matchesSearch) return false;
+      if (mobileFilter.inStockOnly && !(item.available && item.enabled)) return false;
+      if (
+        mobileFilter.discountedOnly &&
+        !(item.discountPrice !== undefined && item.discountPrice < item.regularPrice)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (mobileFilter.sortBy === 'price_asc') {
+      list = [...list].sort((a, b) => a.price - b.price);
+    } else if (mobileFilter.sortBy === 'price_desc') {
+      list = [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [looseGroceryCatalog, view, searchQuery, mobileFilter, looseCategoryNames]);
+
   const filteredItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
     const q = searchQuery.trim().toLowerCase();
     if (!view.c && !q) return [];
+    if (
+      currentShop.id === 'grocery' &&
+      !q &&
+      (view.c === 'LOOSE_ALL' || (view.c && looseCategoryNames.has(view.c)))
+    ) {
+      return [];
+    }
     return currentShop.menu.filter((m) => {
       const matchesCat = !view.c || view.c === 'ALL' || m.c === view.c;
       const matchesSearch =
         !q || `${m.n} ${dishName(currentShop, m)}`.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [currentShop, view, searchQuery, lang]);
+  }, [currentShop, view, searchQuery, lang, looseCategoryNames]);
 
   const mobileShopItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
     const q = searchQuery.trim().toLowerCase();
     const activeCat = view.c || 'ALL';
+    if (
+      currentShop.id === 'grocery' &&
+      !q &&
+      (activeCat === 'LOOSE_ALL' || looseCategoryNames.has(activeCat))
+    ) {
+      return [];
+    }
     const list = currentShop.menu.filter((m) => {
       const matchesCat = activeCat === 'ALL' || m.c === activeCat;
       const matchesSearch =
@@ -797,6 +1002,7 @@ export function Storefront({
     mobileFilter,
     groceryCatalog,
     liveRestaurants,
+    looseCategoryNames,
   ]);
 
   const filteredMobileRestaurants = useMemo(() => {
@@ -829,6 +1035,44 @@ export function Storefront({
       const [sid, itemId] = key.split('|');
       if (!sid || !itemId) continue;
       if (sid === 'grocery') {
+        const lg = looseGroceryCatalog.find((x) => x.id === itemId);
+        if (lg) {
+          const label = lang === 'hi' ? `${lg.nh || lg.n}` : `${lg.n}${lg.nh ? ` (${lg.nh})` : ''}`;
+          if (q && !`${lg.n} ${lg.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
+          if (mobileFilter.inStockOnly && !(lg.available && lg.enabled)) continue;
+          const adapted: GroceryCatalogItem = {
+            id: lg.id,
+            rawCategory: lg.rawCategory,
+            c: lg.c,
+            n: lg.n,
+            nh: lg.nh,
+            description: lg.description,
+            u: `per ${lg.unit}`,
+            h: null,
+            f: lg.price,
+            regularPrice: lg.regularPrice,
+            discountPrice: lg.discountPrice,
+            imageUrl: lg.imageUrl,
+            available: lg.available,
+            stockQty: lg.stockQty,
+            stockNote: lg.stockNote,
+            enabled: lg.enabled,
+            deleted: false,
+            isCustom: lg.isCustom,
+            originalPrice: lg.originalPrice,
+            hasOverride: lg.hasOverride,
+          };
+          out.push({
+            shopId: 'grocery',
+            shopName: lang === 'hi' ? 'खुला किराना' : 'Loose Grocery',
+            isAvailable: lg.available && lg.enabled,
+            isShopClosed: false,
+            item: adapted,
+            displayName: label,
+            photo: lg.imageUrl,
+          });
+          continue;
+        }
         const g = groceryCatalog.find((x) => String(x.id) === itemId);
         if (!g) continue;
         const label = dishName({ id: 'grocery' }, g);
@@ -864,7 +1108,7 @@ export function Storefront({
       }
     }
     return out;
-  }, [wishlistKeys, groceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
+  }, [wishlistKeys, groceryCatalog, looseGroceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
 
   const discountedEntries = useMemo(() => {
     const out: Array<{
@@ -877,6 +1121,45 @@ export function Storefront({
       photo?: string;
     }> = [];
     const q = searchQuery.trim().toLowerCase();
+
+    for (const lg of looseGroceryCatalog) {
+      if (lg.discountPrice !== undefined && lg.discountPrice < lg.regularPrice) {
+        const label = lang === 'hi' ? `${lg.nh || lg.n}` : `${lg.n}${lg.nh ? ` (${lg.nh})` : ''}`;
+        if (q && !`${lg.n} ${lg.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
+        if (mobileFilter.inStockOnly && !(lg.available && lg.enabled)) continue;
+        const adapted: GroceryCatalogItem = {
+          id: lg.id,
+          rawCategory: lg.rawCategory,
+          c: lg.c,
+          n: lg.n,
+          nh: lg.nh,
+          description: lg.description,
+          u: `per ${lg.unit}`,
+          h: null,
+          f: lg.price,
+          regularPrice: lg.regularPrice,
+          discountPrice: lg.discountPrice,
+          imageUrl: lg.imageUrl,
+          available: lg.available,
+          stockQty: lg.stockQty,
+          stockNote: lg.stockNote,
+          enabled: lg.enabled,
+          deleted: false,
+          isCustom: lg.isCustom,
+          originalPrice: lg.originalPrice,
+          hasOverride: lg.hasOverride,
+        };
+        out.push({
+          shopId: 'grocery',
+          shopName: lang === 'hi' ? 'खुला किराना' : 'Loose Grocery',
+          isAvailable: lg.available && lg.enabled,
+          isShopClosed: false,
+          item: adapted,
+          displayName: label,
+          photo: lg.imageUrl,
+        });
+      }
+    }
 
     for (const g of groceryCatalog) {
       if (g.discountPrice !== undefined && g.discountPrice < g.regularPrice) {
@@ -915,7 +1198,7 @@ export function Storefront({
       }
     }
     return out;
-  }, [groceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
+  }, [groceryCatalog, looseGroceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
 
   const activeMobileTab: MobileNavTab =
     view.v === 'categories'
@@ -1524,7 +1807,7 @@ export function Storefront({
                     <span>{t('grocery')}</span>
                   </span>
                   <span className="text-xs text-[#666666] tabular-nums">
-                    {groceryCatalog.length}
+                    {groceryCatalog.length + looseGroceryCatalog.length}
                   </span>
                 </button>
 
@@ -1718,7 +2001,10 @@ export function Storefront({
           <HomeSection
             lang={lang}
             restaurantCount={liveRestaurants.length}
-            groceryCount={groceryCatalog.filter((x) => x.available).length}
+            groceryCount={
+              groceryCatalog.filter((x) => x.available).length +
+              looseGroceryCatalog.filter((x) => x.available).length
+            }
             isSignedIn={Boolean(user)}
             onSelectRestaurants={() => navigate({ v: 'rests' })}
             onSelectGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
@@ -1833,6 +2119,7 @@ export function Storefront({
           <CategoriesPageView
             lang={lang}
             groceryCategories={groceryCategories}
+            looseCategories={looseGroceryCategories}
             restaurantCategories={allCategories.filter((c) => c.scope === 'restaurant')}
             restaurants={liveRestaurants}
             brokenImages={brokenImages}
@@ -2061,59 +2348,139 @@ export function Storefront({
               </div>
             )}
 
-            {/* Category Image Cards Grid (Old-style visual picker, without 'All' category) */}
+            {/* Category Image Cards Grid (Dual Sections inside Grocery: Loose Essentials + Packaged Grocery) */}
             {!view.c && !searchQuery.trim() ? (
-              <div ref={mobileProductsSectionRef} className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-extrabold text-base text-[#10254A]">
-                    {t('chooseCat')}
-                  </h2>
-                  <span className="text-xs font-bold text-[#777777] tabular-nums">
-                    {currentCategories.length}{' '}
-                    {lang === 'hi' ? 'कैटेगरी' : currentCategories.length === 1 ? 'category' : 'categories'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {currentCategories.map((cat) => {
-                    const catImage = currentShop.catImg?.[cat];
-                    const count = currentShop.menu.filter((m) => m.c === cat).length;
-                    const imgKey = `mcat_${currentShop.id}_${cat}`;
-                    const label = catName(cat, currentShop.id);
-                    return (
+              <div ref={mobileProductsSectionRef} className="space-y-5">
+                {currentShop.id === 'grocery' && looseGroceryCategories.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-display font-extrabold text-base text-[#10254A]">
+                          {lang === 'hi'
+                            ? 'खुला किराना और दैनिक सामान'
+                            : 'Loose Grocery & Daily Essentials'}
+                        </h2>
+                        <p className="text-[11px] text-[#777777]">
+                          {lang === 'hi'
+                            ? 'वज़न या मात्रा के अनुसार चुनें (आलू, प्याज, दाल, चावल, आटा...)'
+                            : 'Sold by weight or quantity (Vegetables, Dal, Rice, Flour...)'}
+                        </p>
+                      </div>
                       <button
-                        key={cat}
                         type="button"
-                        onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
-                        className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                        onClick={() =>
+                          navigate({ v: 'shop', s: 'grocery', c: 'LOOSE_ALL' })
+                        }
+                        className="text-xs font-bold text-[#FF8500] shrink-0 cursor-pointer"
                       >
-                        {catImage && !brokenImages[imgKey] ? (
-                          <img
-                            src={catImage}
-                            alt={label}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenImages((p) => ({ ...p, [imgKey]: true }))
-                            }
-                            className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
-                          />
-                        ) : (
-                          <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
-                            {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
-                          </div>
-                        )}
-                        <div className="p-2.5 flex-1 flex flex-col justify-center">
-                          <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
-                            {label}
-                          </div>
-                          <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
-                            {countLabel(count, 'item')}
-                          </div>
-                        </div>
+                        {lang === 'hi' ? 'सभी देखें →' : 'View All →'}
                       </button>
-                    );
-                  })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      {looseGroceryCategories.map((cat) => {
+                        const imgKey = `mlcat_${cat.name}`;
+                        const label = lang === 'hi' ? cat.nameHi : cat.name;
+                        return (
+                          <button
+                            key={`ml_${cat.name}`}
+                            type="button"
+                            onClick={() =>
+                              navigate({ v: 'shop', s: 'grocery', c: cat.name })
+                            }
+                            className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                          >
+                            {cat.imageUrl && !brokenImages[imgKey] ? (
+                              <img
+                                src={cat.imageUrl}
+                                alt={label}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                                }
+                                className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                              />
+                            ) : (
+                              <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                                {cat.emoji || '🌾'}
+                              </div>
+                            )}
+                            <div className="p-2.5 flex-1 flex flex-col justify-center">
+                              <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
+                                {label}
+                              </div>
+                              <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
+                                {countLabel(cat.itemCount, 'item')}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-extrabold text-base text-[#10254A]">
+                      {currentShop.id === 'grocery'
+                        ? lang === 'hi'
+                          ? 'पैकेज्ड किराना'
+                          : 'Packaged Grocery'
+                        : t('chooseCat')}
+                    </h2>
+                    <span className="text-xs font-bold text-[#777777] tabular-nums">
+                      {currentCategories.length}{' '}
+                      {lang === 'hi'
+                        ? 'कैटेगरी'
+                        : currentCategories.length === 1
+                        ? 'category'
+                        : 'categories'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {currentCategories.map((cat) => {
+                      const catImage = currentShop.catImg?.[cat];
+                      const count = currentShop.menu.filter((m) => m.c === cat).length;
+                      const imgKey = `mcat_${currentShop.id}_${cat}`;
+                      const label = catName(cat, currentShop.id);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                          className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                        >
+                          {catImage && !brokenImages[imgKey] ? (
+                            <img
+                              src={catImage}
+                              alt={label}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                              }
+                              className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                            />
+                          ) : (
+                            <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                              {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
+                            </div>
+                          )}
+                          <div className="p-2.5 flex-1 flex flex-col justify-center">
+                            <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
+                              {label}
+                            </div>
+                            <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
+                              {countLabel(count, 'item')}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -2147,14 +2514,63 @@ export function Storefront({
                   </div>
                   <span className="text-xs font-bold text-[#777777] tabular-nums shrink-0">
                     {countLabel(
-                      mobileShopItems.length,
+                      mobileShopItems.length + mobileLooseItems.length,
                       currentShop.id === 'grocery' ? 'product' : 'dish'
                     )}
                   </span>
                 </div>
 
-                {/* Two-Column Mobile Product / Food Grid (Unchanged) */}
-                {mobileShopItems.length === 0 ? (
+                {/* Mobile Loose Grocery & Daily Essentials 2-Column Grid */}
+                {currentShop.id === 'grocery' && mobileLooseItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    {!isViewingLooseOnly && (
+                      <h3 className="font-display font-bold text-xs uppercase tracking-wider text-[#FF8500]">
+                        {lang === 'hi'
+                          ? 'खुला किराना और दैनिक सामान'
+                          : 'Loose Grocery & Daily Essentials'}
+                      </h3>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                      {mobileLooseItems.map((lg) => {
+                        const pKey = `grocery:${lg.id}`;
+                        const photo = localPhotos[pKey] || lg.imageUrl;
+                        const imgKey = `mlitem_${lg.id}`;
+                        return (
+                          <LooseGroceryCard
+                            key={lg.id}
+                            lang={lang}
+                            item={lg}
+                            photo={photo}
+                            isBrokenImage={Boolean(brokenImages[imgKey])}
+                            isWishlisted={wishlistSet.has(makeWishlistKey('grocery', lg.id))}
+                            inCartPackCount={getLoosePackCountForProduct(lg.id)}
+                            compact
+                            onImageClick={() => {
+                              if (!photo || brokenImages[imgKey]) {
+                                triggerPhotoPick(pKey);
+                              } else {
+                                setPreviewItem({
+                                  shopId: 'grocery',
+                                  item: lg,
+                                  photo,
+                                  isLoose: true,
+                                });
+                              }
+                            }}
+                            onImageError={() =>
+                              setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                            }
+                            onToggleWishlist={() => toggleWishlist('grocery', lg.id)}
+                            onAddToCart={(qty, unit) => addLooseToCart(lg, qty, unit)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Two-Column Mobile Product / Food Grid (Packaged Grocery & Restaurants) */}
+                {mobileShopItems.length === 0 && mobileLooseItems.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-2">
                     <p className="text-sm font-medium text-[#777777]">{t('nothing')}</p>
                     {hasActiveMobileFilter && (
@@ -2173,77 +2589,84 @@ export function Storefront({
                       </button>
                     )}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {mobileShopItems.map((m) => {
-                      const pKey = `${currentShop.id}:${m.id}`;
-                      const livePhoto =
-                        ('imageUrl' in m && m.imageUrl) || currentShop.photos[String(m.id)];
-                      const photo = localPhotos[pKey] || livePhoto;
-                      const itemKey = `${currentShop.id}|${m.id}`;
-                      const halfQty = cart[`${itemKey}|Half`] || 0;
-                      const fullQty = cart[`${itemKey}|Full`] || 0;
-                      const imgKey = `mitem_${pKey}`;
-                      const groceryState =
-                        currentShop.id === 'grocery' ? getGroceryItemState(m.id) : null;
-                      const foodState =
-                        currentShop.id !== 'grocery'
-                          ? getFoodItemState(currentShop.id, m.id)
-                          : null;
-                      const isAvailable =
-                        currentShop.id === 'grocery'
-                          ? Boolean(groceryState?.available)
-                          : Boolean(
-                              currentShop.isOpen &&
-                                (foodState ? foodState.available && foodState.enabled : true)
-                            );
-                      const stockNote = groceryState?.stockNote;
+                ) : mobileShopItems.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {currentShop.id === 'grocery' && mobileLooseItems.length > 0 && (
+                      <h3 className="font-display font-bold text-xs uppercase tracking-wider text-[#102D63] pt-1">
+                        {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
+                      </h3>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                      {mobileShopItems.map((m) => {
+                        const pKey = `${currentShop.id}:${m.id}`;
+                        const livePhoto =
+                          ('imageUrl' in m && m.imageUrl) || currentShop.photos[String(m.id)];
+                        const photo = localPhotos[pKey] || livePhoto;
+                        const itemKey = `${currentShop.id}|${m.id}`;
+                        const halfQty = cart[`${itemKey}|Half`] || 0;
+                        const fullQty = cart[`${itemKey}|Full`] || 0;
+                        const imgKey = `mitem_${pKey}`;
+                        const groceryState =
+                          currentShop.id === 'grocery' ? getGroceryItemState(m.id) : null;
+                        const foodState =
+                          currentShop.id !== 'grocery'
+                            ? getFoodItemState(currentShop.id, m.id)
+                            : null;
+                        const isAvailable =
+                          currentShop.id === 'grocery'
+                            ? Boolean(groceryState?.available)
+                            : Boolean(
+                                currentShop.isOpen &&
+                                  (foodState ? foodState.available && foodState.enabled : true)
+                              );
+                        const stockNote = groceryState?.stockNote;
 
-                      return (
-                        <MobileProductCard
-                          key={m.id}
-                          lang={lang}
-                          shopId={currentShop.id}
-                          item={m}
-                          displayName={dishName(currentShop, m)}
-                          photo={photo}
-                          isBrokenImage={Boolean(brokenImages[imgKey])}
-                          isAvailable={isAvailable}
-                          isShopClosed={currentShop.id !== 'grocery' && !currentShop.isOpen}
-                          isWishlisted={wishlistSet.has(makeWishlistKey(currentShop.id, m.id))}
-                          halfQty={halfQty}
-                          fullQty={fullQty}
-                          stockNote={stockNote}
-                          halfLabel={t('half')}
-                          fullLabel={t('full')}
-                          priceTbdLabel={t('priceTBD')}
-                          addLabel={t('add')}
-                          onImageClick={() => {
-                            if (!photo || brokenImages[imgKey]) {
-                              triggerPhotoPick(pKey);
-                            } else {
-                              setPreviewItem({ shopId: currentShop.id, item: m, photo });
+                        return (
+                          <MobileProductCard
+                            key={m.id}
+                            lang={lang}
+                            shopId={currentShop.id}
+                            item={m}
+                            displayName={dishName(currentShop, m)}
+                            photo={photo}
+                            isBrokenImage={Boolean(brokenImages[imgKey])}
+                            isAvailable={isAvailable}
+                            isShopClosed={currentShop.id !== 'grocery' && !currentShop.isOpen}
+                            isWishlisted={wishlistSet.has(makeWishlistKey(currentShop.id, m.id))}
+                            halfQty={halfQty}
+                            fullQty={fullQty}
+                            stockNote={stockNote}
+                            halfLabel={t('half')}
+                            fullLabel={t('full')}
+                            priceTbdLabel={t('priceTBD')}
+                            addLabel={t('add')}
+                            onImageClick={() => {
+                              if (!photo || brokenImages[imgKey]) {
+                                triggerPhotoPick(pKey);
+                              } else {
+                                setPreviewItem({ shopId: currentShop.id, item: m, photo });
+                              }
+                            }}
+                            onImageError={() =>
+                              setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
-                          }}
-                          onImageError={() =>
-                            setBrokenImages((p) => ({ ...p, [imgKey]: true }))
-                          }
-                          onToggleWishlist={() => toggleWishlist(currentShop.id, m.id)}
-                          onAdd={(size) => addToCart(itemKey, size)}
-                          onChangeQty={(size, delta) => changeQty(`${itemKey}|${size}`, delta)}
-                        />
-                      );
-                    })}
+                            onToggleWishlist={() => toggleWishlist(currentShop.id, m.id)}
+                            onAdd={(size) => addToCart(itemKey, size)}
+                            onChangeQty={(size, delta) => changeQty(`${itemKey}|${size}`, delta)}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
+                ) : null}
               </>
             )}
           </div>
         )}
 
-        {/* DESKTOP SHOP CATEGORIES VIEW (>= 768px — Unchanged) */}
+        {/* DESKTOP SHOP CATEGORIES VIEW (>= 768px — Preserved & Enhanced with Dual Grocery Sections) */}
         {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && !view.c && !searchQuery.trim() && (
-          <div className="hidden md:block space-y-5">
+          <div className="hidden md:block space-y-6">
             {currentShop.id === 'grocery' && (
               <div className="bg-white border-2 border-[#3d7a3a] rounded-2xl p-4 sm:p-5">
                 <h2 className="font-display font-bold text-base text-[#0b2a6b]">
@@ -2270,78 +2693,208 @@ export function Storefront({
               </div>
             )}
 
-            <h2 className="font-display text-xl font-bold text-[#0b2a6b]">{t('chooseCat')}</h2>
-
-            <button
-              type="button"
-              onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
-              className="w-full bg-[#ff8a00] hover:bg-[#e57c00] text-white rounded-2xl p-4 text-center font-display font-bold text-base transition-colors cursor-pointer"
-            >
-              <div>{currentShop.id === 'grocery' ? t('allProd') : t('fullMenu')}</div>
-              <div className="text-xs font-normal text-white/90 mt-0.5">
-                {countLabel(
-                  currentShop.menu.length,
-                  currentShop.id === 'grocery' ? 'product' : 'dish'
-                )}
-              </div>
-            </button>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
-              {currentCategories.map((cat) => {
-                const catImage = currentShop.catImg?.[cat];
-                const count = currentShop.menu.filter((m) => m.c === cat).length;
-                const imgKey = `cat_${currentShop.id}_${cat}`;
-                return (
+            {currentShop.id === 'grocery' && looseGroceryCategories.length > 0 && (
+              <div className="space-y-3.5">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+                      {lang === 'hi'
+                        ? 'खुला किराना और दैनिक सामान'
+                        : 'Loose Grocery & Daily Essentials'}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#666666] mt-0.5">
+                      {lang === 'hi'
+                        ? 'आलू, प्याज, टमाटर, दाल, चावल, आटा व अन्य ताज़ा सामान वज़न के अनुसार खरीदें'
+                        : 'Buy vegetables, grains, flour, sugar, salt & dals by exact weight or quantity'}
+                    </p>
+                  </div>
                   <button
-                    key={cat}
                     type="button"
-                    onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
-                    className="bg-white border border-[#eadfce] hover:border-[#ff8a00] rounded-2xl overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                    onClick={() => navigate({ v: 'shop', s: 'grocery', c: 'LOOSE_ALL' })}
+                    className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer"
                   >
-                    {catImage && !brokenImages[imgKey] ? (
-                      <img
-                        src={catImage}
-                        alt={catName(cat, currentShop.id)}
-                        referrerPolicy="no-referrer"
-                        onError={() => setBrokenImages((p) => ({ ...p, [imgKey]: true }))}
-                        className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
-                      />
-                    ) : (
-                      <div className="w-full aspect-[4/3] bg-[#fff7ea] flex items-center justify-center text-4xl">
-                        {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
-                      </div>
-                    )}
-                    <div className="p-3.5 flex-1 flex flex-col justify-center">
-                      <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
-                        {catName(cat, currentShop.id)}
-                      </div>
-                      <div className="text-xs sm:text-sm text-[#666666] mt-1">
-                        {countLabel(count, 'item')}
-                      </div>
-                    </div>
+                    {lang === 'hi'
+                      ? `सभी खुला किराना देखें (${looseGroceryCatalog.length})`
+                      : `View All Loose Items (${looseGroceryCatalog.length})`}
                   </button>
-                );
-              })}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
+                  {looseGroceryCategories.map((cat) => {
+                    const imgKey = `cat_loose_${cat.name}`;
+                    const label = lang === 'hi' ? cat.nameHi : cat.name;
+                    return (
+                      <button
+                        key={`dloose_${cat.name}`}
+                        type="button"
+                        onClick={() => navigate({ v: 'shop', s: 'grocery', c: cat.name })}
+                        className="bg-white border-2 border-[#FFD9AE] hover:border-[#ff8a00] rounded-2xl overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                      >
+                        {cat.imageUrl && !brokenImages[imgKey] ? (
+                          <img
+                            src={cat.imageUrl}
+                            alt={label}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                            }
+                            className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
+                          />
+                        ) : (
+                          <div className="w-full aspect-[4/3] bg-[#fff7ea] flex items-center justify-center text-4xl">
+                            {cat.emoji || '🌾'}
+                          </div>
+                        )}
+                        <div className="p-3.5 flex-1 flex flex-col justify-center">
+                          <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
+                            {label}
+                          </div>
+                          <div className="text-xs sm:text-sm text-[#666666] mt-1">
+                            {countLabel(cat.itemCount, 'item')}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+                {currentShop.id === 'grocery'
+                  ? lang === 'hi'
+                    ? 'पैकेज्ड किराना'
+                    : 'Packaged Grocery'
+                  : t('chooseCat')}
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
+                className="w-full bg-[#ff8a00] hover:bg-[#e57c00] text-white rounded-2xl p-4 text-center font-display font-bold text-base transition-colors cursor-pointer"
+              >
+                <div>{currentShop.id === 'grocery' ? t('allProd') : t('fullMenu')}</div>
+                <div className="text-xs font-normal text-white/90 mt-0.5">
+                  {countLabel(
+                    currentShop.id === 'grocery'
+                      ? currentShop.menu.length + looseGroceryCatalog.length
+                      : currentShop.menu.length,
+                    currentShop.id === 'grocery' ? 'product' : 'dish'
+                  )}
+                </div>
+              </button>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
+                {currentCategories.map((cat) => {
+                  const catImage = currentShop.catImg?.[cat];
+                  const count = currentShop.menu.filter((m) => m.c === cat).length;
+                  const imgKey = `cat_${currentShop.id}_${cat}`;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                      className="bg-white border border-[#eadfce] hover:border-[#ff8a00] rounded-2xl overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                    >
+                      {catImage && !brokenImages[imgKey] ? (
+                        <img
+                          src={catImage}
+                          alt={catName(cat, currentShop.id)}
+                          referrerPolicy="no-referrer"
+                          onError={() => setBrokenImages((p) => ({ ...p, [imgKey]: true }))}
+                          className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
+                        />
+                      ) : (
+                        <div className="w-full aspect-[4/3] bg-[#fff7ea] flex items-center justify-center text-4xl">
+                          {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
+                        </div>
+                      )}
+                      <div className="p-3.5 flex-1 flex flex-col justify-center">
+                        <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
+                          {catName(cat, currentShop.id)}
+                        </div>
+                        <div className="text-xs sm:text-sm text-[#666666] mt-1">
+                          {countLabel(count, 'item')}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
 
-        {/* DESKTOP ITEMS LIST / SEARCH RESULTS (>= 768px — Unchanged) */}
+        {/* DESKTOP ITEMS LIST / SEARCH RESULTS (>= 768px) */}
         {view.v === 'shop' && currentShop && (view.c || searchQuery.trim()) && (
-          <div className="hidden md:block space-y-4">
+          <div className="hidden md:block space-y-6">
             {view.c && view.c !== 'ALL' && !searchQuery.trim() && (
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0b2a6b]">
                 {catName(view.c, currentShop.id)}
               </h2>
             )}
 
-            {filteredItems.length === 0 ? (
+            {currentShop.id === 'grocery' && filteredLooseItems.length > 0 && (
+              <div className="space-y-3">
+                {!isViewingLooseOnly && (
+                  <h3 className="font-display font-extrabold text-base text-[#0b2a6b]">
+                    {lang === 'hi'
+                      ? 'खुला किराना और दैनिक सामान'
+                      : 'Loose Grocery & Daily Essentials'}
+                  </h3>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {filteredLooseItems.map((lg) => {
+                    const pKey = `grocery:${lg.id}`;
+                    const photo = localPhotos[pKey] || lg.imageUrl;
+                    const imgKey = `dlitem_${lg.id}`;
+                    return (
+                      <LooseGroceryCard
+                        key={lg.id}
+                        lang={lang}
+                        item={lg}
+                        photo={photo}
+                        isBrokenImage={Boolean(brokenImages[imgKey])}
+                        isWishlisted={wishlistSet.has(makeWishlistKey('grocery', lg.id))}
+                        inCartPackCount={getLoosePackCountForProduct(lg.id)}
+                        onImageClick={() => {
+                          if (!photo || brokenImages[imgKey]) {
+                            triggerPhotoPick(pKey);
+                          } else {
+                            setPreviewItem({
+                              shopId: 'grocery',
+                              item: lg,
+                              photo,
+                              isLoose: true,
+                            });
+                          }
+                        }}
+                        onImageError={() =>
+                          setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                        }
+                        onToggleWishlist={() => toggleWishlist('grocery', lg.id)}
+                        onAddToCart={(qty, unit) => addLooseToCart(lg, qty, unit)}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {filteredItems.length === 0 && filteredLooseItems.length === 0 ? (
               <p className="text-base text-[#7a6a5a] py-8 text-center bg-white rounded-2xl border border-[#eadfce]">
                 {t('nothing')}
               </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-                {filteredItems.map((m) => {
+            ) : filteredItems.length > 0 ? (
+              <div className="space-y-3">
+                {currentShop.id === 'grocery' && filteredLooseItems.length > 0 && (
+                  <h3 className="font-display font-extrabold text-base text-[#0b2a6b]">
+                    {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
+                  </h3>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {filteredItems.map((m) => {
                   const pKey = `${currentShop.id}:${m.id}`;
                   const livePhoto =
                     ('imageUrl' in m && m.imageUrl) || currentShop.photos[String(m.id)];
@@ -2530,8 +3083,9 @@ export function Storefront({
                     </div>
                   );
                 })}
+                </div>
               </div>
-            )}
+            ) : null}
           </div>
         )}
       </main>
@@ -2597,7 +3151,13 @@ export function Storefront({
         lang={lang}
         open={showMobileFilter}
         filterState={mobileFilter}
-        categories={currentShop ? currentCategories : undefined}
+        categories={
+          currentShop
+            ? currentShop.id === 'grocery'
+              ? [...looseGroceryCategories.map((c) => c.name), ...currentCategories]
+              : currentCategories
+            : undefined
+        }
         selectedCategory={view.v === 'shop' ? view.c : undefined}
         catLabel={(c) => catName(c, currentShop?.id)}
         onChangeFilter={setMobileFilter}
@@ -2932,24 +3492,43 @@ export function Storefront({
       {previewItem && (() => {
         const previewKey = `preview_${previewItem.shopId}_${previewItem.item.id}`;
         const previewShop = liveShops[previewItem.shopId];
-        const previewAvail =
-          previewItem.shopId === 'grocery'
-            ? getGroceryItemState(previewItem.item.id).available
-            : Boolean(
-                previewShop?.isOpen &&
-                  (() => {
-                    const fs = getFoodItemState(previewItem.shopId, previewItem.item.id);
-                    return fs ? fs.available && fs.enabled : true;
-                  })()
-              );
+        const looseItemMatch =
+          previewItem.isLoose || ('unit' in previewItem.item && isLooseUnit(previewItem.item.unit))
+            ? (previewItem.item as LooseGroceryItem)
+            : null;
+        const previewAvail = looseItemMatch
+          ? (() => {
+              const ls = getLooseGroceryItemState(looseItemMatch.id);
+              return Boolean(ls ? ls.available && ls.enabled : looseItemMatch.available);
+            })()
+          : previewItem.shopId === 'grocery'
+          ? getGroceryItemState(previewItem.item.id).available
+          : Boolean(
+              previewShop?.isOpen &&
+                (() => {
+                  const fs = getFoodItemState(previewItem.shopId, previewItem.item.id);
+                  return fs ? fs.available && fs.enabled : true;
+                })()
+            );
         const regularPrice =
           'regularPrice' in previewItem.item
             ? previewItem.item.regularPrice
-            : Number(previewItem.item.f ?? 0);
+            : Number((previewItem.item as MenuItem).f ?? 0);
         const discountPrice =
           'discountPrice' in previewItem.item ? previewItem.item.discountPrice : undefined;
         const previewDescription =
           'description' in previewItem.item ? previewItem.item.description : undefined;
+        const previewTitle = looseItemMatch
+          ? lang === 'hi'
+            ? `${looseItemMatch.nh || looseItemMatch.n}${looseItemMatch.nh ? ` (${looseItemMatch.n})` : ''}`
+            : `${looseItemMatch.n}${looseItemMatch.nh ? ` (${looseItemMatch.nh})` : ''}`
+          : dishName(
+              previewShop || { id: previewItem.shopId },
+              previewItem.item as GroceryCatalogItem | LiveRestaurantFood | MenuItem
+            );
+        const stdItem = looseItemMatch
+          ? null
+          : (previewItem.item as GroceryCatalogItem | LiveRestaurantFood | MenuItem);
 
         return (
         <div
@@ -2971,7 +3550,7 @@ export function Storefront({
               {!brokenImages[previewKey] ? (
                 <img
                   src={previewItem.photo}
-                  alt={dishName(previewShop || { id: previewItem.shopId }, previewItem.item)}
+                  alt={previewTitle}
                   referrerPolicy="no-referrer"
                   onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
                   className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
@@ -2986,7 +3565,7 @@ export function Storefront({
               )}
             </div>
             <div className="font-display font-bold text-base sm:text-lg text-[#0b2a6b]">
-              {dishName(previewShop || { id: previewItem.shopId }, previewItem.item)}
+              {previewTitle}
             </div>
             {previewDescription && (
               <p className="text-xs text-[#666666] mt-1 leading-relaxed">
@@ -2994,9 +3573,24 @@ export function Storefront({
               </p>
             )}
             <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums flex items-center justify-center gap-2">
-              {previewItem.item.h ? (
+              {looseItemMatch ? (
+                discountPrice !== undefined && discountPrice < regularPrice ? (
+                  <>
+                    <span className="font-bold text-[#092C68]">
+                      ₹{formatLoosePrice(discountPrice)} / {looseItemMatch.unit}
+                    </span>
+                    <span className="line-through text-xs text-[#999999]">
+                      ₹{formatLoosePrice(regularPrice)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-bold text-[#092C68]">
+                    ₹{formatLoosePrice(looseItemMatch.price)} / {looseItemMatch.unit}
+                  </span>
+                )
+              ) : stdItem?.h ? (
                 <span>
-                  {`${t('half')} ₹${previewItem.item.h} · ${t('full')} ₹${previewItem.item.f}`}
+                  {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
                 </span>
               ) : discountPrice !== undefined && discountPrice < regularPrice ? (
                 <>
@@ -3005,21 +3599,21 @@ export function Storefront({
                 </>
               ) : (
                 <span>
-                  {previewItem.item.f !== null && previewItem.item.f !== undefined
-                    ? `₹${previewItem.item.f}`
+                  {stdItem?.f !== null && stdItem?.f !== undefined
+                    ? `₹${stdItem.f}`
                     : t('priceTBD')}
                 </span>
               )}
             </div>
-            {previewItem.item.needsPriceReview && (
+            {stdItem?.needsPriceReview && (
               <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 {lang === 'hi' ? 'कीमत समीक्षा के लिए चिह्नित' : 'Flagged for manual price review'}
               </div>
             )}
-            {previewItem.item.priceNote && (
+            {stdItem?.priceNote && (
               <p className="text-xs text-[#666666] mt-1.5 leading-snug">
-                {previewItem.item.priceNote}
+                {stdItem.priceNote}
               </p>
             )}
             {!previewAvail ? (
@@ -3032,6 +3626,19 @@ export function Storefront({
                   ? 'अभी स्टॉक में उपलब्ध नहीं'
                   : 'Currently Out of Stock'}
               </div>
+            ) : looseItemMatch ? (
+              <button
+                type="button"
+                onClick={() => {
+                  addLooseToCart(looseItemMatch, 1, looseItemMatch.unit);
+                  setPreviewItem(null);
+                }}
+                className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
+              >
+                {lang === 'hi'
+                  ? `1 ${looseItemMatch.unit} कार्ट में जोड़ें · ₹${formatLoosePrice(looseItemMatch.price)}`
+                  : `Add 1 ${looseItemMatch.unit} · ₹${formatLoosePrice(looseItemMatch.price)}`}
+              </button>
             ) : (
               <button
                 type="button"
@@ -3041,7 +3648,7 @@ export function Storefront({
                 }}
                 className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
               >
-                {previewItem.item.h ? t('addFull') : t('add')}
+                {stdItem?.h ? t('addFull') : t('add')}
               </button>
             )}
           </div>

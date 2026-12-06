@@ -22,6 +22,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
+import { syncAndPruneRecentOrders } from '../services/recentOrders';
 import {
   AdminRole,
   isStaticAdminEmail,
@@ -329,6 +330,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const synced = await syncUserProfile(nextUser);
         if (active) setProfile(synced);
+        if (nextUser.emailVerified) {
+          void syncAndPruneRecentOrders(nextUser.uid).catch((err) => {
+            console.warn('Background recent order retention check failed:', err);
+          });
+        }
       } catch (err) {
         console.error('Failed to load or create user profile:', err);
         if (active) {
