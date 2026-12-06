@@ -127,7 +127,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["sent_to_whatsapp", "cancelled"],
+          "enum": ["sent_to_whatsapp", "confirmed", "preparing", "delivered", "cancelled"],
           "description": "Current order status."
         },
         "createdAt": {
@@ -157,7 +157,7 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Approved admin Gmail entry stored in Firestore (in addition to protected super-admin).",
+      "description": "Approved staff/admin Gmail entry stored in Firestore (separate from protected super-admin).",
       "type": "object",
       "properties": {
         "email": {
@@ -165,34 +165,39 @@
           "minLength": 5,
           "maxLength": 160,
           "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
-          "description": "Lowercase, trimmed approved admin Gmail matching document ID."
+          "description": "Lowercase, trimmed approved Gmail matching document ID."
         },
         "label": {
           "type": "string",
           "maxLength": 80,
-          "description": "Optional label or note for this admin."
+          "description": "Optional label or note for this account."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["staff", "super_admin"],
+          "description": "Role distinction; staff accounts can toggle stock/orders only and cannot alter prices, restaurants, delivery charges, categories, or site settings."
         },
         "addedByUid": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of admin who added this entry."
+          "description": "Firebase Auth UID of Super Admin who added this entry."
         },
         "addedByEmail": {
           "type": "string",
           "minLength": 5,
           "maxLength": 160,
-          "description": "Email of admin who added this entry."
+          "description": "Email of Super Admin who added this entry."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when admin access was granted."
+          "description": "Server timestamp when access was granted."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when admin record was updated."
+          "description": "Server timestamp when record was updated."
         }
       },
       "required": [
@@ -205,7 +210,7 @@
     },
     "GroceryProductOverride": {
       "title": "GroceryProductOverride",
-      "description": "Real-time stock availability and price override for a Nagri Mart grocery product.",
+      "description": "Real-time grocery product catalog item or override managed by Super Admin.",
       "type": "object",
       "properties": {
         "productId": {
@@ -221,23 +226,73 @@
         },
         "price": {
           "type": "number",
-          "description": "Current live price in INR."
+          "description": "Current regular price in INR."
+        },
+        "discountPrice": {
+          "type": "number",
+          "description": "Optional discounted selling price in INR."
         },
         "stockNote": {
           "type": "string",
           "maxLength": 120,
-          "description": "Optional short note shown to admins/customers (e.g. pack size or stock note)."
+          "description": "Optional short note shown to admins/customers."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Product name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional product name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional product description."
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Grocery category name."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional pack unit (e.g. 500 g, 1 L)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Firebase Storage or local asset image URL."
+        },
+        "stockQty": {
+          "type": "integer",
+          "description": "Optional stock quantity count."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether product is visible on storefront."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag for built-in catalog items."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
         },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the admin who last updated this product."
+          "description": "Firebase Auth UID of admin who last updated this product."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when product override was saved."
+          "description": "Server timestamp when product was saved."
         }
       },
       "required": [
@@ -248,9 +303,301 @@
         "updatedAt"
       ]
     },
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "Local partner restaurant entry or override managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "restaurantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Restaurant ID matching document ID (e.g., fv, sw, rest_...)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Restaurant name."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional Hindi restaurant name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short restaurant description or cuisine note."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Restaurant logo URL."
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional restaurant cover banner URL."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 25,
+          "description": "Restaurant contact phone or WhatsApp."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Restaurant location/address."
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "Whether restaurant is currently open/accepting orders."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether restaurant is active and visible to customers."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag for built-in restaurants."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Optional display ordering index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin who updated this restaurant."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": [
+        "restaurantId",
+        "name",
+        "isOpen",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "RestaurantFood": {
+      "title": "RestaurantFood",
+      "description": "Restaurant dish/menu item override or custom item managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "foodDocId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Composite food doc ID matching document ID (e.g., fv_1, sw_12, fv_custom_...)."
+        },
+        "restaurantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent restaurant ID."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Dish identifier within restaurant."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Dish name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional dish name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional dish description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Menu category name."
+        },
+        "price": {
+          "type": "number",
+          "description": "Regular full plate price in INR (0 when needsPriceReview)."
+        },
+        "halfPrice": {
+          "type": "number",
+          "description": "Optional half plate price in INR."
+        },
+        "discountPrice": {
+          "type": "number",
+          "description": "Optional discounted selling price in INR."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional serving size or piece count."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Dish image URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether dish is currently available to order."
+        },
+        "stockQty": {
+          "type": "integer",
+          "description": "Optional daily stock quantity."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether dish is visible on menu."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag for built-in dishes."
+        },
+        "needsPriceReview": {
+          "type": "boolean",
+          "description": "Whether price still needs confirmation."
+        },
+        "priceNote": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional price or variant note."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if added via Super Admin panel."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin who updated this dish."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": [
+        "foodDocId",
+        "restaurantId",
+        "itemId",
+        "name",
+        "category",
+        "price",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "CategoryConfig": {
+      "title": "CategoryConfig",
+      "description": "Grocery or Restaurant food category customization managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Category ID matching document ID."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["grocery", "restaurant"],
+          "description": "Whether this category belongs to grocery or a restaurant."
+        },
+        "restaurantId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target restaurant ID when scope is restaurant."
+        },
+        "sourceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Original built-in category name or canonical identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display category name."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional Hindi category name."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Category cover image URL."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether category is enabled and shown on storefront."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Optional display sort order."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of Super Admin who saved this category."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": [
+        "categoryId",
+        "scope",
+        "sourceName",
+        "name",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
     "StoreSettings": {
       "title": "StoreSettings",
-      "description": "Global Nagri Mart store status controls (such as pausing customer ordering).",
+      "description": "Global Nagri Mart settings including ordering toggle, delivery charges, and website settings.",
       "type": "object",
       "properties": {
         "settingId": {
@@ -265,18 +612,54 @@
         "closedMessageEn": {
           "type": "string",
           "maxLength": 240,
-          "description": "Optional English notice displayed when ordering is paused."
+          "description": "English notice displayed when ordering is paused."
         },
         "closedMessageHi": {
           "type": "string",
           "maxLength": 240,
-          "description": "Optional Hindi notice displayed when ordering is paused."
+          "description": "Hindi notice displayed when ordering is paused."
+        },
+        "groceryDeliveryCharge": {
+          "type": "number",
+          "description": "Delivery fee in INR for grocery items (0 = Free Delivery)."
+        },
+        "restaurantDeliveryCharge": {
+          "type": "number",
+          "description": "Delivery fee in INR for restaurant orders (0 = Free Delivery)."
+        },
+        "freeDeliveryThreshold": {
+          "type": "number",
+          "description": "Order subtotal threshold above which delivery is free (0 = disabled)."
+        },
+        "minOrderAmount": {
+          "type": "number",
+          "description": "Minimum subtotal required for checkout (0 = no minimum)."
+        },
+        "areaDeliveryCharges": {
+          "type": "array",
+          "description": "Bounded list (max 25) of 'AreaName|Charge' delivery override rules."
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{10,15}$",
+          "description": "WhatsApp order destination number (digits with country code)."
+        },
+        "announcementEn": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional English website announcement banner."
+        },
+        "announcementHi": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional Hindi website announcement banner."
         },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the admin who last updated settings."
+          "description": "Firebase Auth UID of Super Admin who last updated settings."
         },
         "updatedAt": {
           "type": "string",
@@ -299,19 +682,31 @@
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Order history records owned by individual authenticated customers."
+      "description": "Order history records owned by customers and readable/updatable by approved admins."
     },
     "/admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Approved admin Gmail documents keyed by normalized lowercase email."
+      "description": "Approved staff/admin Gmail documents keyed by normalized lowercase email."
     },
     "/groceryProducts/{productId}": {
       "schema": { "$ref": "#/entities/GroceryProductOverride" },
-      "description": "Public real-time grocery product availability and pricing overrides managed exclusively by admins."
+      "description": "Public real-time grocery catalog items and overrides managed by Super Admin."
+    },
+    "/restaurants/{restaurantId}": {
+      "schema": { "$ref": "#/entities/Restaurant" },
+      "description": "Public real-time restaurant listings and open/closed state managed by Super Admin."
+    },
+    "/restaurantFoods/{foodDocId}": {
+      "schema": { "$ref": "#/entities/RestaurantFood" },
+      "description": "Public real-time restaurant dishes and price/availability overrides managed by Super Admin."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryConfig" },
+      "description": "Public real-time grocery and restaurant category settings and images managed by Super Admin."
     },
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Public store ordering status settings managed exclusively by admins."
+      "description": "Public singleton store status, delivery charges, and website settings managed by Super Admin."
     }
   }
 }

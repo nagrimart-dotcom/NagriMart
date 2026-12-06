@@ -40,12 +40,22 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isSuperAdmin() {
+    function isPrimarySuperAdmin() {
       return isSignedIn() && normalizedEmail() == 'sarvagyamishra70@gmail.com';
     }
 
+    function isSuperAdmin() {
+      return isPrimarySuperAdmin()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/admins/$(normalizedEmail()))
+          && ('role' in get(/databases/$(database)/documents/admins/$(normalizedEmail())).data)
+          && get(/databases/$(database)/documents/admins/$(normalizedEmail())).data.role == 'super_admin'
+        );
+    }
+
     function isAdmin() {
-      return isSuperAdmin()
+      return isPrimarySuperAdmin()
         || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(normalizedEmail())));
     }
 
@@ -83,7 +93,6 @@ service cloud.firestore {
           'hasCustomItems', 'status', 'createdAt', 'updatedAt'
         ])
         && data.userId is string
-        && data.userId == request.auth.uid
         && isValidId(data.userId)
         && data.customerName is string
         && data.customerName.size() <= 100
@@ -105,18 +114,19 @@ service cloud.firestore {
         && data.total >= 0
         && data.total <= 1010000
         && data.hasCustomItems is bool
-        && data.status in ['sent_to_whatsapp', 'cancelled']
+        && data.status in ['sent_to_whatsapp', 'confirmed', 'preparing', 'delivered', 'cancelled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAdminEntry(data, adminEmail) {
       return data.keys().hasAll(['email', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['email', 'label', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'label', 'role', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'])
         && data.email is string
         && data.email == adminEmail
         && isValidEmailId(data.email)
         && (!('label' in data) || (data.label is string && data.label.size() <= 80))
+        && (!('role' in data) || data.role in ['staff', 'super_admin'])
         && data.addedByUid is string
         && data.addedByUid == request.auth.uid
         && isValidId(data.addedByUid)
@@ -129,7 +139,11 @@ service cloud.firestore {
 
     function isValidGroceryProductOverride(data, productId) {
       return data.keys().hasAll(['productId', 'available', 'price', 'updatedByUid', 'updatedAt'])
-        && data.keys().hasOnly(['productId', 'available', 'price', 'stockNote', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'productId', 'available', 'price', 'discountPrice', 'stockNote',
+          'name', 'nameHi', 'description', 'category', 'unit', 'imageUrl',
+          'stockQty', 'enabled', 'deleted', 'isCustom', 'updatedByUid', 'updatedAt'
+        ])
         && data.productId is string
         && data.productId == productId
         && data.productId.size() <= 64
@@ -138,7 +152,127 @@ service cloud.firestore {
         && data.price is number
         && data.price >= 0
         && data.price <= 100000
+        && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
         && (!('stockNote' in data) || (data.stockNote is string && data.stockNote.size() <= 120))
+        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 120))
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('category' in data) || (data.category is string && data.category.size() >= 1 && data.category.size() <= 80))
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && (!('enabled' in data) || data.enabled is bool)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurant(data, restaurantId) {
+      return data.keys().hasAll(['restaurantId', 'name', 'isOpen', 'enabled', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'restaurantId', 'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
+          'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.restaurantId is string
+        && data.restaurantId == restaurantId
+        && data.restaurantId.size() <= 64
+        && isValidId(data.restaurantId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000))
+        && (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() <= 1000))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && data.isOpen is bool
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurantFood(data, foodDocId) {
+      return data.keys().hasAll([
+          'foodDocId', 'restaurantId', 'itemId', 'name', 'category',
+          'price', 'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'foodDocId', 'restaurantId', 'itemId', 'name', 'nameHi', 'description',
+          'category', 'price', 'halfPrice', 'discountPrice', 'unit', 'imageUrl',
+          'available', 'stockQty', 'enabled', 'deleted', 'needsPriceReview',
+          'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
+        ])
+        && data.foodDocId is string
+        && data.foodDocId == foodDocId
+        && data.foodDocId.size() <= 80
+        && isValidId(data.foodDocId)
+        && data.restaurantId is string
+        && data.restaurantId.size() <= 64
+        && isValidId(data.restaurantId)
+        && data.itemId is string
+        && data.itemId.size() <= 64
+        && isValidId(data.itemId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && (!('halfPrice' in data) || (data.halfPrice is number && data.halfPrice >= 0 && data.halfPrice <= 100000))
+        && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.available is bool
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('needsPriceReview' in data) || data.needsPriceReview is bool)
+        && (!('priceNote' in data) || (data.priceNote is string && data.priceNote.size() <= 160))
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategoryConfig(data, categoryId) {
+      return data.keys().hasAll(['categoryId', 'scope', 'sourceName', 'name', 'enabled', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'categoryId', 'scope', 'restaurantId', 'sourceName', 'name', 'nameHi',
+          'imageUrl', 'enabled', 'deleted', 'sortOrder', 'updatedByUid', 'updatedAt'
+        ])
+        && data.categoryId is string
+        && data.categoryId == categoryId
+        && data.categoryId.size() <= 80
+        && isValidId(data.categoryId)
+        && data.scope in ['grocery', 'restaurant']
+        && (!('restaurantId' in data) || (data.restaurantId is string && data.restaurantId.size() <= 64 && isValidId(data.restaurantId)))
+        && data.sourceName is string
+        && data.sourceName.size() >= 1
+        && data.sourceName.size() <= 80
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 80))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -147,12 +281,29 @@ service cloud.firestore {
 
     function isValidStoreSettings(data, settingId) {
       return data.keys().hasAll(['settingId', 'orderingEnabled', 'updatedByUid', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'orderingEnabled', 'closedMessageEn', 'closedMessageHi', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'settingId', 'orderingEnabled', 'closedMessageEn', 'closedMessageHi',
+          'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
+          'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
+          'announcementEn', 'announcementHi', 'updatedByUid', 'updatedAt'
+        ])
         && data.settingId == 'nagrimart'
         && data.settingId == settingId
         && data.orderingEnabled is bool
         && (!('closedMessageEn' in data) || (data.closedMessageEn is string && data.closedMessageEn.size() <= 240))
         && (!('closedMessageHi' in data) || (data.closedMessageHi is string && data.closedMessageHi.size() <= 240))
+        && (!('groceryDeliveryCharge' in data) || (data.groceryDeliveryCharge is number && data.groceryDeliveryCharge >= 0 && data.groceryDeliveryCharge <= 10000))
+        && (!('restaurantDeliveryCharge' in data) || (data.restaurantDeliveryCharge is number && data.restaurantDeliveryCharge >= 0 && data.restaurantDeliveryCharge <= 10000))
+        && (!('freeDeliveryThreshold' in data) || (data.freeDeliveryThreshold is number && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 100000))
+        && (!('minOrderAmount' in data) || (data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 100000))
+        && (!('areaDeliveryCharges' in data) || (
+          data.areaDeliveryCharges is list
+          && data.areaDeliveryCharges.size() <= 25
+          && (data.areaDeliveryCharges.size() == 0 || (data.areaDeliveryCharges[0] is string && data.areaDeliveryCharges[0].size() <= 100))
+        ))
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 20 && data.whatsappNumber.matches('^[0-9]{10,15}$')))
+        && (!('announcementEn' in data) || (data.announcementEn is string && data.announcementEn.size() <= 240))
+        && (!('announcementHi' in data) || (data.announcementHi is string && data.announcementHi.size() <= 240))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -180,74 +331,157 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isSignedIn() && existing().userId == request.auth.uid;
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(orderId)
         && isSignedIn()
         && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
         && incoming().status == 'sent_to_whatsapp'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(orderId)
         && isSignedIn()
         && isValidOrder(incoming())
-        && existing().userId == request.auth.uid
-        && existing().status == 'sent_to_whatsapp'
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().status == 'cancelled'
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'sent_to_whatsapp'
+            && incoming().status == 'cancelled'
+          )
+        );
       allow delete: if false;
     }
 
     match /admins/{adminEmail} {
       allow get: if isValidEmailId(adminEmail)
         && isSignedIn()
-        && (adminEmail == normalizedEmail() || isAdmin());
-      allow list: if isAdmin();
+        && (adminEmail == normalizedEmail() || isSuperAdmin());
+      allow list: if isSuperAdmin();
       allow create: if isValidEmailId(adminEmail)
-        && isAdmin()
+        && isSuperAdmin()
         && isValidAdminEntry(incoming(), adminEmail)
+        && (!('role' in incoming()) || incoming().role == 'staff' || isPrimarySuperAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if false;
       allow delete: if isValidEmailId(adminEmail)
-        && isAdmin()
+        && isSuperAdmin()
         && adminEmail != 'sarvagyamishra70@gmail.com';
     }
 
     match /groceryProducts/{productId} {
       allow get, list: if true;
       allow create: if isValidId(productId)
-        && isAdmin()
+        && isSuperAdmin()
         && isValidGroceryProductOverride(incoming(), productId)
         && incoming().updatedAt == request.time;
       allow update: if isValidId(productId)
-        && isAdmin()
         && isValidGroceryProductOverride(incoming(), productId)
         && incoming().productId == existing().productId
         && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'price', 'discountPrice', 'stockNote',
+            'name', 'nameHi', 'description', 'category', 'unit', 'imageUrl',
+            'stockQty', 'enabled', 'deleted', 'isCustom', 'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(productId) && isSuperAdmin();
+    }
+
+    match /restaurants/{restaurantId} {
+      allow get, list: if true;
+      allow create: if isValidId(restaurantId)
+        && isSuperAdmin()
+        && isValidRestaurant(incoming(), restaurantId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(restaurantId)
+        && isValidRestaurant(incoming(), restaurantId)
+        && incoming().restaurantId == existing().restaurantId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
+            'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+            'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isOpen', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(restaurantId) && isSuperAdmin();
+    }
+
+    match /restaurantFoods/{foodDocId} {
+      allow get, list: if true;
+      allow create: if isValidId(foodDocId)
+        && isSuperAdmin()
+        && isValidRestaurantFood(incoming(), foodDocId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(foodDocId)
+        && isValidRestaurantFood(incoming(), foodDocId)
+        && incoming().foodDocId == existing().foodDocId
+        && incoming().restaurantId == existing().restaurantId
+        && incoming().itemId == existing().itemId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
+            'discountPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
+            'deleted', 'needsPriceReview', 'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'stockQty', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(foodDocId) && isSuperAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create: if isValidId(categoryId)
+        && isSuperAdmin()
+        && isValidCategoryConfig(incoming(), categoryId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isSuperAdmin()
+        && isValidCategoryConfig(incoming(), categoryId)
+        && incoming().categoryId == existing().categoryId
+        && incoming().scope == existing().scope
+        && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'available', 'price', 'stockNote', 'updatedByUid', 'updatedAt'
+          'restaurantId', 'sourceName', 'name', 'nameHi', 'imageUrl',
+          'enabled', 'deleted', 'sortOrder', 'updatedByUid', 'updatedAt'
         ]);
-      allow delete: if isValidId(productId) && isAdmin();
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
     }
 
     match /storeSettings/{settingId} {
       allow get: if settingId == 'nagrimart';
       allow list: if false;
       allow create: if settingId == 'nagrimart'
-        && isAdmin()
+        && isSuperAdmin()
         && isValidStoreSettings(incoming(), settingId)
         && incoming().updatedAt == request.time;
       allow update: if settingId == 'nagrimart'
-        && isAdmin()
+        && isSuperAdmin()
         && isValidStoreSettings(incoming(), settingId)
         && incoming().settingId == existing().settingId
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'orderingEnabled', 'closedMessageEn', 'closedMessageHi', 'updatedByUid', 'updatedAt'
+          'orderingEnabled', 'closedMessageEn', 'closedMessageHi',
+          'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
+          'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
+          'announcementEn', 'announcementHi', 'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;
     }

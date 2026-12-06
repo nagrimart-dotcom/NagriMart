@@ -23,6 +23,7 @@ import {
   OperationType,
 } from '../firebase';
 import {
+  AdminRole,
   isStaticAdminEmail,
   isSuperAdminEmail,
   isValidAdminEmail,
@@ -58,6 +59,7 @@ interface AuthContextValue {
   authError: string | null;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  adminRole: AdminRole | null;
   adminReady: boolean;
   signInWithGoogle: (
     preferredLang: LangCode,
@@ -188,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [adminReady, setAdminReady] = useState(false);
   const syncInFlightUidRef = useRef<string | null>(null);
 
@@ -359,22 +362,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user || !user.email || !user.emailVerified) {
       setIsSuperAdmin(false);
       setIsAdmin(false);
+      setAdminRole(null);
       setAdminReady(true);
       return;
     }
 
     const email = normalizeAdminEmail(user.email);
-    const superAdmin = isSuperAdminEmail(email);
-    setIsSuperAdmin(superAdmin);
+    const primarySuperAdmin = isSuperAdminEmail(email);
 
-    if (superAdmin || isStaticAdminEmail(email)) {
+    if (primarySuperAdmin) {
+      setIsSuperAdmin(true);
       setIsAdmin(true);
+      setAdminRole('super_admin');
       setAdminReady(true);
       return;
     }
 
     if (!isValidAdminEmail(email)) {
+      setIsSuperAdmin(false);
       setIsAdmin(false);
+      setAdminRole(null);
       setAdminReady(true);
       return;
     }
@@ -384,12 +391,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const unsubAdmin = onSnapshot(
       adminDocRef,
       (snap) => {
-        setIsAdmin(snap.exists());
+        if (snap.exists()) {
+          const data = snap.data();
+          const role: AdminRole =
+            data?.role === 'super_admin' ? 'super_admin' : 'staff';
+          setIsAdmin(true);
+          setIsSuperAdmin(role === 'super_admin');
+          setAdminRole(role);
+        } else if (isStaticAdminEmail(email)) {
+          setIsAdmin(true);
+          setIsSuperAdmin(false);
+          setAdminRole('staff');
+        } else {
+          setIsAdmin(false);
+          setIsSuperAdmin(false);
+          setAdminRole(null);
+        }
         setAdminReady(true);
       },
       (err) => {
         console.error('Failed to verify admin status:', err);
         setIsAdmin(false);
+        setIsSuperAdmin(false);
+        setAdminRole(null);
         setAdminReady(true);
       }
     );
@@ -515,6 +539,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authError,
         isAdmin,
         isSuperAdmin,
+        adminRole,
         adminReady,
         signInWithGoogle,
         signOut,

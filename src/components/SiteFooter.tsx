@@ -1,6 +1,6 @@
 import { MessageCircle } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
-import { WHATSAPP_NUMBER } from '../data/nagriData';
+import { useStoreConfig } from '../contexts/StoreConfigContext';
 import { NagriBrandLogo } from './NagriBrandLogo';
 
 interface SiteFooterProps {
@@ -11,6 +11,17 @@ interface SiteFooterProps {
   onOpenHowToOrder: () => void;
 }
 
+function formatWaDisplay(digits: string): string {
+  const clean = digits.replace(/[^0-9]/g, '');
+  if (clean.length === 12 && clean.startsWith('91')) {
+    return `+91 ${clean.slice(2, 7)} ${clean.slice(7)}`;
+  }
+  if (clean.length === 10) {
+    return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
+  }
+  return clean ? `+${clean}` : '+91 62636 08042';
+}
+
 export function SiteFooter({
   lang,
   onGoHome,
@@ -18,7 +29,9 @@ export function SiteFooter({
   onGoGrocery,
   onOpenHowToOrder,
 }: SiteFooterProps) {
-  const waHref = `https://wa.me/${WHATSAPP_NUMBER}`;
+  const { storeSettings } = useStoreConfig();
+  const waHref = `https://wa.me/${storeSettings.whatsappNumber}`;
+  const waDisplay = formatWaDisplay(storeSettings.whatsappNumber);
 
   return (
     <footer className="mt-12 relative overflow-hidden">
@@ -115,7 +128,7 @@ export function SiteFooter({
                 : 'Need help or want to place a direct order? Message us on WhatsApp:'}
             </p>
             <div className="text-base font-bold text-white tabular-nums">
-              +91 62636 08042
+              {waDisplay}
             </div>
             <a
               href={waHref}

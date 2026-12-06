@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   Globe,
+  Heart,
   HelpCircle,
   Home,
+  LayoutGrid,
   LogOut,
   Menu,
   MessageCircle,
@@ -14,52 +17,105 @@ import {
   Shield,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
+  Tag,
   User as UserIcon,
   Utensils,
   X,
 } from 'lucide-react';
 import {
   CAT_HI,
-  DELIVERY_CHARGE,
   DISH_HI,
   EMOJI,
+  GROCERY_PHOTOS,
   MenuItem,
-  RESTAURANTS,
   SHOP_HI,
   SHOPS,
-  ShopConfig,
   STR,
-  WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
-import { useStoreConfig } from '../contexts/StoreConfigContext';
+import {
+  calculateDeliverySummary,
+  GroceryCatalogItem,
+  LiveRestaurantFood,
+  useStoreConfig,
+} from '../contexts/StoreConfigContext';
 import { db } from '../firebase';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { SiteFooter } from './SiteFooter';
+import {
+  CategoriesPageView,
+  makeWishlistKey,
+  MobileBottomNav,
+  MobileFilterSheet,
+  MobileFilterState,
+  MobileNavTab,
+  MobileProductCard,
+  MobilePromoBanner,
+  MobileRestaurantGrid,
+  OffersPageView,
+  WishlistPageView,
+} from './mobile/MobileShoppingViews';
 import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 type ViewState =
   | { v: 'home' }
   | { v: 'rests' }
-  | { v: 'shop'; s: 'fv' | 'sw' | 'grocery'; c?: string };
+  | { v: 'categories' }
+  | { v: 'offers' }
+  | { v: 'wishlist' }
+  | { v: 'shop'; s: string; c?: string };
+
+interface LiveShopView {
+  id: string;
+  name: string;
+  nameHi?: string;
+  logo: string;
+  description?: string;
+  coverImageUrl?: string;
+  phone?: string;
+  address?: string;
+  isOpen: boolean;
+  menu: Array<GroceryCatalogItem | LiveRestaurantFood | MenuItem>;
+  photos: Record<string, string>;
+  catImg?: Record<string, string>;
+}
+
+function formatWaPhoneDisplay(digits: string): string {
+  const clean = digits.replace(/[^0-9]/g, '');
+  if (clean.length === 12 && clean.startsWith('91')) {
+    return `+91 ${clean.slice(2, 7)} ${clean.slice(7)}`;
+  }
+  if (clean.length === 10) {
+    return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
+  }
+  return clean ? `+${clean}` : '+91 62636 08042';
+}
 
 function parsePathToView(pathname: string): ViewState {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/restaurants') return { v: 'rests' };
+  if (clean === '/categories') return { v: 'categories' };
+  if (clean === '/offers') return { v: 'offers' };
+  if (clean === '/wishlist') return { v: 'wishlist' };
   const parts = clean.split('/').filter(Boolean);
-  if (parts[0] === 'shop' && (parts[1] === 'fv' || parts[1] === 'sw' || parts[1] === 'grocery')) {
+  if (parts[0] === 'shop' && parts[1]) {
+    const shopSlug = decodeURIComponent(parts[1]);
     return parts[2]
-      ? { v: 'shop', s: parts[1], c: decodeURIComponent(parts[2]) }
-      : { v: 'shop', s: parts[1] };
+      ? { v: 'shop', s: shopSlug, c: decodeURIComponent(parts[2]) }
+      : { v: 'shop', s: shopSlug };
   }
   return { v: 'home' };
 }
 
 function viewToPath(st: ViewState): string {
   if (st.v === 'rests') return '/restaurants';
+  if (st.v === 'categories') return '/categories';
+  if (st.v === 'offers') return '/offers';
+  if (st.v === 'wishlist') return '/wishlist';
   if (st.v === 'shop') {
-    return st.c ? `/shop/${st.s}/${encodeURIComponent(st.c)}` : `/shop/${st.s}`;
+    return st.c ? `/shop/${encodeURIComponent(st.s)}/${encodeURIComponent(st.c)}` : `/shop/${encodeURIComponent(st.s)}`;
   }
   return '/';
 }
@@ -85,7 +141,16 @@ export function Storefront({
   onOpenAdmin,
 }: StorefrontProps) {
   const { user, profile, isAdmin, signOut, updateUserProfile } = useAuth();
-  const { groceryCatalog, storeSettings, getGroceryItemState } = useStoreConfig();
+  const {
+    groceryCatalog,
+    liveRestaurants,
+    allRestaurants,
+    groceryCategories,
+    allCategories,
+    storeSettings,
+    getGroceryItemState,
+    getFoodItemState,
+  } = useStoreConfig();
   const [view, setView] = useState<ViewState>(() =>
     typeof window !== 'undefined' ? parsePathToView(window.location.pathname) : { v: 'home' }
   );
@@ -108,8 +173,8 @@ export function Storefront({
   const [showDrawer, setShowDrawer] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [previewItem, setPreviewItem] = useState<{
-    shopId: 'fv' | 'sw' | 'grocery';
-    item: MenuItem;
+    shopId: string;
+    item: GroceryCatalogItem | LiveRestaurantFood | MenuItem;
     photo: string;
   } | null>(null);
 
@@ -122,15 +187,36 @@ export function Storefront({
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [wishlistKeys, setWishlistKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('nm_wishlist');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [mobileFilter, setMobileFilter] = useState<MobileFilterState>({
+    inStockOnly: false,
+    discountedOnly: false,
+    sortBy: 'default',
+  });
+  const [showMobileFilter, setShowMobileFilter] = useState(false);
+  const [showMobileCustomBox, setShowMobileCustomBox] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickKeyRef = useRef<string | null>(null);
   const customCounterRef = useRef(0);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileProfileMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileProductsSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inDesktop = profileMenuRef.current?.contains(target);
+      const inMobile = mobileProfileMenuRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
         setShowProfileMenu(false);
       }
     };
@@ -138,6 +224,8 @@ export function Storefront({
       if (e.key === 'Escape') {
         setShowProfileMenu(false);
         setShowDrawer(false);
+        setPreviewItem(null);
+        setShowMobileFilter(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -175,9 +263,23 @@ export function Storefront({
     return `${n} ${word}${n === 1 ? '' : 's'}`;
   };
 
-  const shopName = (sh: ShopConfig) => (lang === 'hi' ? SHOP_HI[sh.id] || sh.name : sh.name);
-  const catName = (c: string) => (lang === 'hi' ? CAT_HI[c] || c : c);
-  const dishName = (sh: ShopConfig, m: MenuItem) =>
+  const shopName = (sh: { id: string; name: string; nameHi?: string }) =>
+    lang === 'hi' ? sh.nameHi || SHOP_HI[sh.id] || sh.name : sh.name;
+
+  const catName = (c: string, shopId?: string) => {
+    const matched = allCategories.find((cat) => {
+      if (cat.deleted || cat.name !== c) return false;
+      if (shopId === 'grocery') return cat.scope === 'grocery';
+      if (shopId) return cat.scope === 'restaurant' && cat.restaurantId === shopId;
+      return true;
+    });
+    if (lang === 'hi') {
+      return matched?.nameHi || CAT_HI[c] || c;
+    }
+    return matched?.name || c;
+  };
+
+  const dishName = (sh: { id: string }, m: MenuItem | GroceryCatalogItem | LiveRestaurantFood) =>
     lang === 'hi' ? (sh.id === 'fv' && DISH_HI[String(m.id)]) || m.nh || m.n : m.n;
 
   useEffect(() => {
@@ -208,26 +310,88 @@ export function Storefront({
       } else {
         navigate({ v: 'rests' });
       }
-    } else if (view.v === 'rests') {
+    } else if (view.v === 'rests' || view.v === 'categories' || view.v === 'offers' || view.v === 'wishlist') {
       navigate({ v: 'home' });
     }
   };
 
-  const liveShops = useMemo(() => {
-    return {
-      ...SHOPS,
+  const wishlistSet = useMemo(() => new Set(wishlistKeys), [wishlistKeys]);
+
+  const toggleWishlist = (shopId: string, itemId: string | number) => {
+    const key = makeWishlistKey(shopId, itemId);
+    setWishlistKeys((prev) => {
+      const next = prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key];
+      try {
+        localStorage.setItem('nm_wishlist', JSON.stringify(next));
+      } catch {
+        // ignore storage quota
+      }
+      return next;
+    });
+  };
+
+  const liveShops = useMemo<Record<string, LiveShopView>>(() => {
+    const groceryPhotos: Record<string, string> = { ...GROCERY_PHOTOS };
+    groceryCatalog.forEach((item) => {
+      if (item.imageUrl) {
+        groceryPhotos[String(item.id)] = item.imageUrl;
+      }
+    });
+
+    const groceryCatImg: Record<string, string> = { ...(SHOPS.grocery.catImg || {}) };
+    groceryCategories.forEach((cat) => {
+      if (cat.imageUrl) {
+        groceryCatImg[cat.name] = cat.imageUrl;
+      } else if (SHOPS.grocery.catImg?.[cat.sourceName]) {
+        groceryCatImg[cat.name] = SHOPS.grocery.catImg[cat.sourceName];
+      }
+    });
+
+    const map: Record<string, LiveShopView> = {
       grocery: {
-        ...SHOPS.grocery,
+        id: 'grocery',
+        name: SHOPS.grocery.name,
+        nameHi: SHOP_HI.grocery,
+        logo: SHOPS.grocery.logo,
+        isOpen: true,
         menu: groceryCatalog,
+        photos: groceryPhotos,
+        catImg: groceryCatImg,
       },
     };
-  }, [groceryCatalog]);
+
+    for (const r of liveRestaurants) {
+      map[r.id] = {
+        id: r.id,
+        name: r.name,
+        nameHi: r.nameHi,
+        logo: r.logo,
+        description: r.description,
+        coverImageUrl: r.coverImageUrl,
+        phone: r.phone,
+        address: r.address,
+        isOpen: r.isOpen,
+        menu: r.menu,
+        photos: r.photos,
+        catImg: r.catImg,
+      };
+    }
+
+    return map;
+  }, [groceryCatalog, groceryCategories, liveRestaurants]);
 
   const addToCart = (shopItem: string, size: 'Half' | 'Full') => {
     const [sid, id] = shopItem.split('|');
-    if (sid === 'grocery' && !customItems[id]) {
-      const liveState = getGroceryItemState(id);
-      if (!liveState.available) return;
+    if (sid === 'grocery') {
+      if (!customItems[id]) {
+        const liveState = getGroceryItemState(id);
+        if (!liveState.available) return;
+      }
+    } else {
+      const rest = liveShops[sid];
+      if (!rest || !rest.isOpen) return;
+      const foodState = getFoodItemState(sid, id);
+      if (foodState && (!foodState.available || !foodState.enabled)) return;
     }
     const key = `${shopItem}|${size}`;
     setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
@@ -265,8 +429,28 @@ export function Storefront({
   };
 
   const getItemInfo = (cartKey: string) => {
-    const [sid, id, size] = cartKey.split('|') as ['fv' | 'sw' | 'grocery', string, 'Half' | 'Full'];
-    const sh = liveShops[sid];
+    const [sid, id, size] = cartKey.split('|') as [string, string, 'Half' | 'Full'];
+    const fallbackRest = allRestaurants.find((r) => r.id === sid);
+    const sh: LiveShopView = liveShops[sid] || (fallbackRest
+      ? {
+          id: fallbackRest.id,
+          name: fallbackRest.name,
+          nameHi: fallbackRest.nameHi,
+          logo: fallbackRest.logo,
+          isOpen: fallbackRest.isOpen,
+          menu: fallbackRest.menu,
+          photos: fallbackRest.photos,
+          catImg: fallbackRest.catImg,
+        }
+      : {
+          id: sid,
+          name: SHOP_HI[sid] || sid,
+          logo: '',
+          isOpen: false,
+          menu: [],
+          photos: {},
+        });
+
     if (customItems[id]) {
       return {
         shop: sh,
@@ -277,6 +461,7 @@ export function Storefront({
         available: true,
       };
     }
+
     const m = sh.menu.find((x) => String(x.id) === id);
     if (!m) {
       return {
@@ -285,15 +470,25 @@ export function Storefront({
         displayName: id,
         price: 0,
         custom: true,
-        available: true,
+        available: false,
       };
     }
+
     const isGrocery = sid === 'grocery';
     const liveState = isGrocery ? getGroceryItemState(m.id) : null;
-    const available = isGrocery ? Boolean(liveState?.available) : true;
+    const foodState = !isGrocery ? getFoodItemState(sid, m.id) : null;
+    const available = isGrocery
+      ? Boolean(liveState?.available)
+      : Boolean(sh.isOpen && (foodState ? foodState.available && foodState.enabled : true));
     const unitSuffix = m.u ? ` (${m.u})` : '';
-    const sizePrice = size === 'Half' ? m.h : isGrocery ? liveState?.price ?? m.f : m.f;
+    const sizePrice =
+      size === 'Half'
+        ? foodState?.h ?? m.h
+        : isGrocery
+        ? liveState?.price ?? m.f
+        : foodState?.f ?? m.f;
     const price = sizePrice ?? 0;
+
     return {
       shop: sh,
       name: `${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
@@ -309,20 +504,50 @@ export function Storefront({
   const totals = useMemo(() => {
     let n = 0;
     let subtotal = 0;
-    const shopSet = new Set<string>();
+    let hasGrocery = false;
+    let hasRestaurant = false;
     for (const [k, qty] of Object.entries(cart)) {
       const info = getItemInfo(k);
       n += qty;
       subtotal += qty * info.price;
-      shopSet.add(info.shop.id);
+      if (info.shop.id === 'grocery') {
+        hasGrocery = true;
+      } else {
+        hasRestaurant = true;
+      }
     }
-    const delivery = shopSet.size * DELIVERY_CHARGE;
-    return { n, subtotal, delivery, total: subtotal + delivery };
-  }, [cart, customItems, lang, groceryCatalog]);
+    const deliverySummary = calculateDeliverySummary({
+      subtotal,
+      hasItems: n > 0,
+      hasGrocery,
+      hasRestaurant,
+      locality: customerLocality || profile?.locality || '',
+      settings: storeSettings,
+    });
+    return {
+      n,
+      subtotal,
+      delivery: deliverySummary.deliveryCharge,
+      total: subtotal + deliverySummary.deliveryCharge,
+      hasGrocery,
+      hasRestaurant,
+      deliverySummary,
+    };
+  }, [
+    cart,
+    customItems,
+    lang,
+    groceryCatalog,
+    liveRestaurants,
+    allRestaurants,
+    customerLocality,
+    profile?.locality,
+    storeSettings,
+  ]);
 
   const unavailableCartKeys = useMemo(() => {
     return Object.keys(cart).filter((k) => !getItemInfo(k).available);
-  }, [cart, customItems, groceryCatalog]);
+  }, [cart, customItems, groceryCatalog, liveRestaurants, allRestaurants]);
 
   const removeUnavailableFromCart = () => {
     setCart((prev) => {
@@ -345,7 +570,7 @@ export function Storefront({
       groups[info.shop.id].push(k);
     }
     return groups;
-  }, [cart, customItems, lang, groceryCatalog]);
+  }, [cart, customItems, lang, groceryCatalog, liveRestaurants, allRestaurants]);
 
   const buildWhatsAppPayload = () => {
     const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
@@ -361,7 +586,7 @@ export function Storefront({
 
     const summaryLines: string[] = [];
     for (const [sid, keys] of Object.entries(groupedCart)) {
-      const sh = liveShops[sid as 'fv' | 'sw' | 'grocery'];
+      const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
       msg += `\n*${sh.name}*\n`;
       keys.forEach((k) => {
         const qty = cart[k];
@@ -374,12 +599,14 @@ export function Storefront({
       });
     }
     const hasCustom = Object.keys(cart).some((k) => getItemInfo(k).custom);
-    msg += `\nSubtotal: ₹${totals.subtotal}\nDelivery charge: ₹${totals.delivery}\n*Total: ₹${totals.total}*`;
+    const deliveryLabel =
+      totals.delivery === 0 ? 'Free' : `₹${totals.delivery}`;
+    msg += `\nSubtotal: ₹${totals.subtotal}\nDelivery charge: ${deliveryLabel}\n*Total: ₹${totals.total}*`;
     if (hasCustom) {
       msg += `\n(Total does not include items marked price to be confirmed)`;
     }
     return {
-      url: `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`,
+      url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
       msg,
       summary: summaryLines.join('\n').slice(0, 2000),
       hasCustom,
@@ -390,7 +617,11 @@ export function Storefront({
   };
 
   const handleWhatsAppCheckout = async () => {
-    if (!storeSettings.orderingEnabled || unavailableCartKeys.length > 0) {
+    if (
+      !storeSettings.orderingEnabled ||
+      unavailableCartKeys.length > 0 ||
+      totals.deliverySummary.belowMinOrder
+    ) {
       return;
     }
     const {
@@ -493,7 +724,7 @@ export function Storefront({
     img.src = url;
   };
 
-  const currentShop = view.v === 'shop' ? liveShops[view.s] : null;
+  const currentShop = view.v === 'shop' ? liveShops[view.s] || null : null;
   const currentCategories = useMemo(() => {
     if (!currentShop) return [];
     return [...new Set(currentShop.menu.map((m) => m.c))];
@@ -511,18 +742,461 @@ export function Storefront({
     });
   }, [currentShop, view, searchQuery, lang]);
 
+  const mobileShopItems = useMemo(() => {
+    if (!currentShop || view.v !== 'shop') return [];
+    const q = searchQuery.trim().toLowerCase();
+    const activeCat = view.c || 'ALL';
+    const list = currentShop.menu.filter((m) => {
+      const matchesCat = activeCat === 'ALL' || m.c === activeCat;
+      const matchesSearch =
+        !q || `${m.n} ${dishName(currentShop, m)} ${m.c}`.toLowerCase().includes(q);
+      if (!matchesCat || !matchesSearch) return false;
+
+      if (mobileFilter.inStockOnly) {
+        const avail =
+          currentShop.id === 'grocery'
+            ? getGroceryItemState(m.id).available
+            : Boolean(
+                currentShop.isOpen &&
+                  (() => {
+                    const fs = getFoodItemState(currentShop.id, m.id);
+                    return fs ? fs.available && fs.enabled : true;
+                  })()
+              );
+        if (!avail) return false;
+      }
+
+      if (mobileFilter.discountedOnly) {
+        const regular = 'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
+        const disc = 'discountPrice' in m ? m.discountPrice : undefined;
+        if (!(disc !== undefined && disc < regular)) return false;
+      }
+
+      return true;
+    });
+
+    const effectivePrice = (item: GroceryCatalogItem | LiveRestaurantFood | MenuItem) => {
+      if ('discountPrice' in item && item.discountPrice !== undefined && item.discountPrice < (item.regularPrice ?? 0)) {
+        return item.discountPrice;
+      }
+      return item.f ?? item.h ?? 999999;
+    };
+
+    if (mobileFilter.sortBy === 'price_asc') {
+      return [...list].sort((a, b) => effectivePrice(a) - effectivePrice(b));
+    }
+    if (mobileFilter.sortBy === 'price_desc') {
+      return [...list].sort((a, b) => effectivePrice(b) - effectivePrice(a));
+    }
+    return list;
+  }, [
+    currentShop,
+    view,
+    searchQuery,
+    lang,
+    mobileFilter,
+    groceryCatalog,
+    liveRestaurants,
+  ]);
+
+  const filteredMobileRestaurants = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let list = liveRestaurants.filter((r) => {
+      if (mobileFilter.inStockOnly && !r.isOpen) return false;
+      if (!q) return true;
+      return `${r.name} ${r.nameHi || ''} ${r.description || ''}`.toLowerCase().includes(q);
+    });
+    if (mobileFilter.sortBy === 'price_asc') {
+      list = [...list].sort((a, b) => a.menu.length - b.menu.length);
+    } else if (mobileFilter.sortBy === 'price_desc') {
+      list = [...list].sort((a, b) => b.menu.length - a.menu.length);
+    }
+    return list;
+  }, [liveRestaurants, searchQuery, mobileFilter]);
+
+  const wishlistEntries = useMemo(() => {
+    const out: Array<{
+      shopId: string;
+      shopName: string;
+      isAvailable: boolean;
+      isShopClosed: boolean;
+      item: GroceryCatalogItem | LiveRestaurantFood;
+      displayName: string;
+      photo?: string;
+    }> = [];
+    const q = searchQuery.trim().toLowerCase();
+    for (const key of wishlistKeys) {
+      const [sid, itemId] = key.split('|');
+      if (!sid || !itemId) continue;
+      if (sid === 'grocery') {
+        const g = groceryCatalog.find((x) => String(x.id) === itemId);
+        if (!g) continue;
+        const label = dishName({ id: 'grocery' }, g);
+        if (q && !`${g.n} ${label}`.toLowerCase().includes(q)) continue;
+        if (mobileFilter.inStockOnly && !g.available) continue;
+        out.push({
+          shopId: 'grocery',
+          shopName: shopName({ id: 'grocery', name: SHOPS.grocery.name, nameHi: SHOP_HI.grocery }),
+          isAvailable: g.available && g.enabled,
+          isShopClosed: false,
+          item: g,
+          displayName: label,
+          photo: g.imageUrl || GROCERY_PHOTOS[String(g.id)],
+        });
+      } else {
+        const rest = liveRestaurants.find((r) => r.id === sid);
+        if (!rest) continue;
+        const f = rest.menu.find((x) => String(x.id) === itemId);
+        if (!f) continue;
+        const label = dishName(rest, f);
+        if (q && !`${f.n} ${label}`.toLowerCase().includes(q)) continue;
+        const avail = rest.isOpen && f.available && f.enabled;
+        if (mobileFilter.inStockOnly && !avail) continue;
+        out.push({
+          shopId: rest.id,
+          shopName: shopName(rest),
+          isAvailable: avail,
+          isShopClosed: !rest.isOpen,
+          item: f,
+          displayName: label,
+          photo: f.imageUrl || rest.photos[String(f.id)],
+        });
+      }
+    }
+    return out;
+  }, [wishlistKeys, groceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
+
+  const discountedEntries = useMemo(() => {
+    const out: Array<{
+      shopId: string;
+      shopName: string;
+      isAvailable: boolean;
+      isShopClosed: boolean;
+      item: GroceryCatalogItem | LiveRestaurantFood;
+      displayName: string;
+      photo?: string;
+    }> = [];
+    const q = searchQuery.trim().toLowerCase();
+
+    for (const g of groceryCatalog) {
+      if (g.discountPrice !== undefined && g.discountPrice < g.regularPrice) {
+        const label = dishName({ id: 'grocery' }, g);
+        if (q && !`${g.n} ${label}`.toLowerCase().includes(q)) continue;
+        if (mobileFilter.inStockOnly && !g.available) continue;
+        out.push({
+          shopId: 'grocery',
+          shopName: shopName({ id: 'grocery', name: SHOPS.grocery.name, nameHi: SHOP_HI.grocery }),
+          isAvailable: g.available && g.enabled,
+          isShopClosed: false,
+          item: g,
+          displayName: label,
+          photo: g.imageUrl || GROCERY_PHOTOS[String(g.id)],
+        });
+      }
+    }
+
+    for (const rest of liveRestaurants) {
+      for (const f of rest.menu) {
+        if (f.discountPrice !== undefined && f.discountPrice < f.regularPrice) {
+          const label = dishName(rest, f);
+          if (q && !`${f.n} ${label}`.toLowerCase().includes(q)) continue;
+          const avail = rest.isOpen && f.available && f.enabled;
+          if (mobileFilter.inStockOnly && !avail) continue;
+          out.push({
+            shopId: rest.id,
+            shopName: shopName(rest),
+            isAvailable: avail,
+            isShopClosed: !rest.isOpen,
+            item: f,
+            displayName: label,
+            photo: f.imageUrl || rest.photos[String(f.id)],
+          });
+        }
+      }
+    }
+    return out;
+  }, [groceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
+
+  const activeMobileTab: MobileNavTab =
+    view.v === 'categories'
+      ? 'categories'
+      : view.v === 'offers'
+      ? 'offers'
+      : view.v === 'wishlist'
+      ? 'wishlist'
+      : 'home';
+
+  const mobilePageTitle = useMemo(() => {
+    if (view.v === 'shop' && currentShop) {
+      return currentShop.id === 'grocery'
+        ? lang === 'hi'
+          ? 'किराना'
+          : 'Grocery'
+        : shopName(currentShop);
+    }
+    if (view.v === 'rests') {
+      return lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurant';
+    }
+    if (view.v === 'categories') {
+      return lang === 'hi' ? 'कैटेगरी' : 'Categories';
+    }
+    if (view.v === 'offers') {
+      return lang === 'hi' ? 'ऑफ़र' : 'Offers';
+    }
+    if (view.v === 'wishlist') {
+      return lang === 'hi' ? 'विशलिस्ट' : 'Wishlist';
+    }
+    return 'NagriMart';
+  }, [view, currentShop, lang]);
+
+  const showMobileSearchBar = view.v !== 'home';
+  const mobileSearchPlaceholder =
+    view.v === 'rests'
+      ? lang === 'hi'
+        ? 'रेस्टोरेंट खोजें...'
+        : 'Search restaurants...'
+      : view.v === 'shop' && currentShop
+      ? currentShop.id === 'grocery'
+        ? lang === 'hi'
+          ? 'किराना आइटम खोजें...'
+          : 'Search groceries & essentials...'
+        : lang === 'hi'
+        ? `${shopName(currentShop)} में खाना खोजें...`
+        : `Search dishes in ${shopName(currentShop)}...`
+      : view.v === 'offers'
+      ? lang === 'hi'
+        ? 'ऑफ़र खोजें...'
+        : 'Search offers...'
+      : view.v === 'wishlist'
+      ? lang === 'hi'
+        ? 'विशलिस्ट खोजें...'
+        : 'Search wishlist...'
+      : lang === 'hi'
+      ? 'खोजें...'
+      : 'Search...';
+
+  const hasActiveMobileFilter =
+    mobileFilter.inStockOnly ||
+    mobileFilter.discountedOnly ||
+    mobileFilter.sortBy !== 'default';
+
   return (
     <div
-      className={`min-h-screen w-full bg-[#FFF7E9] text-[#092C68] flex flex-col overflow-x-clip ${
-        totals.n > 0 ? 'pb-16' : ''
+      className={`min-h-screen w-full bg-[#FFF8F0] md:bg-[#FFF7E9] text-[#10254A] md:text-[#092C68] flex flex-col overflow-x-clip ${
+        totals.n > 0 ? 'pb-36 md:pb-16' : 'pb-24 md:pb-0'
       }`}
       style={{
         backgroundImage:
           'radial-gradient(circle at 12% 10%, rgba(255, 224, 178, 0.35), transparent 38%), radial-gradient(circle at 88% 18%, rgba(255, 198, 128, 0.28), transparent 40%), linear-gradient(180deg, #FFF7E9 0%, #FFF4E0 100%)',
       }}
     >
-      {/* Integrated Navy Header matching reference design */}
-      <header className="sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
+      {/* Mobile-Only Modern Navy Header (< 768px) */}
+      <header className="md:hidden sticky top-0 z-30 bg-gradient-to-r from-[#102D63] to-[#173C78] text-white shadow-[0_6px_20px_rgba(16,45,99,0.22)]">
+        <div className="h-14 px-3 flex items-center justify-between gap-2">
+          {/* Left: Hamburger + Back + Current Page Title */}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowDrawer(true)}
+              aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open navigation menu'}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            {view.v !== 'home' && (
+              <button
+                type="button"
+                onClick={handleBack}
+                aria-label={lang === 'hi' ? 'पीछे जाएँ' : 'Go back'}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigate({ v: 'home' })}
+              className="min-w-0 text-left cursor-pointer"
+            >
+              {view.v === 'home' ? (
+                <span className="font-display font-extrabold text-lg tracking-tight whitespace-nowrap block">
+                  <span className="text-white">{lang === 'hi' ? 'नागरी' : 'Nagri'}</span>
+                  <span className="text-[#FFBF24]">{lang === 'hi' ? 'मार्ट' : 'Mart'}</span>
+                </span>
+              ) : (
+                <span className="font-display font-extrabold text-base tracking-tight text-white truncate block">
+                  {mobilePageTitle}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Right: Cart Icon with Live Count + User Profile Icon */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowCart(true)}
+              aria-label={lang === 'hi' ? 'कार्ट खोलें' : 'Open cart'}
+              className="relative w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
+            >
+              <ShoppingCart className="w-5 h-5" />
+              {totals.n > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFBF24] text-[#10254A] text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                  {totals.n > 99 ? '99+' : totals.n}
+                </span>
+              )}
+            </button>
+
+            {user && profile ? (
+              <div className="relative shrink-0" ref={mobileProfileMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileMenu((prev) => !prev)}
+                  aria-label={profile.displayName}
+                  className="w-10 h-10 rounded-full border border-white/25 bg-white/10 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  {profile.photoURL ? (
+                    <img
+                      src={profile.photoURL}
+                      alt={profile.displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-7 rounded-full object-cover border border-white/40"
+                    />
+                  ) : (
+                    <span className="w-7 h-7 rounded-full bg-[#FFBF24] text-[#10254A] font-display font-extrabold text-xs flex items-center justify-center">
+                      {profile.displayName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+
+                {showProfileMenu && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-60 rounded-2xl bg-white text-[#10254A] border border-[#EADFCB] shadow-[0_16px_40px_rgba(16,45,99,0.22)] py-2 z-50 nm-fade-up"
+                  >
+                    <div className="px-4 py-2.5 border-b border-[#EADFCB]">
+                      <div className="font-display font-bold text-sm truncate">
+                        {profile.displayName}
+                      </div>
+                      <div className="text-xs text-[#777777] truncate">{profile.email}</div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onOpenAccount();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF8F0] flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <UserIcon className="w-4 h-4 text-[#102D63]" />
+                      <span>{lang === 'hi' ? 'प्रोफ़ाइल और ऑर्डर' : 'Profile & Orders'}</span>
+                    </button>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          onOpenAdmin();
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#102D63] bg-[#FFF8F0] hover:bg-[#FFEAD0] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Shield className="w-4 h-4 text-[#FF8500]" />
+                        <span>{lang === 'hi' ? 'सुपर एडमिन पैनल' : 'Admin Store Manager'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onToggleLang();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF8F0] flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 text-[#FF8500]" />
+                      <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#EADFCB]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        void signOut();
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{lang === 'hi' ? 'साइन आउट' : 'Sign out'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                aria-label={lang === 'hi' ? 'साइन इन' : 'Sign in'}
+                className="w-10 h-10 rounded-full bg-[#FFBF24] text-[#10254A] flex items-center justify-center shrink-0 cursor-pointer shadow-sm"
+              >
+                <UserIcon className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile Search Bar + Filter Button below Header */}
+        {showMobileSearchBar && (
+          <div className="px-3 pb-3 pt-0.5 flex items-center gap-2">
+            <div className="flex-1 min-w-0 bg-white rounded-2xl h-10 px-3 flex items-center gap-2 shadow-sm">
+              <Search className="w-4 h-4 text-[#777777] shrink-0 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={mobileSearchPlaceholder}
+                className="w-full bg-transparent text-sm text-[#10254A] placeholder-[#777777] border-0 outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="text-[#777777] p-0.5 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowMobileFilter(true)}
+              aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+              className={`h-10 px-3 rounded-2xl font-display font-bold text-xs flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer transition-colors ${
+                hasActiveMobileFilter
+                  ? 'bg-[#FFBF24] text-[#10254A]'
+                  : 'bg-white text-[#102D63]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* Desktop & Tablet Integrated Navy Header (>= 768px — Unchanged) */}
+      <header className="hidden md:block sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
           {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -829,7 +1503,7 @@ export function Storefront({
                     <span>{t('restaurants')}</span>
                   </span>
                   <span className="text-xs text-[#666666] tabular-nums">
-                    {RESTAURANTS.length}
+                    {liveRestaurants.length}
                   </span>
                 </button>
 
@@ -850,8 +1524,63 @@ export function Storefront({
                     <span>{t('grocery')}</span>
                   </span>
                   <span className="text-xs text-[#666666] tabular-nums">
-                    {SHOPS.grocery.menu.length}
+                    {groceryCatalog.length}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'categories' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'categories'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4 text-[#092C68]" />
+                  <span>{lang === 'hi' ? 'सभी कैटेगरी' : 'Categories'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'offers' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'offers'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <Tag className="w-4 h-4 text-[#FF8500]" />
+                  <span>{lang === 'hi' ? 'ऑफ़र और छूट' : 'Offers & Deals'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
+                    navigate({ v: 'wishlist' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'wishlist'
+                      ? 'bg-[#FFF7E9] text-[#092C68]'
+                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Heart className="w-4 h-4 text-rose-500" />
+                    <span>{lang === 'hi' ? 'विशलिस्ट' : 'Wishlist'}</span>
+                  </span>
+                  {wishlistKeys.length > 0 && (
+                    <span className="text-xs text-[#666666] tabular-nums">
+                      {wishlistKeys.length}
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -926,13 +1655,13 @@ export function Storefront({
 
             <div className="p-4 border-t border-[#EADFCB] space-y-2.5 bg-[#FFF7E9]">
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={`https://wa.me/${storeSettings.whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>+91 62636 08042</span>
+                <span>{formatWaPhoneDisplay(storeSettings.whatsappNumber)}</span>
               </a>
             </div>
           </aside>
@@ -941,6 +1670,19 @@ export function Storefront({
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 pb-6">
+        {(storeSettings.announcementEn || storeSettings.announcementHi) && (
+          <div className="mb-4 rounded-2xl border border-[#FFD9AE] bg-white px-4 py-2.5 shadow-sm text-xs sm:text-sm font-semibold text-[#092C68] flex items-center gap-2.5">
+            <span className="px-2 py-0.5 rounded-md bg-[#FF8500] text-white text-[11px] font-bold shrink-0">
+              {lang === 'hi' ? 'सूचना' : 'Notice'}
+            </span>
+            <span className="leading-snug">
+              {lang === 'hi'
+                ? storeSettings.announcementHi || storeSettings.announcementEn
+                : storeSettings.announcementEn || storeSettings.announcementHi}
+            </span>
+          </div>
+        )}
+
         {!storeSettings.orderingEnabled && (
           <div
             role="status"
@@ -975,7 +1717,7 @@ export function Storefront({
         {view.v === 'home' && (
           <HomeSection
             lang={lang}
-            restaurantCount={RESTAURANTS.length}
+            restaurantCount={liveRestaurants.length}
             groceryCount={groceryCatalog.filter((x) => x.available).length}
             isSignedIn={Boolean(user)}
             onSelectRestaurants={() => navigate({ v: 'rests' })}
@@ -987,17 +1729,55 @@ export function Storefront({
 
         {/* RESTAURANTS VIEW */}
         {view.v === 'rests' && (
-          <div className="space-y-5 nm-fade-up">
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#092C68]">
-              {t('chooseRest')}
-            </h1>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-              {RESTAURANTS.map((r) => (
+          <div className="space-y-4 sm:space-y-5 nm-fade-up">
+            {/* Mobile Promo Banner + 2-Column Restaurant Grid */}
+            <MobilePromoBanner
+              variant="restaurant"
+              lang={lang}
+              storeSettings={storeSettings}
+              restaurantCount={liveRestaurants.length}
+              onAction={() => {
+                if (liveRestaurants[0]) {
+                  navigate({ v: 'shop', s: liveRestaurants[0].id });
+                }
+              }}
+            />
+
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#10254A] md:text-[#092C68]">
+                {t('chooseRest')}
+              </h1>
+              <span className="md:hidden text-xs font-bold text-[#777777] tabular-nums">
+                {countLabel(filteredMobileRestaurants.length, 'restaurant')}
+              </span>
+            </div>
+
+            {filteredMobileRestaurants.length === 0 ? (
+              <div className="md:hidden bg-white rounded-2xl border border-[#EADFCB] p-6 text-center text-sm text-[#777777]">
+                {t('nothing')}
+              </div>
+            ) : (
+              <MobileRestaurantGrid
+                lang={lang}
+                restaurants={filteredMobileRestaurants}
+                brokenImages={brokenImages}
+                onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+                onSelectRestaurant={(restId) => navigate({ v: 'shop', s: restId })}
+              />
+            )}
+
+            {/* Desktop Restaurant Cards (Unchanged) */}
+            <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+              {liveRestaurants.map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => navigate({ v: 'shop', s: r.id })}
-                  className="group bg-white border-2 border-[#FFD9AE] hover:border-[#FF8500] rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4"
+                  className={`group bg-white border-2 rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
+                    r.isOpen
+                      ? 'border-[#FFD9AE] hover:border-[#FF8500]'
+                      : 'border-red-200 bg-red-50/25 opacity-90'
+                  }`}
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     {r.logo && !brokenImages[`rest_${r.id}`] ? (
@@ -1006,7 +1786,9 @@ export function Storefront({
                         alt={shopName(r)}
                         referrerPolicy="no-referrer"
                         onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
-                        className="w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                        className={`w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0 ${
+                          r.isOpen ? '' : 'grayscale opacity-70'
+                        }`}
                       />
                     ) : (
                       <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] shrink-0">
@@ -1014,9 +1796,21 @@ export function Storefront({
                       </span>
                     )}
                     <div className="min-w-0">
-                      <div className="font-display text-lg font-bold text-[#092C68] truncate">
-                        {shopName(r)}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="font-display text-lg font-bold text-[#092C68] truncate">
+                          {shopName(r)}
+                        </div>
+                        {!r.isOpen && (
+                          <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[11px] font-bold">
+                            {lang === 'hi' ? 'अभी बंद है' : 'Closed'}
+                          </span>
+                        )}
                       </div>
+                      {r.description && (
+                        <p className="text-xs text-[#666666] truncate mt-0.5">
+                          {r.description}
+                        </p>
+                      )}
                       <div className="text-sm text-[#666666] mt-0.5 tabular-nums">
                         {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
                       </div>
@@ -1031,6 +1825,101 @@ export function Storefront({
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* CATEGORIES PAGE VIEW */}
+        {view.v === 'categories' && (
+          <CategoriesPageView
+            lang={lang}
+            groceryCategories={groceryCategories}
+            restaurantCategories={allCategories.filter((c) => c.scope === 'restaurant')}
+            restaurants={liveRestaurants}
+            brokenImages={brokenImages}
+            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+            onSelectCategory={(shopId, categoryName) =>
+              navigate({ v: 'shop', s: shopId, c: categoryName })
+            }
+          />
+        )}
+
+        {/* OFFERS PAGE VIEW */}
+        {view.v === 'offers' && (
+          <OffersPageView
+            lang={lang}
+            storeSettings={storeSettings}
+            discountedEntries={discountedEntries}
+            wishlistSet={wishlistSet}
+            cart={cart}
+            brokenImages={brokenImages}
+            localPhotos={localPhotos}
+            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+            onToggleWishlist={toggleWishlist}
+            onOpenPreview={(shopId, item, photo) => {
+              const pKey = `${shopId}:${item.id}`;
+              if (!photo) {
+                triggerPhotoPick(pKey);
+              } else {
+                setPreviewItem({ shopId, item, photo });
+              }
+            }}
+            onAdd={addToCart}
+            onChangeQty={changeQty}
+            onBrowseGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
+            onBrowseRestaurants={() => navigate({ v: 'rests' })}
+          />
+        )}
+
+        {/* WISHLIST PAGE VIEW */}
+        {view.v === 'wishlist' && (
+          <WishlistPageView
+            lang={lang}
+            entries={wishlistEntries}
+            cart={cart}
+            brokenImages={brokenImages}
+            localPhotos={localPhotos}
+            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+            onToggleWishlist={toggleWishlist}
+            onOpenPreview={(shopId, item, photo) => {
+              const pKey = `${shopId}:${item.id}`;
+              if (!photo) {
+                triggerPhotoPick(pKey);
+              } else {
+                setPreviewItem({ shopId, item, photo });
+              }
+            }}
+            onAdd={addToCart}
+            onChangeQty={changeQty}
+            onBrowseGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
+            onBrowseRestaurants={() => navigate({ v: 'rests' })}
+          />
+        )}
+
+        {/* SHOP NOT FOUND */}
+        {view.v === 'shop' && !currentShop && (
+          <div className="bg-white border-2 border-[#EADFCB] rounded-3xl p-8 text-center max-w-lg mx-auto my-8 shadow-sm space-y-4">
+            <h2 className="font-display text-xl font-bold text-[#092C68]">
+              {lang === 'hi' ? 'दुकान उपलब्ध नहीं है' : 'Shop currently unavailable'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate({ v: 'home' })}
+              className="px-5 py-2.5 rounded-xl bg-[#092C68] text-white text-sm font-bold cursor-pointer"
+            >
+              {lang === 'hi' ? 'होम पर वापस जाएँ' : 'Back to Home'}
+            </button>
+          </div>
+        )}
+
+        {/* CLOSED RESTAURANT NOTICE BANNER */}
+        {view.v === 'shop' && currentShop && currentShop.id !== 'grocery' && !currentShop.isOpen && (
+          <div className="mb-4 rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900 flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+            <span className="font-semibold">
+              {lang === 'hi'
+                ? `${shopName(currentShop)} अभी अस्थायी रूप से बंद है और ऑर्डर स्वीकार नहीं कर रहा है।`
+                : `${shopName(currentShop)} is currently closed and not accepting orders right now.`}
+            </span>
           </div>
         )}
 
@@ -1049,9 +1938,312 @@ export function Storefront({
           </div>
         )}
 
-        {/* SHOP CATEGORIES VIEW */}
+        {/* MOBILE MODERN SHOPPING INTERFACE (< 768px) */}
+        {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && (
+          <div className="md:hidden space-y-4 nm-fade-up">
+            {/* Restaurant Cover / Header Card (when viewing a Restaurant) */}
+            {currentShop.id !== 'grocery' && (
+              <div className="bg-white rounded-2xl border border-[#EADFCB] overflow-hidden shadow-sm">
+                {currentShop.coverImageUrl && !brokenImages[`mcover_${currentShop.id}`] && (
+                  <div className="w-full h-32 bg-[#FFF8F0] overflow-hidden">
+                    <img
+                      src={currentShop.coverImageUrl}
+                      alt={shopName(currentShop)}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setBrokenImages((p) => ({ ...p, [`mcover_${currentShop.id}`]: true }))
+                      }
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="p-3.5 flex items-center gap-3">
+                  {currentShop.logo && !brokenImages[`mlogo_${currentShop.id}`] ? (
+                    <img
+                      src={currentShop.logo}
+                      alt={shopName(currentShop)}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setBrokenImages((p) => ({ ...p, [`mlogo_${currentShop.id}`]: true }))
+                      }
+                      className="w-12 h-12 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-full bg-[#FFF8F0] text-[#FF8500] flex items-center justify-center shrink-0">
+                      <Utensils className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="font-display font-extrabold text-base text-[#10254A] truncate">
+                        {shopName(currentShop)}
+                      </h1>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          currentShop.isOpen
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {currentShop.isOpen
+                          ? lang === 'hi'
+                            ? 'खुला है'
+                            : 'Open'
+                          : lang === 'hi'
+                          ? 'बंद है'
+                          : 'Closed'}
+                      </span>
+                    </div>
+                    {(currentShop.description || currentShop.address) && (
+                      <p className="text-xs text-[#777777] truncate mt-0.5">
+                        {currentShop.description || currentShop.address}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Mobile Promotional Banner */}
+            <MobilePromoBanner
+              variant={currentShop.id === 'grocery' ? 'grocery' : 'restaurant'}
+              lang={lang}
+              storeSettings={storeSettings}
+              restaurantCount={liveRestaurants.length}
+              onAction={() => {
+                mobileProductsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+
+            {/* Custom Grocery List Collapsible Card (Preserved on Mobile Grocery) */}
+            {currentShop.id === 'grocery' && (
+              <div className="bg-white rounded-2xl border border-[#EADFCB] overflow-hidden shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileCustomBox((p) => !p)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
+                >
+                  <span className="font-display font-bold text-xs text-[#218838]">
+                    + {t('customTitle')}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#102D63]">
+                    {showMobileCustomBox
+                      ? lang === 'hi'
+                        ? 'बंद करें'
+                        : 'Hide'
+                      : lang === 'hi'
+                      ? 'लिखें'
+                      : 'Write List'}
+                  </span>
+                </button>
+                {showMobileCustomBox && (
+                  <div className="px-3.5 pb-3.5 pt-1 border-t border-[#EADFCB]">
+                    <p className="text-[11px] text-[#777777] mb-2">{t('customHint')}</p>
+                    <textarea
+                      value={customText}
+                      onChange={(e) => setCustomText(e.target.value)}
+                      placeholder={t('customPh')}
+                      rows={3}
+                      className="w-full p-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF8F0] text-sm text-[#10254A] outline-none focus:border-[#218838]"
+                    />
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#218838]">{customMsg}</span>
+                      <button
+                        type="button"
+                        onClick={handleAddCustomList}
+                        className="px-4 py-2 rounded-xl bg-[#218838] text-white text-xs font-bold cursor-pointer"
+                      >
+                        {t('customBtn')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Category Image Cards Grid (Old-style visual picker, without 'All' category) */}
+            {!view.c && !searchQuery.trim() ? (
+              <div ref={mobileProductsSectionRef} className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display font-extrabold text-base text-[#10254A]">
+                    {t('chooseCat')}
+                  </h2>
+                  <span className="text-xs font-bold text-[#777777] tabular-nums">
+                    {currentCategories.length}{' '}
+                    {lang === 'hi' ? 'कैटेगरी' : currentCategories.length === 1 ? 'category' : 'categories'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {currentCategories.map((cat) => {
+                    const catImage = currentShop.catImg?.[cat];
+                    const count = currentShop.menu.filter((m) => m.c === cat).length;
+                    const imgKey = `mcat_${currentShop.id}_${cat}`;
+                    const label = catName(cat, currentShop.id);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                        className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                      >
+                        {catImage && !brokenImages[imgKey] ? (
+                          <img
+                            src={catImage}
+                            alt={label}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                            }
+                            className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                          />
+                        ) : (
+                          <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                            {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
+                          </div>
+                        )}
+                        <div className="p-2.5 flex-1 flex flex-col justify-center">
+                          <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
+                            {label}
+                          </div>
+                          <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
+                            {countLabel(count, 'item')}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Selected Category / Search Section Header + Product Count */}
+                <div
+                  ref={mobileProductsSectionRef}
+                  className="flex items-center justify-between gap-2 pt-0.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {view.c && !searchQuery.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => navigate({ v: 'shop', s: currentShop.id })}
+                        aria-label={t('chooseCat')}
+                        className="px-2.5 py-1 rounded-xl bg-white border border-[#EADFCB] text-[#102D63] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                        <span>{lang === 'hi' ? 'कैटेगरी' : 'Categories'}</span>
+                      </button>
+                    )}
+                    <h2 className="font-display font-extrabold text-base text-[#10254A] truncate">
+                      {searchQuery.trim()
+                        ? lang === 'hi'
+                          ? `"${searchQuery.trim()}"`
+                          : `Results for "${searchQuery.trim()}"`
+                        : view.c
+                        ? catName(view.c, currentShop.id)
+                        : t('chooseCat')}
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold text-[#777777] tabular-nums shrink-0">
+                    {countLabel(
+                      mobileShopItems.length,
+                      currentShop.id === 'grocery' ? 'product' : 'dish'
+                    )}
+                  </span>
+                </div>
+
+                {/* Two-Column Mobile Product / Food Grid (Unchanged) */}
+                {mobileShopItems.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-2">
+                    <p className="text-sm font-medium text-[#777777]">{t('nothing')}</p>
+                    {hasActiveMobileFilter && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMobileFilter({
+                            inStockOnly: false,
+                            discountedOnly: false,
+                            sortBy: 'default',
+                          })
+                        }
+                        className="px-4 py-2 rounded-xl bg-[#102D63] text-white text-xs font-bold cursor-pointer"
+                      >
+                        {lang === 'hi' ? 'फ़िल्टर साफ़ करें' : 'Clear Filters'}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {mobileShopItems.map((m) => {
+                      const pKey = `${currentShop.id}:${m.id}`;
+                      const livePhoto =
+                        ('imageUrl' in m && m.imageUrl) || currentShop.photos[String(m.id)];
+                      const photo = localPhotos[pKey] || livePhoto;
+                      const itemKey = `${currentShop.id}|${m.id}`;
+                      const halfQty = cart[`${itemKey}|Half`] || 0;
+                      const fullQty = cart[`${itemKey}|Full`] || 0;
+                      const imgKey = `mitem_${pKey}`;
+                      const groceryState =
+                        currentShop.id === 'grocery' ? getGroceryItemState(m.id) : null;
+                      const foodState =
+                        currentShop.id !== 'grocery'
+                          ? getFoodItemState(currentShop.id, m.id)
+                          : null;
+                      const isAvailable =
+                        currentShop.id === 'grocery'
+                          ? Boolean(groceryState?.available)
+                          : Boolean(
+                              currentShop.isOpen &&
+                                (foodState ? foodState.available && foodState.enabled : true)
+                            );
+                      const stockNote = groceryState?.stockNote;
+
+                      return (
+                        <MobileProductCard
+                          key={m.id}
+                          lang={lang}
+                          shopId={currentShop.id}
+                          item={m}
+                          displayName={dishName(currentShop, m)}
+                          photo={photo}
+                          isBrokenImage={Boolean(brokenImages[imgKey])}
+                          isAvailable={isAvailable}
+                          isShopClosed={currentShop.id !== 'grocery' && !currentShop.isOpen}
+                          isWishlisted={wishlistSet.has(makeWishlistKey(currentShop.id, m.id))}
+                          halfQty={halfQty}
+                          fullQty={fullQty}
+                          stockNote={stockNote}
+                          halfLabel={t('half')}
+                          fullLabel={t('full')}
+                          priceTbdLabel={t('priceTBD')}
+                          addLabel={t('add')}
+                          onImageClick={() => {
+                            if (!photo || brokenImages[imgKey]) {
+                              triggerPhotoPick(pKey);
+                            } else {
+                              setPreviewItem({ shopId: currentShop.id, item: m, photo });
+                            }
+                          }}
+                          onImageError={() =>
+                            setBrokenImages((p) => ({ ...p, [imgKey]: true }))
+                          }
+                          onToggleWishlist={() => toggleWishlist(currentShop.id, m.id)}
+                          onAdd={(size) => addToCart(itemKey, size)}
+                          onChangeQty={(size, delta) => changeQty(`${itemKey}|${size}`, delta)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* DESKTOP SHOP CATEGORIES VIEW (>= 768px — Unchanged) */}
         {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && !view.c && !searchQuery.trim() && (
-          <div className="space-y-5">
+          <div className="hidden md:block space-y-5">
             {currentShop.id === 'grocery' && (
               <div className="bg-white border-2 border-[#3d7a3a] rounded-2xl p-4 sm:p-5">
                 <h2 className="font-display font-bold text-base text-[#0b2a6b]">
@@ -1109,7 +2301,7 @@ export function Storefront({
                     {catImage && !brokenImages[imgKey] ? (
                       <img
                         src={catImage}
-                        alt={catName(cat)}
+                        alt={catName(cat, currentShop.id)}
                         referrerPolicy="no-referrer"
                         onError={() => setBrokenImages((p) => ({ ...p, [imgKey]: true }))}
                         className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
@@ -1121,7 +2313,7 @@ export function Storefront({
                     )}
                     <div className="p-3.5 flex-1 flex flex-col justify-center">
                       <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
-                        {catName(cat)}
+                        {catName(cat, currentShop.id)}
                       </div>
                       <div className="text-xs sm:text-sm text-[#666666] mt-1">
                         {countLabel(count, 'item')}
@@ -1134,12 +2326,12 @@ export function Storefront({
           </div>
         )}
 
-        {/* ITEMS LIST / SEARCH RESULTS */}
+        {/* DESKTOP ITEMS LIST / SEARCH RESULTS (>= 768px — Unchanged) */}
         {view.v === 'shop' && currentShop && (view.c || searchQuery.trim()) && (
-          <div className="space-y-4">
+          <div className="hidden md:block space-y-4">
             {view.c && view.c !== 'ALL' && !searchQuery.trim() && (
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0b2a6b]">
-                {catName(view.c)}
+                {catName(view.c, currentShop.id)}
               </h2>
             )}
 
@@ -1151,15 +2343,33 @@ export function Storefront({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                 {filteredItems.map((m) => {
                   const pKey = `${currentShop.id}:${m.id}`;
-                  const photo = localPhotos[pKey] || currentShop.photos[String(m.id)];
+                  const livePhoto =
+                    ('imageUrl' in m && m.imageUrl) || currentShop.photos[String(m.id)];
+                  const photo = localPhotos[pKey] || livePhoto;
                   const itemKey = `${currentShop.id}|${m.id}`;
                   const halfQty = cart[`${itemKey}|Half`] || 0;
                   const fullQty = cart[`${itemKey}|Full`] || 0;
                   const imgKey = `item_${pKey}`;
                   const groceryState =
                     currentShop.id === 'grocery' ? getGroceryItemState(m.id) : null;
-                  const isAvailable = groceryState ? groceryState.available : true;
+                  const foodState =
+                    currentShop.id !== 'grocery'
+                      ? getFoodItemState(currentShop.id, m.id)
+                      : null;
+                  const isAvailable =
+                    currentShop.id === 'grocery'
+                      ? Boolean(groceryState?.available)
+                      : Boolean(
+                          currentShop.isOpen &&
+                            (foodState ? foodState.available && foodState.enabled : true)
+                        );
                   const stockNote = groceryState?.stockNote;
+                  const regularPrice =
+                    'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
+                  const discountPrice =
+                    'discountPrice' in m ? m.discountPrice : undefined;
+                  const description =
+                    'description' in m ? m.description : undefined;
 
                   return (
                     <div
@@ -1179,9 +2389,9 @@ export function Storefront({
                             setPreviewItem({ shopId: currentShop.id, item: m, photo });
                           }
                         }}
-                        className={`w-18 h-18 rounded-xl shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
+                        className={`w-20 h-20 rounded-xl shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
                           photo && !brokenImages[imgKey]
-                            ? 'bg-[#fff7ea]'
+                            ? 'bg-white border border-[#EADFCB]/80 p-1'
                             : 'border-2 border-dashed border-[#ff8a00] bg-[#fff3e0] text-[#ff8a00] text-[11px] font-semibold'
                         }`}
                       >
@@ -1189,11 +2399,12 @@ export function Storefront({
                           <img
                             src={photo}
                             alt={dishName(currentShop, m)}
+                            loading="lazy"
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
-                            className={`w-full h-full object-cover ${
+                            className={`w-full h-full object-contain rounded-lg ${
                               isAvailable ? '' : 'grayscale opacity-65'
                             }`}
                           />
@@ -1209,12 +2420,31 @@ export function Storefront({
                         <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
                           {dishName(currentShop, m)}
                         </div>
+                        {description && (
+                          <p className="text-[11px] text-[#666666] line-clamp-1 mt-0.5">
+                            {description}
+                          </p>
+                        )}
                         <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
-                          <span>
-                            {m.h
-                              ? m.u || ''
-                              : `${m.u ? `${m.u} · ` : ''}${m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}`}
-                          </span>
+                          {m.h ? (
+                            <span>{m.u || ''}</span>
+                          ) : (
+                            <>
+                              {m.u && <span>{m.u} ·</span>}
+                              {discountPrice !== undefined && discountPrice < regularPrice ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="text-[#092C68] font-bold">₹{discountPrice}</span>
+                                  <span className="line-through text-xs text-[#999999]">
+                                    ₹{regularPrice}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span>
+                                  {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
+                                </span>
+                              )}
+                            </>
+                          )}
                           {m.needsPriceReview && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -1234,7 +2464,13 @@ export function Storefront({
                         )}
                         {!isAvailable && (
                           <div className="text-xs font-bold text-red-700 mt-0.5">
-                            {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
+                            {currentShop.id !== 'grocery' && !currentShop.isOpen
+                              ? lang === 'hi'
+                                ? 'रेस्टोरेंट बंद है'
+                                : 'Restaurant Closed'
+                              : lang === 'hi'
+                              ? 'स्टॉक खत्म'
+                              : 'Out of Stock'}
                           </div>
                         )}
                       </div>
@@ -1318,9 +2554,9 @@ export function Storefront({
         onChange={handleFileChange}
       />
 
-      {/* Sticky Bottom Cart Bar */}
+      {/* Sticky Bottom Cart Bar — Desktop (>= 768px) */}
       {totals.n > 0 && (
-        <div className="fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#EADFCB] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,44,104,0.08)]">
+        <div className="hidden md:block fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#EADFCB] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,44,104,0.08)]">
           <button
             type="button"
             onClick={() => setShowCart(true)}
@@ -1333,6 +2569,62 @@ export function Storefront({
           </button>
         </div>
       )}
+
+      {/* Floating Cart Summary Pill above Mobile Bottom Nav (only when cart > 0) */}
+      {totals.n > 0 && (
+        <div className="md:hidden fixed left-3 right-3 bottom-[calc(68px+env(safe-area-inset-bottom))] z-30">
+          <button
+            type="button"
+            onClick={() => setShowCart(true)}
+            className="w-full h-11 px-4 rounded-2xl bg-[#102D63] hover:bg-[#173C78] text-white font-display font-bold text-xs flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(16,45,99,0.28)] cursor-pointer"
+          >
+            <span className="flex items-center gap-2 tabular-nums">
+              <ShoppingBag className="w-4 h-4 text-[#FFBF24] shrink-0" />
+              <span>
+                {countLabel(totals.n, 'item')} · ₹{totals.total}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#FFBF24]">
+              <span>{t('viewOrder')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Filter Sheet */}
+      <MobileFilterSheet
+        lang={lang}
+        open={showMobileFilter}
+        filterState={mobileFilter}
+        categories={currentShop ? currentCategories : undefined}
+        selectedCategory={view.v === 'shop' ? view.c : undefined}
+        catLabel={(c) => catName(c, currentShop?.id)}
+        onChangeFilter={setMobileFilter}
+        onSelectCategory={
+          currentShop
+            ? (cat) => navigate({ v: 'shop', s: currentShop.id, c: cat })
+            : undefined
+        }
+        onClose={() => setShowMobileFilter(false)}
+      />
+
+      {/* Mobile Fixed 5-Item Bottom Navigation Bar */}
+      <MobileBottomNav
+        lang={lang}
+        activeTab={activeMobileTab}
+        wishlistCount={wishlistKeys.length}
+        onSelectTab={(tab) => {
+          if (tab === 'home') navigate({ v: 'home' });
+          else if (tab === 'categories') navigate({ v: 'categories' });
+          else if (tab === 'offers') navigate({ v: 'offers' });
+          else if (tab === 'wishlist') navigate({ v: 'wishlist' });
+          else if (tab === 'account') {
+            if (user) onOpenAccount();
+            else onOpenLogin();
+          }
+        }}
+      />
 
       {/* Checkout / Cart Sheet Modal */}
       {showCart && (
@@ -1358,7 +2650,7 @@ export function Storefront({
             </div>
 
             {Object.entries(groupedCart).map(([sid, keys]) => {
-              const sh = SHOPS[sid as 'fv' | 'sw' | 'grocery'];
+              const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
               return (
                 <div key={sid} className="mb-3">
                   <div className="text-xs font-bold uppercase tracking-wider text-[#ff8a00] py-1">
@@ -1414,9 +2706,31 @@ export function Storefront({
                 <span>₹{totals.subtotal}</span>
               </div>
               <div className="flex justify-between text-[#7a6a5a] pb-2 border-b border-[#eadfce]">
-                <span>{t('delivery')}</span>
-                <span>₹{totals.delivery}</span>
+                <span className="flex items-center gap-1.5">
+                  <span>{t('delivery')}</span>
+                  {totals.deliverySummary.matchedAreaRule && !totals.deliverySummary.freeDeliveryApplied && (
+                    <span className="text-[11px] text-[#1685E8] font-semibold">
+                      ({totals.deliverySummary.matchedAreaRule.area})
+                    </span>
+                  )}
+                </span>
+                {totals.delivery === 0 ? (
+                  <span className="font-bold text-emerald-700">
+                    {lang === 'hi' ? 'फ्री डिलीवरी' : 'Free Delivery'}
+                  </span>
+                ) : (
+                  <span>₹{totals.delivery}</span>
+                )}
               </div>
+              {storeSettings.freeDeliveryThreshold > 0 &&
+                !totals.deliverySummary.freeDeliveryApplied &&
+                totals.subtotal > 0 && (
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    {lang === 'hi'
+                      ? `₹${Math.ceil(storeSettings.freeDeliveryThreshold - totals.subtotal)} और जोड़ें और फ्री डिलीवरी पाएं`
+                      : `Add ₹${Math.ceil(storeSettings.freeDeliveryThreshold - totals.subtotal)} more for Free Delivery`}
+                  </p>
+                )}
               <div className="flex justify-between font-display font-bold text-base text-[#0b2a6b] pt-1">
                 <span>{t('total')}</span>
                 <span>₹{totals.total}</span>
@@ -1574,12 +2888,21 @@ export function Storefront({
               </div>
             )}
 
+            {totals.deliverySummary.belowMinOrder && (
+              <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold">
+                {lang === 'hi'
+                  ? `न्यूनतम ऑर्डर ₹${storeSettings.minOrderAmount} है। ऑर्डर भेजने के लिए ₹${totals.deliverySummary.minOrderRemaining} का सामान और जोड़ें।`
+                  : `Minimum order amount is ₹${storeSettings.minOrderAmount}. Add ₹${totals.deliverySummary.minOrderRemaining} more to continue.`}
+              </div>
+            )}
+
             <button
               type="button"
               disabled={
                 sendingOrder ||
                 !storeSettings.orderingEnabled ||
-                unavailableCartKeys.length > 0
+                unavailableCartKeys.length > 0 ||
+                totals.deliverySummary.belowMinOrder
               }
               onClick={handleWhatsAppCheckout}
               className="w-full mt-3 py-3.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1606,37 +2929,87 @@ export function Storefront({
       )}
 
       {/* Photo Preview Modal */}
-      {previewItem && (
+      {previewItem && (() => {
+        const previewKey = `preview_${previewItem.shopId}_${previewItem.item.id}`;
+        const previewShop = liveShops[previewItem.shopId];
+        const previewAvail =
+          previewItem.shopId === 'grocery'
+            ? getGroceryItemState(previewItem.item.id).available
+            : Boolean(
+                previewShop?.isOpen &&
+                  (() => {
+                    const fs = getFoodItemState(previewItem.shopId, previewItem.item.id);
+                    return fs ? fs.available && fs.enabled : true;
+                  })()
+              );
+        const regularPrice =
+          'regularPrice' in previewItem.item
+            ? previewItem.item.regularPrice
+            : Number(previewItem.item.f ?? 0);
+        const discountPrice =
+          'discountPrice' in previewItem.item ? previewItem.item.discountPrice : undefined;
+        const previewDescription =
+          'description' in previewItem.item ? previewItem.item.description : undefined;
+
+        return (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-5"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPreviewItem(null);
           }}
         >
-          <div className="bg-white rounded-2xl max-w-sm w-full overflow-hidden p-4 text-center relative">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-5 text-center relative shadow-2xl">
             <button
               type="button"
               onClick={() => setPreviewItem(null)}
               aria-label="Close"
-              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer"
+              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-[#092C68]/85 hover:bg-[#092C68] text-white flex items-center justify-center cursor-pointer shadow-sm"
             >
               <X className="w-4 h-4" />
             </button>
-            <img
-              src={previewItem.photo}
-              alt={dishName(liveShops[previewItem.shopId], previewItem.item)}
-              referrerPolicy="no-referrer"
-              className="w-full aspect-square object-cover rounded-xl mb-3"
-            />
-            <div className="font-display font-bold text-base text-[#0b2a6b]">
-              {dishName(liveShops[previewItem.shopId], previewItem.item)}
+            <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-xl bg-[#FBF9F5] border border-[#EADFCB]/80 flex items-center justify-center p-3 mb-3 overflow-hidden">
+              {!brokenImages[previewKey] ? (
+                <img
+                  src={previewItem.photo}
+                  alt={dishName(previewShop || { id: previewItem.shopId }, previewItem.item)}
+                  referrerPolicy="no-referrer"
+                  onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
+                  className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
+                />
+              ) : (
+                <div className="py-10 px-4 text-center text-[#7a6a5a]">
+                  <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-[#FF8500]" />
+                  <p className="text-xs font-medium">
+                    {lang === 'hi' ? 'इमेज लोड नहीं हो सकी' : 'Preview image unavailable'}
+                  </p>
+                </div>
+              )}
             </div>
-            <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums">
-              {previewItem.item.h
-                ? `${t('half')} ₹${previewItem.item.h} · ${t('full')} ₹${previewItem.item.f}`
-                : previewItem.item.f !== null && previewItem.item.f !== undefined
-                ? `₹${previewItem.item.f}`
-                : t('priceTBD')}
+            <div className="font-display font-bold text-base sm:text-lg text-[#0b2a6b]">
+              {dishName(previewShop || { id: previewItem.shopId }, previewItem.item)}
+            </div>
+            {previewDescription && (
+              <p className="text-xs text-[#666666] mt-1 leading-relaxed">
+                {previewDescription}
+              </p>
+            )}
+            <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums flex items-center justify-center gap-2">
+              {previewItem.item.h ? (
+                <span>
+                  {`${t('half')} ₹${previewItem.item.h} · ${t('full')} ₹${previewItem.item.f}`}
+                </span>
+              ) : discountPrice !== undefined && discountPrice < regularPrice ? (
+                <>
+                  <span className="font-bold text-[#092C68]">₹{discountPrice}</span>
+                  <span className="line-through text-xs text-[#999999]">₹{regularPrice}</span>
+                </>
+              ) : (
+                <span>
+                  {previewItem.item.f !== null && previewItem.item.f !== undefined
+                    ? `₹${previewItem.item.f}`
+                    : t('priceTBD')}
+                </span>
+              )}
             </div>
             {previewItem.item.needsPriceReview && (
               <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
@@ -1649,10 +3022,15 @@ export function Storefront({
                 {previewItem.item.priceNote}
               </p>
             )}
-            {previewItem.shopId === 'grocery' &&
-            !getGroceryItemState(previewItem.item.id).available ? (
+            {!previewAvail ? (
               <div className="w-full mt-4 py-2.5 rounded-xl bg-red-100 text-red-700 font-display font-bold text-sm">
-                {lang === 'hi' ? 'अभी स्टॉक में उपलब्ध नहीं' : 'Currently Out of Stock'}
+                {previewItem.shopId !== 'grocery' && previewShop && !previewShop.isOpen
+                  ? lang === 'hi'
+                    ? 'यह रेस्टोरेंट अभी बंद है'
+                    : 'Restaurant Currently Closed'
+                  : lang === 'hi'
+                  ? 'अभी स्टॉक में उपलब्ध नहीं'
+                  : 'Currently Out of Stock'}
               </div>
             ) : (
               <button
@@ -1668,7 +3046,8 @@ export function Storefront({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* How To Order Modal */}
       {showHow && (

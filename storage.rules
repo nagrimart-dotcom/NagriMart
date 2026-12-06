@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedInVerified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isPrimarySuperAdmin() {
+      return isSignedInVerified()
+        && request.auth.token.email.lower() == 'sarvagyamishra70@gmail.com';
+    }
+
+    match /nagrimart/{folder}/{fileName} {
+      allow read: if true;
+      allow write: if isPrimarySuperAdmin()
+        && folder in ['grocery', 'restaurants', 'foods', 'categories']
+        && fileName.size() <= 160
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+      allow delete: if isPrimarySuperAdmin()
+        && folder in ['grocery', 'restaurants', 'foods', 'categories'];
+    }
+  }
+}

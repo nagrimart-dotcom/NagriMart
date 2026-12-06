@@ -1,6 +1,8 @@
 export const SUPER_ADMIN_EMAIL = 'sarvagyamishra70@gmail.com';
 
-// Protected baseline allowlist (normalized lowercase). Additional admins are managed live in Firestore `/admins`.
+export type AdminRole = 'super_admin' | 'staff';
+
+// Protected baseline allowlist (normalized lowercase). Additional staff/admins are managed live in Firestore `/admins`.
 export const ADMIN_ALLOWLIST: readonly string[] = [SUPER_ADMIN_EMAIL];
 
 const ADMIN_EMAIL_REGEX = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/;

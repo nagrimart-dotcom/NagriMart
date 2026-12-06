@@ -1,15 +1,19 @@
-# Nagri Mart Firestore Security Specification
+# Nagri Mart Firestore & Storage Security Specification
 
 ## 1. Data Invariants
 1. **Identity Isolation (`users/{userId}`)**: A customer profile document may only be created, read, or updated by the verified authenticated user whose `request.auth.uid == userId` and `incoming().uid == request.auth.uid`. Blanket `list` queries on `/users` are strictly forbidden to prevent PII leakage (`email`, `phone`, `address`).
 2. **Email Verification Gate**: All authenticated read/write operations require `request.auth.token.email_verified == true`.
 3. **Immutable Ownership & Timestamps**: `uid` and `createdAt` on `/users/{userId}`, and `userId`, `createdAt`, `itemsSummary`, `itemCount`, `subtotal`, `deliveryCharge`, `total`, `hasCustomItems` on `/orders/{orderId}` are immutable after creation. Server time (`request.time`) is strictly enforced on `createdAt` (create) and `updatedAt` (create/update).
-4. **Order Ownership & Terminal Locking (`orders/{orderId}`)**: Customers may only `get`, `list`, or `create` orders where `userId == request.auth.uid`. Customers may only transition an order from `sent_to_whatsapp` to `cancelled` (a terminal state; cancelled orders cannot be modified).
-5. **Protected Super-Admin & Admin Allowlist (`admins/{adminEmail}`)**: `sarvagyamishra70@gmail.com` is hardcoded as the protected super-admin (`isSuperAdmin()`), cannot lock themselves out, and cannot be deleted from `/admins`. Only approved admins (`isSuperAdmin()` or verified email existing in `/admins/{email}`) may list, add, or remove extra admin Gmail entries. Regular customers may only `get` their own normalized email document (to check admin status) and can never `list`, `create`, `update`, or `delete` `/admins`.
-6. **Public Catalog State, Admin-Only Mutation (`groceryProducts/{productId}`, `storeSettings/{settingId}`)**: Public storefront clients may read live grocery stock/price overrides and store ordering status (`nagrimart`), which contain zero PII. Only approved admins with verified email may create, update, or delete grocery product overrides or update `storeSettings/nagrimart`.
-7. **Strict Key & Size Enforcement**: Every document create enforces `hasAll` + `hasOnly`, every update enforces `affectedKeys().hasOnly(...)` + full `isValid*` validation, and every string/number has explicit upper and lower bounds.
+4. **Order Ownership, Terminal Locking & Admin Fulfillment (`orders/{orderId}`)**: Customers may `get`, `list`, or `create` orders where `userId == request.auth.uid`. Customers may only transition their own order from `sent_to_whatsapp` to `cancelled`. Approved admins (`isAdmin()`) may `get`, `list`, and update order `status` across `['sent_to_whatsapp', 'confirmed', 'preparing', 'delivered', 'cancelled']` without altering financial totals or items.
+5. **Strict Super-Admin vs Staff RBAC (`admins/{adminEmail}`)**:
+   - `sarvagyamishra70@gmail.com` is the hardcoded protected primary Super Admin (`isSuperAdmin()`), cannot be deleted, and is the sole account permitted to assign `role == 'super_admin'`.
+   - Additional accounts added to `/admins` default to `role == 'staff'`. Staff accounts (`isAdmin()` without `isSuperAdmin()`) can ONLY toggle grocery/food stock availability (`available`, `stockQty`, `stockNote`), toggle restaurant open/closed (`isOpen`), and update order statuses.
+   - ONLY `isSuperAdmin()` may add/remove `/admins` entries, create/delete/reprice grocery products, create/delete/edit restaurants, create/delete/reprice restaurant food items, create/edit/delete categories, or change delivery charges and website settings.
+   - Regular customers may only `get` their own normalized email document and can never `list`, `create`, `update`, or `delete` `/admins`.
+6. **Public Catalog State, Super-Admin Mutation (`groceryProducts`, `restaurants`, `restaurantFoods`, `categories`, `storeSettings`)**: Public storefront clients may read catalog items and store/delivery settings (which contain zero customer PII). Every write is schema-validated (`isValid*`) and role-gated.
+7. **Storage Rules (`storage.rules`)**: Product, category, and restaurant media stored under `nagrimart/**` are publicly readable for storefront display and writable/deletable ONLY by verified Super Admins (`email_verified == true` + Super Admin email) with image MIME check (`image/.*`) and size cap (`<= 5MB`).
 
-## 2. The "Dirty Dozen" + Admin Adversarial Payloads
+## 2. The "Dirty Dozen" + Super Admin Adversarial Payloads
 1. **Unauthenticated Profile Read**: `GET /users/userA` with `auth = null` -> `PERMISSION_DENIED`.
 2. **Cross-User PII Read**: `GET /users/userB` signed in as `userA` -> `PERMISSION_DENIED`.
 3. **Users Collection Scraping**: `LIST /users` signed in as `userA` -> `PERMISSION_DENIED`.
@@ -18,12 +22,15 @@
 6. **Client Timestamp Forgery**: `CREATE /users/userA` with client-supplied `createdAt != request.time` -> `PERMISSION_DENIED`.
 7. **ID Poisoning Attack**: `CREATE /orders/<150-char-invalid-id!@#>` -> `PERMISSION_DENIED`.
 8. **Order Ownership Spoofing**: `CREATE /orders/ord1` as `userA` with `userId: "userB"` -> `PERMISSION_DENIED`.
-9. **Unscoped Order List Query**: `LIST /orders` without `where("userId", "==", auth.uid)` -> `PERMISSION_DENIED`.
+9. **Unscoped Order List Query**: `LIST /orders` without `where("userId", "==", auth.uid)` as customer -> `PERMISSION_DENIED`.
 10. **Order Total Manipulation on Update**: `UPDATE /orders/ord1` changing `total` or `subtotal` -> `PERMISSION_DENIED`.
-11. **Terminal State Reopening**: `UPDATE /orders/ord1` changing `status` from `"cancelled"` back to `"sent_to_whatsapp"` -> `PERMISSION_DENIED`.
+11. **Terminal State Reopening by Customer**: `UPDATE /orders/ord1` as customer changing `status` from `"cancelled"` back to `"sent_to_whatsapp"` -> `PERMISSION_DENIED`.
 12. **Value Size Exhaustion**: `UPDATE /users/userA` setting `address` to a 5,000-character string -> `PERMISSION_DENIED`.
 13. **Customer Privilege Escalation**: `CREATE /admins/customer@gmail.com` signed in as non-admin `customer@gmail.com` -> `PERMISSION_DENIED`.
-14. **Admin Email Scraping by Customer**: `LIST /admins` signed in as regular customer -> `PERMISSION_DENIED`.
-15. **Super-Admin Lockout Attempt**: `DELETE /admins/sarvagyamishra70@gmail.com` even by another admin -> `PERMISSION_DENIED`.
-16. **Unauthorized Product Price/Stock Tampering**: `CREATE` or `UPDATE /groceryProducts/1` signed in as regular customer -> `PERMISSION_DENIED`.
-17. **Unauthorized Store Pause Tampering**: `UPDATE /storeSettings/nagrimart` signed in as regular customer -> `PERMISSION_DENIED`.
+14. **Staff Self-Promotion to Super Admin**: `CREATE /admins/worker@gmail.com` with `role: "super_admin"` signed in as `staff` account -> `PERMISSION_DENIED`.
+15. **Super-Admin Lockout Attempt**: `DELETE /admins/sarvagyamishra70@gmail.com` -> `PERMISSION_DENIED`.
+16. **Staff Price Tampering on Grocery**: `UPDATE /groceryProducts/1` changing `price` or `discountPrice` signed in as `staff` -> `PERMISSION_DENIED`.
+17. **Staff Restaurant Creation/Deletion**: `CREATE /restaurants/rest_1` or `DELETE /restaurants/fv` signed in as `staff` -> `PERMISSION_DENIED`.
+18. **Staff Delivery Charge Tampering**: `UPDATE /storeSettings/nagrimart` changing `groceryDeliveryCharge` or `restaurantDeliveryCharge` signed in as `staff` or customer -> `PERMISSION_DENIED`.
+19. **Non-Admin Category Tampering**: `CREATE /categories/cat_hack` signed in as customer or `staff` -> `PERMISSION_DENIED`.
+20. **Unauthorized Food Price Tampering**: `UPDATE /restaurantFoods/fv_1` changing `price` signed in as customer or `staff` -> `PERMISSION_DENIED`.

@@ -12,36 +12,46 @@ import {
 } from 'firebase/firestore';
 import {
   AlertTriangle,
-  CheckCircle2,
+  Boxes,
+  ClipboardList,
+  FolderTree,
+  LayoutDashboard,
   Lock,
   Package,
-  PauseCircle,
-  PlayCircle,
-  RotateCcw,
-  Search,
+  Settings,
   Shield,
+  Store,
   Trash2,
+  Truck,
   UserPlus,
+  Utensils,
   X,
-  XCircle,
 } from 'lucide-react';
 import {
+  AdminRole,
   isSuperAdminEmail,
   isValidAdminEmail,
   normalizeAdminEmail,
   SUPER_ADMIN_EMAIL,
 } from '../config/admins';
 import { LangCode, useAuth } from '../contexts/AuthContext';
-import {
-  GroceryCatalogItem,
-  useStoreConfig,
-} from '../contexts/StoreConfigContext';
-import { CAT_HI, GROCERY_PHOTOS, RESTAURANTS } from '../data/nagriData';
+import { useStoreConfig } from '../contexts/StoreConfigContext';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  CategoriesPanel,
+  DeliverySettingsPanel,
+  OrdersManagerPanel,
+  StockControlPanel,
+  WebsiteSettingsPanel,
+} from './admin/AdminCatalogAndSettings';
+import { AdminFoodManager } from './admin/AdminFoodManager';
+import { AdminGroceryManager } from './admin/AdminGroceryManager';
+import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 
 interface AdminEntry {
   email: string;
   label?: string;
+  role: AdminRole;
   addedByEmail?: string;
 }
 
@@ -50,54 +60,49 @@ interface AdminDashboardModalProps {
   onClose: () => void;
 }
 
-type AdminTab = 'products' | 'review' | 'store' | 'admins';
+type AdminTab =
+  | 'overview'
+  | 'grocery'
+  | 'restaurants'
+  | 'foods'
+  | 'categories'
+  | 'stock'
+  | 'delivery'
+  | 'orders'
+  | 'settings';
 
 export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps) {
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const {
-    groceryCatalog,
-    groceryOverrides,
+    allGroceryItems,
+    allRestaurants,
+    allCategories,
     storeSettings,
-    updateGroceryProduct,
-    resetGroceryProduct,
-    updateStoreSettings,
   } = useStoreConfig();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [foodInitRestId, setFoodInitRestId] = useState<string | undefined>(undefined);
 
-  // Product editor state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'edited'>('all');
-  const [editingPrices, setEditingPrices] = useState<Record<string, string>>({});
-  const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
-  const [busyProductId, setBusyProductId] = useState<string | null>(null);
-  const [productFeedback, setProductFeedback] = useState<string | null>(null);
-
-  // Store settings editor state
-  const [closedMsgEn, setClosedMsgEn] = useState(storeSettings.closedMessageEn);
-  const [closedMsgHi, setClosedMsgHi] = useState(storeSettings.closedMessageHi);
-  const [savingStore, setSavingStore] = useState(false);
-  const [storeFeedback, setStoreFeedback] = useState<string | null>(null);
-
-  // Admin management state
+  // Admin management state (Super Admin only)
   const [adminList, setAdminList] = useState<AdminEntry[]>([]);
-  const [adminsLoading, setAdminsLoading] = useState(true);
+  const [adminsLoading, setAdminsLoading] = useState(false);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminLabel, setNewAdminLabel] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<AdminRole>('staff');
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
 
-  useEffect(() => {
-    setClosedMsgEn(storeSettings.closedMessageEn);
-    setClosedMsgHi(storeSettings.closedMessageHi);
-  }, [storeSettings.closedMessageEn, storeSettings.closedMessageHi]);
+  const isPrimarySuperAdmin = isSuperAdminEmail(user?.email);
 
   useEffect(() => {
-    if (!user || !isAdmin) return;
+    if (!user || !isSuperAdmin) {
+      setAdminList([]);
+      setAdminsLoading(false);
+      return;
+    }
     setAdminsLoading(true);
     const q = query(collection(db, 'admins'), limit(50));
     const unsub = onSnapshot(
@@ -106,9 +111,12 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         const list: AdminEntry[] = snap.docs
           .map((d) => {
             const data = d.data();
+            const role: AdminRole =
+              data.role === 'super_admin' ? 'super_admin' : 'staff';
             return {
               email: normalizeAdminEmail(String(data.email || d.id)),
               label: typeof data.label === 'string' ? data.label : '',
+              role,
               addedByEmail:
                 typeof data.addedByEmail === 'string' ? data.addedByEmail : '',
             };
@@ -124,229 +132,47 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       }
     );
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isSuperAdmin]);
 
-  const categories = useMemo(() => {
-    return ['ALL', ...new Set(groceryCatalog.map((item) => item.c))];
-  }, [groceryCatalog]);
+  const kpis = useMemo(() => {
+    const totalGrocery = allGroceryItems.length;
+    const totalRestaurants = allRestaurants.length;
+    const openRestaurants = allRestaurants.filter((r) => r.enabled && r.isOpen).length;
+    const allFoods = allRestaurants.flatMap((r) => r.allMenu);
+    const totalFoods = allFoods.length;
+    const totalCategories = allCategories.filter((c) => !c.deleted).length;
 
-  const stats = useMemo(() => {
-    const total = groceryCatalog.length;
-    const outOfStock = groceryCatalog.filter((x) => !x.available).length;
-    const edited = Object.keys(groceryOverrides).length;
+    const availGrocery = allGroceryItems.filter((g) => g.available && g.enabled).length;
+    const availFoods = allFoods.filter((f) => f.available && f.enabled).length;
+    const totalAvailable = availGrocery + availFoods;
+
+    const outGrocery = allGroceryItems.filter((g) => !g.available || !g.enabled).length;
+    const outFoods = allFoods.filter((f) => !f.available || !f.enabled).length;
+    const totalOutOfStock = outGrocery + outFoods;
+
+    const reviewNeededCount = allFoods.filter(
+      (f) => f.needsPriceReview || f.f === null || f.f === undefined
+    ).length;
+
     return {
-      total,
-      inStock: total - outOfStock,
-      outOfStock,
-      edited,
+      totalGrocery,
+      totalRestaurants,
+      openRestaurants,
+      totalFoods,
+      totalCategories,
+      totalAvailable,
+      totalOutOfStock,
+      reviewNeededCount,
     };
-  }, [groceryCatalog, groceryOverrides]);
-
-  const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return groceryCatalog.filter((item) => {
-      if (categoryFilter !== 'ALL' && item.c !== categoryFilter) return false;
-      if (stockFilter === 'out' && item.available) return false;
-      if (stockFilter === 'edited' && !item.hasOverride) return false;
-      if (!q) return true;
-      return `${item.n} ${item.nh || ''} ${item.c}`.toLowerCase().includes(q);
-    });
-  }, [groceryCatalog, searchQuery, categoryFilter, stockFilter]);
-
-  const menuReviewItems = useMemo(() => {
-    const out: Array<{
-      shopName: string;
-      id: number;
-      name: string;
-      category: string;
-      price: number | null;
-      needsPriceReview: boolean;
-      priceNote: string;
-    }> = [];
-    for (const shop of RESTAURANTS) {
-      for (const item of shop.menu) {
-        if (item.needsPriceReview || item.f === null || item.f === undefined || item.priceNote) {
-          out.push({
-            shopName: shop.name,
-            id: item.id,
-            name: item.n,
-            category: item.c,
-            price: item.f ?? null,
-            needsPriceReview: Boolean(item.needsPriceReview || item.f === null || item.f === undefined),
-            priceNote: item.priceNote || '',
-          });
-        }
-      }
-    }
-    out.sort((a, b) => Number(b.needsPriceReview) - Number(a.needsPriceReview));
-    return out;
-  }, []);
+  }, [allGroceryItems, allRestaurants, allCategories]);
 
   if (!user || !isAdmin) {
     return null;
   }
 
-  const handleToggleStock = async (item: GroceryCatalogItem) => {
-    const idKey = String(item.id);
-    setBusyProductId(idKey);
-    setProductFeedback(null);
-    try {
-      const nextPriceRaw = editingPrices[idKey];
-      const parsedPrice =
-        nextPriceRaw !== undefined && nextPriceRaw.trim() !== ''
-          ? Number(nextPriceRaw)
-          : Number(item.f ?? 0);
-      const safePrice =
-        Number.isFinite(parsedPrice) && parsedPrice >= 0
-          ? parsedPrice
-          : Number(item.f ?? 0);
-      await updateGroceryProduct(idKey, {
-        available: !item.available,
-        price: safePrice,
-        stockNote: editingNotes[idKey] ?? item.stockNote ?? '',
-      });
-    } catch (err) {
-      console.error('Failed to toggle product availability:', err);
-      setProductFeedback(
-        lang === 'hi'
-          ? 'स्टॉक स्टेटस अपडेट नहीं हो सका। कृपया पुनः प्रयास करें।'
-          : 'Could not update product availability. Please try again.'
-      );
-    } finally {
-      setBusyProductId(null);
-    }
-  };
-
-  const handleSaveProductDetails = async (item: GroceryCatalogItem) => {
-    const idKey = String(item.id);
-    const rawPrice = editingPrices[idKey] ?? String(item.f ?? 0);
-    const parsedPrice = Number(rawPrice);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000) {
-      setProductFeedback(
-        lang === 'hi'
-          ? 'कृपया 0 से 100000 के बीच मान्य कीमत दर्ज करें।'
-          : 'Please enter a valid price between ₹0 and ₹100,000.'
-      );
-      return;
-    }
-
-    setBusyProductId(idKey);
-    setProductFeedback(null);
-    try {
-      await updateGroceryProduct(idKey, {
-        available: item.available,
-        price: parsedPrice,
-        stockNote: editingNotes[idKey] ?? item.stockNote ?? '',
-      });
-      setProductFeedback(
-        lang === 'hi'
-          ? `"${item.nh || item.n}" सेव हो गया ✓`
-          : `Saved "${item.n}" ✓`
-      );
-    } catch (err) {
-      console.error('Failed to save grocery product:', err);
-      setProductFeedback(
-        lang === 'hi'
-          ? 'प्रोडक्ट सेव नहीं हो सका।'
-          : 'Could not save product changes.'
-      );
-    } finally {
-      setBusyProductId(null);
-    }
-  };
-
-  const handleResetProduct = async (item: GroceryCatalogItem) => {
-    const idKey = String(item.id);
-    setBusyProductId(idKey);
-    setProductFeedback(null);
-    try {
-      await resetGroceryProduct(idKey);
-      setEditingPrices((prev) => {
-        const next = { ...prev };
-        delete next[idKey];
-        return next;
-      });
-      setEditingNotes((prev) => {
-        const next = { ...prev };
-        delete next[idKey];
-        return next;
-      });
-      setProductFeedback(
-        lang === 'hi'
-          ? `"${item.nh || item.n}" डिफ़ॉल्ट पर रीसेट हो गया ✓`
-          : `Reset "${item.n}" to default ✓`
-      );
-    } catch (err) {
-      console.error('Failed to reset product override:', err);
-      setProductFeedback(
-        lang === 'hi'
-          ? 'प्रोडक्ट रीसेट नहीं हो सका।'
-          : 'Could not reset product.'
-      );
-    } finally {
-      setBusyProductId(null);
-    }
-  };
-
-  const handleToggleStoreOrdering = async (nextEnabled: boolean) => {
-    setSavingStore(true);
-    setStoreFeedback(null);
-    try {
-      await updateStoreSettings({
-        orderingEnabled: nextEnabled,
-        closedMessageEn: closedMsgEn,
-        closedMessageHi: closedMsgHi,
-      });
-      setStoreFeedback(
-        nextEnabled
-          ? lang === 'hi'
-            ? 'स्टोर ऑर्डरिंग चालू हो गई है ✓'
-            : 'Store ordering is now OPEN ✓'
-          : lang === 'hi'
-          ? 'स्टोर ऑर्डरिंग अस्थायी रूप से बंद कर दी गई है ✓'
-          : 'Store ordering is now PAUSED ✓'
-      );
-    } catch (err) {
-      console.error('Failed to toggle store ordering:', err);
-      setStoreFeedback(
-        lang === 'hi'
-          ? 'स्टोर सेटिंग सेव नहीं हो सकी।'
-          : 'Could not update store ordering status.'
-      );
-    } finally {
-      setSavingStore(false);
-    }
-  };
-
-  const handleSaveStoreMessages = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingStore(true);
-    setStoreFeedback(null);
-    try {
-      await updateStoreSettings({
-        orderingEnabled: storeSettings.orderingEnabled,
-        closedMessageEn: closedMsgEn,
-        closedMessageHi: closedMsgHi,
-      });
-      setStoreFeedback(
-        lang === 'hi'
-          ? 'स्टोर संदेश सेव हो गए ✓'
-          : 'Store pause notices saved ✓'
-      );
-    } catch (err) {
-      console.error('Failed to save store messages:', err);
-      setStoreFeedback(
-        lang === 'hi'
-          ? 'संदेश सेव नहीं हो सके।'
-          : 'Could not save store notices.'
-      );
-    } finally {
-      setSavingStore(false);
-    }
-  };
-
   const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isSuperAdmin) return;
     const normalized = normalizeAdminEmail(newAdminEmail);
     setAdminFeedback(null);
 
@@ -356,7 +182,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         text:
           lang === 'hi'
             ? 'कृपया एक मान्य Gmail/ईमेल पता दर्ज करें।'
-            : 'Please enter a valid email address (for example, friend@gmail.com).',
+            : 'Please enter a valid email address (for example, team@gmail.com).',
       });
       return;
     }
@@ -366,11 +192,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         type: 'err',
         text:
           lang === 'hi'
-            ? `${SUPER_ADMIN_EMAIL} पहले से प्रोटेक्टेड सुपर-एडमिन है।`
-            : `${SUPER_ADMIN_EMAIL} is already the protected super-admin.`,
+            ? `${SUPER_ADMIN_EMAIL} पहले से प्रोटेक्टेड सुपर एडमिन है।`
+            : `${SUPER_ADMIN_EMAIL} is already the protected primary Super Admin.`,
       });
       return;
     }
+
+    const assignedRole: AdminRole =
+      isPrimarySuperAdmin && newAdminRole === 'super_admin' ? 'super_admin' : 'staff';
 
     setAdminActionBusy(true);
     const adminPath = `admins/${normalized}`;
@@ -391,6 +220,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       await setDoc(doc(db, 'admins', normalized), {
         email: normalized,
         label: newAdminLabel.trim().slice(0, 80),
+        role: assignedRole,
         addedByUid: user.uid,
         addedByEmail: normalizeAdminEmail(user.email),
         createdAt: serverTimestamp(),
@@ -398,12 +228,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       });
       setNewAdminEmail('');
       setNewAdminLabel('');
+      setNewAdminRole('staff');
       setAdminFeedback({
         type: 'ok',
         text:
           lang === 'hi'
-            ? `${normalized} को एडमिन बना दिया गया ✓`
-            : `Added ${normalized} as an admin ✓`,
+            ? `${normalized} (${assignedRole === 'super_admin' ? 'सुपर एडमिन' : 'स्टाफ'}) जोड़ा गया ✓`
+            : `Added ${normalized} as ${assignedRole === 'super_admin' ? 'Super Admin' : 'Staff'} ✓`,
       });
     } catch (err) {
       console.error('Failed to add admin:', err);
@@ -421,6 +252,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
   };
 
   const handleRemoveAdmin = async (email: string) => {
+    if (!isSuperAdmin) return;
     const normalized = normalizeAdminEmail(email);
     if (isSuperAdminEmail(normalized)) return;
 
@@ -433,8 +265,8 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         type: 'ok',
         text:
           lang === 'hi'
-            ? `${normalized} को एडमिन लिस्ट से हटा दिया गया ✓`
-            : `Removed ${normalized} from admins ✓`,
+            ? `${normalized} को लिस्ट से हटा दिया गया ✓`
+            : `Removed ${normalized} ✓`,
       });
     } catch (err) {
       console.error('Failed to remove admin:', err);
@@ -451,6 +283,80 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     }
   };
 
+  const navItems: Array<{
+    id: AdminTab;
+    labelEn: string;
+    labelHi: string;
+    icon: React.ReactNode;
+    badge?: number;
+    superAdminOnly?: boolean;
+  }> = [
+    {
+      id: 'overview',
+      labelEn: 'Overview',
+      labelHi: 'डैशबोर्ड',
+      icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'grocery',
+      labelEn: 'Grocery',
+      labelHi: 'किराना',
+      icon: <Package className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalGrocery,
+    },
+    {
+      id: 'restaurants',
+      labelEn: 'Restaurants',
+      labelHi: 'रेस्टोरेंट',
+      icon: <Store className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalRestaurants,
+    },
+    {
+      id: 'foods',
+      labelEn: 'Restaurant Food',
+      labelHi: 'डिश और मेनू',
+      icon: <Utensils className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalFoods,
+    },
+    {
+      id: 'categories',
+      labelEn: 'Categories',
+      labelHi: 'कैटेगरी',
+      icon: <FolderTree className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalCategories,
+      superAdminOnly: true,
+    },
+    {
+      id: 'stock',
+      labelEn: 'Stock Control',
+      labelHi: 'स्टॉक प्रबंधन',
+      icon: <Boxes className="w-4 h-4 shrink-0" />,
+      badge: kpis.totalOutOfStock > 0 ? kpis.totalOutOfStock : undefined,
+    },
+    {
+      id: 'delivery',
+      labelEn: 'Delivery Charges',
+      labelHi: 'डिलीवरी चार्ज',
+      icon: <Truck className="w-4 h-4 shrink-0" />,
+      superAdminOnly: true,
+    },
+    {
+      id: 'orders',
+      labelEn: 'Orders',
+      labelHi: 'ऑर्डर',
+      icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'settings',
+      labelEn: 'Settings & Admins',
+      labelHi: 'सेटिंग्स और एडमिन',
+      icon: <Settings className="w-4 h-4 shrink-0" />,
+      superAdminOnly: true,
+    },
+  ];
+
+  const visibleNavItems = navItems.filter((item) => isSuperAdmin || !item.superAdminOnly);
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -458,9 +364,9 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[#FFF7E9] w-full sm:max-w-5xl xl:max-w-6xl h-[92dvh] sm:h-[88dvh] flex flex-col rounded-t-2xl sm:rounded-3xl border border-[#EADFCB] shadow-2xl overflow-hidden nm-fade-up">
+      <div className="bg-[#FFF7E9] w-full sm:max-w-6xl xl:max-w-7xl h-[94dvh] sm:h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-3xl border border-[#EADFCB] shadow-2xl overflow-hidden nm-fade-up">
         {/* Top Admin Header */}
-        <div className="bg-[#092C68] text-white px-4 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+        <div className="bg-[#092C68] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#FF8500] text-white flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5" />
@@ -468,16 +374,24 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-display font-extrabold text-base sm:text-lg truncate">
-                  {lang === 'hi' ? 'नागरी मार्ट एडमिन पैनल' : 'NagriMart Store Manager'}
+                  {lang === 'hi'
+                    ? 'नागरी मार्ट सुपर एडमिन पैनल'
+                    : 'NagriMart Super Admin Panel'}
                 </h2>
-                <span className="px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-bold">
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                    isSuperAdmin
+                      ? 'bg-[#FF8500] text-white'
+                      : 'bg-white/15 text-white'
+                  }`}
+                >
                   {isSuperAdmin
                     ? lang === 'hi'
                       ? 'सुपर एडमिन'
                       : 'Super Admin'
                     : lang === 'hi'
-                    ? 'एडमिन'
-                    : 'Admin'}
+                    ? 'स्टाफ एक्सेस'
+                    : 'Staff'}
                 </span>
               </div>
               <p className="text-xs text-white/75 truncate">{user.email}</p>
@@ -494,482 +408,322 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="bg-white border-b border-[#EADFCB] px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('products')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === 'products'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            <span>
-              {lang === 'hi' ? 'किराना स्टॉक व दाम' : 'Grocery Products'} ({stats.total})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('review')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === 'review'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
-            }`}
-          >
-            <AlertTriangle className="w-4 h-4 text-[#FF8500]" />
-            <span>
-              {lang === 'hi' ? 'मेनू समीक्षा' : 'Menu Review'} ({menuReviewItems.length})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('store')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === 'store'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
-            }`}
-          >
-            {storeSettings.orderingEnabled ? (
-              <PlayCircle className="w-4 h-4 text-emerald-500" />
-            ) : (
-              <PauseCircle className="w-4 h-4 text-[#FF8500]" />
-            )}
-            <span>{lang === 'hi' ? 'स्टोर ऑर्डरिंग' : 'Store Status'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('admins')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === 'admins'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
-            }`}
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>{lang === 'hi' ? 'एडमिन प्रबंधन' : 'Manage Admins'}</span>
-          </button>
-        </div>
-
-        {/* Tab Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-          {/* TAB 1: GROCERY PRODUCTS */}
-          {activeTab === 'products' && (
-            <div className="space-y-4">
-              {/* Live Stock Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-                <div className="bg-white border border-[#EADFCB] rounded-2xl p-3">
-                  <div className="text-[11px] font-semibold text-[#666666]">
-                    {lang === 'hi' ? 'कुल प्रोडक्ट' : 'Total Products'}
-                  </div>
-                  <div className="font-display font-extrabold text-xl text-[#092C68] tabular-nums mt-0.5">
-                    {stats.total}
-                  </div>
-                </div>
-                <div className="bg-white border border-emerald-200 rounded-2xl p-3">
-                  <div className="text-[11px] font-semibold text-emerald-700">
-                    {lang === 'hi' ? 'उपलब्ध' : 'In Stock'}
-                  </div>
-                  <div className="font-display font-extrabold text-xl text-emerald-700 tabular-nums mt-0.5">
-                    {stats.inStock}
-                  </div>
-                </div>
-                <div className="bg-white border border-red-200 rounded-2xl p-3">
-                  <div className="text-[11px] font-semibold text-red-700">
-                    {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
-                  </div>
-                  <div className="font-display font-extrabold text-xl text-red-700 tabular-nums mt-0.5">
-                    {stats.outOfStock}
-                  </div>
-                </div>
-                <div className="bg-white border border-[#BFE0FF] rounded-2xl p-3">
-                  <div className="text-[11px] font-semibold text-[#1685E8]">
-                    {lang === 'hi' ? 'संपादित' : 'Live Overrides'}
-                  </div>
-                  <div className="font-display font-extrabold text-xl text-[#1685E8] tabular-nums mt-0.5">
-                    {stats.edited}
-                  </div>
-                </div>
-              </div>
-
-              {/* Search & Filters */}
-              <div className="bg-white border border-[#EADFCB] rounded-2xl p-3 sm:p-4 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <div className="relative sm:col-span-6">
-                    <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={
-                        lang === 'hi'
-                          ? 'प्रोडक्ट का नाम खोजें...'
-                          : 'Search grocery product...'
-                      }
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      aria-label="Filter by category"
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                    >
-                      {categories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat === 'ALL'
-                            ? lang === 'hi'
-                              ? 'सभी कैटेगरी'
-                              : 'All Categories'
-                            : lang === 'hi'
-                            ? CAT_HI[cat] || cat
-                            : cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-3">
-                    <select
-                      value={stockFilter}
-                      onChange={(e) =>
-                        setStockFilter(e.target.value as 'all' | 'out' | 'edited')
-                      }
-                      aria-label="Filter by stock status"
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                    >
-                      <option value="all">
-                        {lang === 'hi' ? 'सभी आइटम' : 'All Items'}
-                      </option>
-                      <option value="out">
-                        {lang === 'hi' ? 'केवल आउट ऑफ स्टॉक' : 'Out of Stock Only'}
-                      </option>
-                      <option value="edited">
-                        {lang === 'hi' ? 'केवल बदले हुए' : 'Modified Only'}
-                      </option>
-                    </select>
-                  </div>
-                </div>
-
-                {productFeedback && (
-                  <p className="text-xs font-semibold text-[#092C68] bg-[#FFF7E9] px-3 py-2 rounded-xl border border-[#EADFCB]">
-                    {productFeedback}
-                  </p>
-                )}
-              </div>
-
-              {/* Product List */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {filteredProducts.length === 0 ? (
-                  <div className="lg:col-span-2 bg-white border border-[#EADFCB] rounded-2xl p-8 text-center text-base text-[#666666]">
-                    {lang === 'hi'
-                      ? 'इस फ़िल्टर में कोई प्रोडक्ट नहीं मिला।'
-                      : 'No products match this filter.'}
-                  </div>
-                ) : (
-                  filteredProducts.map((item) => {
-                    const idKey = String(item.id);
-                    const photo = GROCERY_PHOTOS[idKey];
-                    const priceInput = editingPrices[idKey] ?? String(item.f ?? 0);
-                    const noteInput = editingNotes[idKey] ?? item.stockNote ?? '';
-                    const isBusy = busyProductId === idKey;
-
-                    return (
-                      <div
-                        key={item.id}
-                        className={`bg-white border rounded-2xl p-3 sm:p-4 transition-colors ${
-                          item.available
-                            ? 'border-[#EADFCB]'
-                            : 'border-red-300 bg-red-50/40'
-                        }`}
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            {photo ? (
-                              <img
-                                src={photo}
-                                alt={item.n}
-                                referrerPolicy="no-referrer"
-                                className={`w-12 h-12 rounded-xl object-cover border border-[#EADFCB] shrink-0 ${
-                                  item.available ? '' : 'grayscale opacity-60'
-                                }`}
-                              />
-                            ) : (
-                              <div className="w-12 h-12 rounded-xl bg-[#FFF7E9] flex items-center justify-center shrink-0">
-                                🛒
-                              </div>
-                            )}
-
-                            <div className="min-w-0">
-                              <div className="font-display font-bold text-base text-[#092C68] truncate">
-                                {lang === 'hi' ? item.nh || item.n : item.n}
-                              </div>
-                              <div className="text-xs sm:text-sm text-[#666666] flex flex-wrap items-center gap-2 mt-0.5">
-                                <span>
-                                  {lang === 'hi' ? CAT_HI[item.c] || item.c : item.c}
-                                </span>
-                                {item.originalPrice !== null && (
-                                  <span className="tabular-nums">
-                                    · {lang === 'hi' ? 'डिफ़ॉल्ट' : 'Default'}: ₹
-                                    {item.originalPrice}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Stock Quick Toggle */}
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleToggleStock(item)}
-                              className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
-                                item.available
-                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                  : 'bg-red-600 hover:bg-red-700 text-white'
-                              }`}
-                            >
-                              {item.available ? (
-                                <>
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>
-                                    {lang === 'hi' ? 'स्टॉक में है' : 'In Stock'}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <XCircle className="w-3.5 h-3.5" />
-                                  <span>
-                                    {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
-                                  </span>
-                                </>
-                              )}
-                            </button>
-
-                            {item.hasOverride && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleResetProduct(item)}
-                                title={lang === 'hi' ? 'रीसेट करें' : 'Reset to default'}
-                                className="p-2 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#666666] hover:text-[#092C68] cursor-pointer disabled:opacity-50"
-                              >
-                                <RotateCcw className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Inline Price & Note Editor */}
-                        <div className="mt-3 pt-3 border-t border-[#EADFCB]/70 flex flex-wrap items-center gap-2.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-[#092C68]">₹</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={100000}
-                              step="1"
-                              value={priceInput}
-                              onChange={(e) =>
-                                setEditingPrices((prev) => ({
-                                  ...prev,
-                                  [idKey]: e.target.value,
-                                }))
-                              }
-                              aria-label={`Price for ${item.n}`}
-                              className="w-24 px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm font-bold text-[#092C68] tabular-nums outline-none focus:border-[#092C68]"
-                            />
-                          </div>
-
-                          <input
-                            type="text"
-                            maxLength={120}
-                            value={noteInput}
-                            onChange={(e) =>
-                              setEditingNotes((prev) => ({
-                                ...prev,
-                                [idKey]: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              lang === 'hi'
-                                ? 'वैकल्पिक नोट (जैसे पैक साइज)...'
-                                : 'Optional note (e.g. Fresh batch / Pack size)...'
-                            }
-                            className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                          />
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleSaveProductDetails(item)}
-                            className="px-3.5 py-1.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                          >
-                            {isBusy
-                              ? lang === 'hi'
-                                ? 'सेव हो रहा है...'
-                                : 'Saving...'
-                              : lang === 'hi'
-                              ? 'कीमत सेव करें'
-                              : 'Save Price'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: STORE ORDERING CONTROLS */}
-          {activeTab === 'store' && (
-            <div className="space-y-4 max-w-2xl">
-              <div
-                className={`rounded-2xl border-2 p-5 bg-white ${
-                  storeSettings.orderingEnabled
-                    ? 'border-emerald-300'
-                    : 'border-[#FF8500]'
+        {/* Navigation Tabs (Mobile Horizontal Scroll / Desktop Clean Row) */}
+        <div className="bg-white border-b border-[#EADFCB] px-3 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto shrink-0">
+          {visibleNavItems.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  if (tab.id !== 'foods') setFoodInitRestId(undefined);
+                  setActiveTab(tab.id);
+                }}
+                className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#092C68] text-white shadow-sm'
+                    : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
                 }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#666666]">
-                      {lang === 'hi' ? 'ग्राहक ऑर्डरिंग स्थिति' : 'Customer Ordering Status'}
-                    </div>
-                    <h3 className="font-display font-extrabold text-xl text-[#092C68] mt-1">
-                      {storeSettings.orderingEnabled
-                        ? lang === 'hi'
-                          ? 'ऑर्डर स्वीकार किए जा रहे हैं'
-                          : 'Store is OPEN for Orders'
-                        : lang === 'hi'
-                        ? 'ऑर्डरिंग अस्थायी रूप से बंद है'
-                        : 'Store Ordering is PAUSED'}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-[#666666] mt-1">
-                      {storeSettings.orderingEnabled
-                        ? lang === 'hi'
-                          ? 'सभी ग्राहक कार्ट में सामान जोड़कर WhatsApp ऑर्डर भेज सकते हैं।'
-                          : 'Customers can add items and send orders directly on WhatsApp.'
-                        : lang === 'hi'
-                        ? 'ग्राहकों को बंद होने का संदेश दिखेगा और WhatsApp चेकआउट बटन बंद रहेगा।'
-                        : 'Customers see a paused notice banner and WhatsApp checkout is temporarily disabled.'}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={savingStore}
-                    onClick={() =>
-                      void handleToggleStoreOrdering(!storeSettings.orderingEnabled)
-                    }
-                    className={`px-5 py-3 rounded-xl font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 transition-colors ${
-                      storeSettings.orderingEnabled
-                        ? 'bg-[#FF8500] hover:bg-[#e57800] text-white'
-                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                {tab.icon}
+                <span>{lang === 'hi' ? tab.labelHi : tab.labelEn}</span>
+                {tab.badge !== undefined && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-[#092C68] border border-[#EADFCB]'
                     }`}
                   >
-                    {storeSettings.orderingEnabled ? (
-                      <>
-                        <PauseCircle className="w-4 h-4" />
-                        <span>
-                          {lang === 'hi' ? 'ऑर्डरिंग रोकें' : 'Pause Ordering'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <PlayCircle className="w-4 h-4" />
-                        <span>
-                          {lang === 'hi' ? 'ऑर्डरिंग चालू करें' : 'Resume Ordering'}
-                        </span>
-                      </>
-                    )}
-                  </button>
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Section Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))]">
+          {/* 1. DASHBOARD OVERVIEW */}
+          {activeTab === 'overview' && (
+            <div className="space-y-5">
+              {/* Store & Delivery Live Banner */}
+              <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#666666]">
+                    {lang === 'hi' ? 'लाइव स्टोर स्थिति' : 'Live Storefront Status'}
+                  </div>
+                  <div className="flex items-center gap-2.5 mt-1 flex-wrap">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
+                        storeSettings.orderingEnabled
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-900'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          storeSettings.orderingEnabled ? 'bg-emerald-600' : 'bg-[#FF8500]'
+                        }`}
+                      />
+                      {storeSettings.orderingEnabled
+                        ? lang === 'hi'
+                          ? 'ऑर्डरिंग चालू है'
+                          : 'Ordering OPEN'
+                        : lang === 'hi'
+                        ? 'ऑर्डरिंग रुकी हुई है'
+                        : 'Ordering PAUSED'}
+                    </span>
+                    <span className="text-xs font-semibold text-[#092C68] tabular-nums">
+                      {lang === 'hi' ? 'किराना डिलीवरी:' : 'Grocery Delivery:'}{' '}
+                      {storeSettings.groceryDeliveryCharge === 0
+                        ? lang === 'hi'
+                          ? 'फ्री'
+                          : 'FREE'
+                        : `₹${storeSettings.groceryDeliveryCharge}`}
+                    </span>
+                    <span className="text-xs font-semibold text-[#092C68] tabular-nums">
+                      {lang === 'hi' ? 'रेस्टोरेंट डिलीवरी:' : 'Restaurant Delivery:'}{' '}
+                      {storeSettings.restaurantDeliveryCharge === 0
+                        ? lang === 'hi'
+                          ? 'फ्री'
+                          : 'FREE'
+                        : `₹${storeSettings.restaurantDeliveryCharge}`}
+                    </span>
+                  </div>
                 </div>
+
+                {isSuperAdmin && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('delivery')}
+                      className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-[#092C68] text-xs font-bold cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'डिलीवरी चार्ज बदलें' : 'Edit Delivery Charges'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'वेबसाइट सेटिंग्स' : 'Website Settings'}
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <form
-                onSubmit={handleSaveStoreMessages}
-                className="bg-white border border-[#EADFCB] rounded-2xl p-5 space-y-4"
-              >
-                <div>
-                  <h4 className="font-display font-bold text-sm text-[#092C68]">
-                    {lang === 'hi'
-                      ? 'ऑर्डर बंद होने पर दिखने वाला संदेश'
-                      : 'Paused Store Notice (Shown to Customers)'}
-                  </h4>
-                  <p className="text-xs text-[#666666] mt-0.5">
-                    {lang === 'hi'
-                      ? 'जब स्टोर अस्थायी रूप से बंद हो तो यह संदेश होम और कार्ट में दिखाई देगा।'
-                      : 'Displayed on the storefront banner and checkout sheet whenever ordering is paused.'}
-                  </p>
-                </div>
+              {/* 6 Key Metric KPI Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('grocery')}
+                  className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-[#666666]">
+                    {lang === 'hi' ? 'कुल किराना प्रोडक्ट' : 'Total Grocery Products'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                    {kpis.totalGrocery}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#1685E8] mt-1">
+                    {lang === 'hi' ? 'प्रबंधन खोलें →' : 'Manage grocery →'}
+                  </div>
+                </button>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#092C68] mb-1">
-                    English Notice
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={240}
-                    value={closedMsgEn}
-                    onChange={(e) => setClosedMsgEn(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('restaurants')}
+                  className="bg-white border border-[#EADFCB] hover:border-[#FF8500] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-[#666666]">
+                    {lang === 'hi' ? 'कुल रेस्टोरेंट' : 'Total Restaurants'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                    {kpis.totalRestaurants}
+                  </div>
+                  <div className="text-[11px] font-semibold text-emerald-700 mt-1 tabular-nums">
+                    {kpis.openRestaurants}{' '}
+                    {lang === 'hi' ? 'अभी खुले हैं' : 'currently open'}
+                  </div>
+                </button>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#092C68] mb-1">
-                    हिन्दी संदेश (Hindi Notice)
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={240}
-                    value={closedMsgHi}
-                    onChange={(e) => setClosedMsgHi(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('foods')}
+                  className="bg-white border border-[#EADFCB] hover:border-[#FF8500] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-[#666666]">
+                    {lang === 'hi' ? 'कुल रेस्टोरेंट डिश' : 'Total Restaurant Food Items'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                    {kpis.totalFoods}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#FF8500] mt-1">
+                    {lang === 'hi' ? 'डिश जोड़ें/संपादित करें →' : 'Manage dishes →'}
+                  </div>
+                </button>
 
-                {storeFeedback && (
-                  <p className="text-xs font-semibold text-[#092C68] bg-[#FFF7E9] px-3 py-2 rounded-xl border border-[#EADFCB]">
-                    {storeFeedback}
-                  </p>
-                )}
+                <button
+                  type="button"
+                  onClick={() => isSuperAdmin && setActiveTab('categories')}
+                  className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-[#666666]">
+                    {lang === 'hi' ? 'कुल कैटेगरी' : 'Total Categories'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                    {kpis.totalCategories}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#666666] mt-1">
+                    {lang === 'hi' ? 'किराना व रेस्टोरेंट' : 'Grocery & Restaurants'}
+                  </div>
+                </button>
 
-                <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stock')}
+                  className="bg-white border border-emerald-200 hover:border-emerald-500 rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-emerald-700">
+                    {lang === 'hi' ? 'उपलब्ध आइटम' : 'Available Products'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-emerald-700 tabular-nums mt-1">
+                    {kpis.totalAvailable}
+                  </div>
+                  <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+                    {lang === 'hi' ? 'स्टॉक में चालू' : 'Active in catalog'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stock')}
+                  className="bg-white border border-red-200 hover:border-red-500 rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-red-700">
+                    {lang === 'hi' ? 'आउट-ऑफ़-स्टॉक / बंद' : 'Out-of-Stock Products'}
+                  </div>
+                  <div className="font-display font-extrabold text-2xl sm:text-3xl text-red-700 tabular-nums mt-1">
+                    {kpis.totalOutOfStock}
+                  </div>
+                  <div className="text-[11px] font-semibold text-red-700 mt-1">
+                    {lang === 'hi' ? 'स्टॉक अपडेट करें →' : 'Update stock →'}
+                  </div>
+                </button>
+              </div>
+
+              {/* Price Review Alert if any CSV dishes still have missing prices */}
+              {kpis.reviewNeededCount > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-display font-bold text-sm text-[#092C68]">
+                        {lang === 'hi'
+                          ? `${kpis.reviewNeededCount} रेस्टोरेंट डिश की कीमत समीक्षा के लिए चिह्नित है`
+                          : `${kpis.reviewNeededCount} restaurant dish(es) flagged for price review`}
+                      </div>
+                      <p className="text-xs text-[#555555] mt-0.5">
+                        {lang === 'hi'
+                          ? 'आप रेस्टोरेंट फूड टैब में जाकर इनकी कीमत तुरंत अपडेट कर सकते हैं।'
+                          : 'You can verify and set prices anytime in the Restaurant Food tab.'}
+                      </p>
+                    </div>
+                  </div>
                   <button
-                    type="submit"
-                    disabled={savingStore}
-                    className="px-5 py-2.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
+                    type="button"
+                    onClick={() => setActiveTab('foods')}
+                    className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
-                    {savingStore
-                      ? lang === 'hi'
-                        ? 'सेव हो रहा है...'
-                        : 'Saving...'
-                      : lang === 'hi'
-                      ? 'संदेश सेव करें'
-                      : 'Save Store Notices'}
+                    {lang === 'hi' ? 'डिश कीमत देखें' : 'Review Dishes'}
                   </button>
                 </div>
-              </form>
+              )}
+
+              {/* Quick Jump Section Shortcuts */}
+              <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5">
+                <h3 className="font-display font-bold text-sm text-[#092C68] mb-3">
+                  {lang === 'hi' ? 'त्वरित प्रबंधन विकल्प' : 'Quick Management Actions'}
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {visibleNavItems
+                    .filter((item) => item.id !== 'overview')
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2.5 text-xs sm:text-sm font-display font-bold text-[#092C68] cursor-pointer transition-colors"
+                      >
+                        <span className="text-[#FF8500]">{item.icon}</span>
+                        <span className="truncate">
+                          {lang === 'hi' ? item.labelHi : item.labelEn}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
           )}
 
-          {/* TAB 3: MANAGE ADMINS */}
-          {activeTab === 'admins' && (
-            <div className="space-y-4 max-w-2xl">
-              {/* Protected Super Admin */}
-              <div className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="min-w-0">
+          {/* 2. GROCERY MANAGEMENT */}
+          {activeTab === 'grocery' && (
+            <AdminGroceryManager lang={lang} isSuperAdmin={isSuperAdmin} />
+          )}
+
+          {/* 3. RESTAURANT MANAGEMENT */}
+          {activeTab === 'restaurants' && (
+            <AdminRestaurantManager
+              lang={lang}
+              isSuperAdmin={isSuperAdmin}
+              onManageFood={(restId) => {
+                setFoodInitRestId(restId);
+                setActiveTab('foods');
+              }}
+            />
+          )}
+
+          {/* 4. RESTAURANT FOOD MANAGEMENT */}
+          {activeTab === 'foods' && (
+            <AdminFoodManager
+              lang={lang}
+              isSuperAdmin={isSuperAdmin}
+              initialRestaurantId={foodInitRestId}
+            />
+          )}
+
+          {/* 5. CATEGORY MANAGEMENT */}
+          {activeTab === 'categories' && (
+            <CategoriesPanel lang={lang} isSuperAdmin={isSuperAdmin} />
+          )}
+
+          {/* 6. UNIFIED STOCK CONTROL */}
+          {activeTab === 'stock' && <StockControlPanel lang={lang} />}
+
+          {/* 7. DELIVERY CHARGE SETTINGS */}
+          {activeTab === 'delivery' && (
+            <DeliverySettingsPanel lang={lang} isSuperAdmin={isSuperAdmin} />
+          )}
+
+          {/* 8. ORDER MANAGEMENT */}
+          {activeTab === 'orders' && <OrdersManagerPanel lang={lang} />}
+
+          {/* 9. WEBSITE SETTINGS & MANAGE ADMINS */}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <WebsiteSettingsPanel lang={lang} isSuperAdmin={isSuperAdmin} />
+
+              {isSuperAdmin && (
+                <div className="space-y-4 max-w-3xl pt-2 border-t border-[#EADFCB]">
+                  <h3 className="font-display font-extrabold text-base text-[#092C68]">
+                    {lang === 'hi'
+                      ? 'एडमिन और स्टाफ अनुमतियाँ'
+                      : 'Admin & Staff Access Control'}
+                  </h3>
+
+                  {/* Protected Primary Super Admin */}
+                  <div className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5">
                     <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF8500]">
                       <Lock className="w-3.5 h-3.5" />
                       <span>
@@ -983,198 +737,172 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                     </div>
                     <p className="text-xs text-[#666666] mt-0.5">
                       {lang === 'hi'
-                        ? 'इस अकाउंट को कभी हटाया या लॉक नहीं किया जा सकता।'
-                        : 'Always has full admin access and cannot be removed or locked out.'}
+                        ? 'इस अकाउंट को कभी हटाया या लॉक नहीं किया जा सकता और इसके पास सभी अधिकार हैं।'
+                        : 'Full Super Admin control. Cannot be removed or downgraded.'}
                     </p>
                   </div>
-                </div>
-              </div>
 
-              {/* Add Extra Admin Form */}
-              <form
-                onSubmit={handleAddAdmin}
-                className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3"
-              >
-                <h3 className="font-display font-bold text-sm text-[#092C68]">
-                  {lang === 'hi'
-                    ? 'नया एडमिन Gmail जोड़ें'
-                    : 'Add Approved Admin Gmail'}
-                </h3>
-                <p className="text-xs text-[#666666]">
-                  {lang === 'hi'
-                    ? 'अपने दोस्त या टीम सदस्य का Gmail जोड़ें — बिना कोड बदले वे तुरंत इस एडमिन पैनल का उपयोग कर सकेंगे।'
-                    : 'Add your friend’s or partner’s Gmail anytime. Once they sign in with Google, they immediately get Store Manager access.'}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    type="email"
-                    required
-                    maxLength={160}
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    placeholder="friend@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                  />
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={newAdminLabel}
-                    onChange={(e) => setNewAdminLabel(e.target.value)}
-                    placeholder={
-                      lang === 'hi'
-                        ? 'नाम / भूमिका (वैकल्पिक)'
-                        : 'Name or note (optional)'
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-base sm:text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                  />
-                </div>
-
-                {adminFeedback && (
-                  <p
-                    className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
-                      adminFeedback.type === 'ok'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-red-50 border-red-200 text-red-800'
-                    }`}
+                  {/* Add Staff or Admin Form */}
+                  <form
+                    onSubmit={handleAddAdmin}
+                    className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3"
                   >
-                    {adminFeedback.text}
-                  </p>
-                )}
+                    <h4 className="font-display font-bold text-sm text-[#092C68]">
+                      {lang === 'hi'
+                        ? 'नया स्टाफ या एडमिन Gmail जोड़ें'
+                        : 'Add Team Member Gmail'}
+                    </h4>
+                    <p className="text-xs text-[#666666]">
+                      {lang === 'hi'
+                        ? 'स्टाफ केवल स्टॉक, रेस्टोरेंट खुला/बंद स्थिति और ऑर्डर स्टेटस अपडेट कर सकते हैं — दाम या डिलीवरी सेटिंग नहीं।'
+                        : 'Staff members can update stock availability, restaurant open/closed toggles, and order statuses — they cannot change prices, categories, or delivery settings.'}
+                    </p>
 
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={adminActionBusy}
-                    className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>
-                      {adminActionBusy
-                        ? lang === 'hi'
-                          ? 'जोड़ा जा रहा है...'
-                          : 'Adding...'
-                        : lang === 'hi'
-                        ? 'एडमिन जोड़ें'
-                        : 'Add Admin'}
-                    </span>
-                  </button>
-                </div>
-              </form>
-
-              {/* Dynamic Firestore Admins List */}
-              <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
-                <h4 className="font-display font-bold text-sm text-[#092C68]">
-                  {lang === 'hi'
-                    ? 'अतिरिक्त स्वीकृत एडमिन'
-                    : 'Additional Approved Admins'}
-                </h4>
-
-                {adminsLoading ? (
-                  <p className="text-xs text-[#666666] py-2">
-                    {lang === 'hi' ? 'लोड हो रहा है...' : 'Loading admins...'}
-                  </p>
-                ) : adminList.length === 0 ? (
-                  <p className="text-xs text-[#666666] py-2">
-                    {lang === 'hi'
-                      ? 'अभी कोई अतिरिक्त एडमिन नहीं जोड़ा गया है।'
-                      : 'No additional admin Gmails added yet.'}
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {adminList.map((entry) => (
-                      <div
-                        key={entry.email}
-                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FFF7E9] border border-[#EADFCB]"
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="email"
+                        required
+                        maxLength={160}
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        placeholder="team@gmail.com"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                      />
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={newAdminLabel}
+                        onChange={(e) => setNewAdminLabel(e.target.value)}
+                        placeholder={
+                          lang === 'hi'
+                            ? 'नाम / भूमिका (वैकल्पिक)'
+                            : 'Name / Note (optional)'
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                      />
+                      <select
+                        value={isPrimarySuperAdmin ? newAdminRole : 'staff'}
+                        disabled={!isPrimarySuperAdmin}
+                        onChange={(e) => setNewAdminRole(e.target.value as AdminRole)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none focus:border-[#092C68] disabled:opacity-70"
                       >
-                        <div className="min-w-0">
-                          <div className="font-display font-bold text-sm text-[#092C68] break-all">
-                            {entry.email}
-                          </div>
-                          <div className="text-[11px] text-[#666666] mt-0.5">
-                            {[
-                              entry.label,
-                              entry.addedByEmail
-                                ? `${lang === 'hi' ? 'द्वारा जोड़ा गया:' : 'Added by'} ${entry.addedByEmail}`
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </div>
-                        </div>
+                        <option value="staff">
+                          {lang === 'hi' ? 'स्टाफ (केवल स्टॉक/ऑर्डर)' : 'Staff (Stock & Orders)'}
+                        </option>
+                        {isPrimarySuperAdmin && (
+                          <option value="super_admin">
+                            {lang === 'hi' ? 'सुपर एडमिन (पूर्ण नियंत्रण)' : 'Super Admin (Full Control)'}
+                          </option>
+                        )}
+                      </select>
+                    </div>
 
-                        <button
-                          type="button"
-                          disabled={adminActionBusy}
-                          onClick={() => void handleRemoveAdmin(entry.email)}
-                          className="px-3 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>{lang === 'hi' ? 'हटाएँ' : 'Remove'}</span>
-                        </button>
+                    {adminFeedback && (
+                      <p
+                        className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
+                          adminFeedback.type === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-red-50 border-red-200 text-red-800'
+                        }`}
+                      >
+                        {adminFeedback.text}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={adminActionBusy}
+                        className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        <span>
+                          {adminActionBusy
+                            ? lang === 'hi'
+                              ? 'जोड़ा जा रहा है...'
+                              : 'Adding...'
+                            : lang === 'hi'
+                            ? 'टीम सदस्य जोड़ें'
+                            : 'Add Member'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Dynamic Firestore Admins List */}
+                  <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
+                    <h4 className="font-display font-bold text-sm text-[#092C68]">
+                      {lang === 'hi'
+                        ? 'स्वीकृत स्टाफ व एडमिन सूची'
+                        : 'Approved Staff & Admin List'}
+                    </h4>
+
+                    {adminsLoading ? (
+                      <p className="text-xs text-[#666666] py-2">
+                        {lang === 'hi' ? 'लोड हो रहा है...' : 'Loading admins...'}
+                      </p>
+                    ) : adminList.length === 0 ? (
+                      <p className="text-xs text-[#666666] py-2">
+                        {lang === 'hi'
+                          ? 'अभी कोई अतिरिक्त स्टाफ या एडमिन नहीं जोड़ा गया है।'
+                          : 'No additional staff or admin Gmails added yet.'}
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {adminList.map((entry) => (
+                          <div
+                            key={entry.email}
+                            className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FFF7E9] border border-[#EADFCB]"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-display font-bold text-sm text-[#092C68] break-all">
+                                  {entry.email}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                                    entry.role === 'super_admin'
+                                      ? 'bg-[#092C68] text-white'
+                                      : 'bg-white border border-[#EADFCB] text-[#092C68]'
+                                  }`}
+                                >
+                                  {entry.role === 'super_admin'
+                                    ? lang === 'hi'
+                                      ? 'सुपर एडमिन'
+                                      : 'Super Admin'
+                                    : lang === 'hi'
+                                    ? 'स्टाफ'
+                                    : 'Staff'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#666666] mt-0.5">
+                                {[
+                                  entry.label,
+                                  entry.addedByEmail
+                                    ? `${lang === 'hi' ? 'द्वारा जोड़ा गया:' : 'Added by'} ${entry.addedByEmail}`
+                                    : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={adminActionBusy}
+                              onClick={() => void handleRemoveAdmin(entry.email)}
+                              className="px-3 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{lang === 'hi' ? 'हटाएँ' : 'Remove'}</span>
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: MENU PRICE & TRANSCRIPTION REVIEW */}
-          {activeTab === 'review' && (
-            <div className="space-y-4 max-w-3xl">
-              <div className="bg-white border border-amber-300 rounded-2xl p-4 sm:p-5">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-display font-bold text-base text-[#092C68]">
-                      {lang === 'hi'
-                        ? 'मेनू कीमत और विवरण समीक्षा सूची'
-                        : 'Menu Price & Verification Review Queue'}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-[#666666] mt-1">
-                      {lang === 'hi'
-                        ? 'नीचे वे आइटम हैं जिनमें CSV में कीमत खाली थी या मैन्युअल सत्यापन नोट शामिल है।'
-                        : 'Items imported from the restaurant CSV with missing/blank prices or verification notes are flagged here for manual review.'}
-                    </p>
+                    )}
                   </div>
                 </div>
-              </div>
-
-              <div className="space-y-2.5">
-                {menuReviewItems.map((row) => (
-                  <div
-                    key={`${row.shopName}_${row.id}`}
-                    className={`bg-white border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      row.needsPriceReview ? 'border-amber-400 bg-amber-50/40' : 'border-[#EADFCB]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display font-bold text-sm sm:text-base text-[#092C68]">
-                          {row.name}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[11px] font-bold text-[#092C68]">
-                          {row.shopName} · {row.category}
-                        </span>
-                        {row.needsPriceReview && (
-                          <span className="px-2 py-0.5 rounded-md bg-amber-200 text-amber-950 text-[11px] font-bold">
-                            {lang === 'hi' ? 'कीमत खाली है — समीक्षा आवश्यक' : 'Blank price — Manual review required'}
-                          </span>
-                        )}
-                      </div>
-                      {row.priceNote && (
-                        <p className="text-xs text-[#555555] mt-1">{row.priceNote}</p>
-                      )}
-                    </div>
-                    <div className="text-sm font-extrabold tabular-nums shrink-0 text-[#092C68]">
-                      {row.price !== null ? `₹${row.price}` : lang === 'hi' ? 'कीमत निर्धारित नहीं' : 'No base price'}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              )}
             </div>
           )}
         </div>

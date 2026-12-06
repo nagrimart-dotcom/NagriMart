@@ -14,6 +14,13 @@ import { LogOut, X } from 'lucide-react';
 import { db } from '../firebase';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
 
+export type OrderStatus =
+  | 'sent_to_whatsapp'
+  | 'confirmed'
+  | 'preparing'
+  | 'delivered'
+  | 'cancelled';
+
 export interface SavedOrder {
   id: string;
   customerName: string;
@@ -25,7 +32,7 @@ export interface SavedOrder {
   deliveryCharge: number;
   total: number;
   hasCustomItems: boolean;
-  status: 'sent_to_whatsapp' | 'cancelled';
+  status: OrderStatus;
   createdAt?: Timestamp | null;
 }
 
@@ -73,6 +80,14 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         if (!active) return;
         const list: SavedOrder[] = snap.docs.map((d) => {
           const data = d.data();
+          const rawStatus = String(data.status || 'sent_to_whatsapp');
+          const status: OrderStatus =
+            rawStatus === 'confirmed' ||
+            rawStatus === 'preparing' ||
+            rawStatus === 'delivered' ||
+            rawStatus === 'cancelled'
+              ? rawStatus
+              : 'sent_to_whatsapp';
           return {
             id: d.id,
             customerName: String(data.customerName || ''),
@@ -84,7 +99,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
             deliveryCharge: Number(data.deliveryCharge || 0),
             total: Number(data.total || 0),
             hasCustomItems: Boolean(data.hasCustomItems),
-            status: data.status === 'cancelled' ? 'cancelled' : 'sent_to_whatsapp',
+            status,
             createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null,
           };
         });
@@ -340,13 +355,31 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                     </span>
                     <span
                       className={`text-xs font-semibold ${
-                        ord.status === 'cancelled' ? 'text-red-700' : 'text-[#3d7a3a]'
+                        ord.status === 'cancelled'
+                          ? 'text-red-700'
+                          : ord.status === 'delivered'
+                          ? 'text-emerald-700'
+                          : ord.status === 'preparing' || ord.status === 'confirmed'
+                          ? 'text-[#092C68]'
+                          : 'text-[#3d7a3a]'
                       }`}
                     >
                       {ord.status === 'cancelled'
                         ? lang === 'hi'
                           ? 'रद्द किया गया'
                           : 'Cancelled'
+                        : ord.status === 'delivered'
+                        ? lang === 'hi'
+                          ? 'डिलीवर हो गया'
+                          : 'Delivered'
+                        : ord.status === 'preparing'
+                        ? lang === 'hi'
+                          ? 'तैयार हो रहा है'
+                          : 'Preparing'
+                        : ord.status === 'confirmed'
+                        ? lang === 'hi'
+                          ? 'कन्फ़र्म हो गया'
+                          : 'Confirmed'
                         : lang === 'hi'
                         ? 'WhatsApp पर भेजा गया'
                         : 'Sent to WhatsApp'}
