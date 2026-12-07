@@ -1048,11 +1048,11 @@
       "description": "Public storefront display and approval metadata for sponsored restaurant dishes, banners, and featured restaurants.",
       "type": "object",
       "properties": {
-        "adId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
         "restaurantName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "restaurantNameHi": { "type": "string", "maxLength": 100 },
-        "foodDocId": { "type": "string", "maxLength": 80 },
+        "foodDocId": { "type": "string", "maxLength": 128 },
         "itemId": { "type": "string", "maxLength": 64 },
         "itemName": { "type": "string", "maxLength": 120 },
         "itemNameHi": { "type": "string", "maxLength": 120 },
@@ -1229,7 +1229,7 @@
       "description": "Advertising analytics counters isolated to Super Admin and owning restaurant.",
       "type": "object",
       "properties": {
-        "adId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
         "impressions": { "type": "integer" },
         "clicks": { "type": "integer" },

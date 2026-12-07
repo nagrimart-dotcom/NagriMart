@@ -240,21 +240,16 @@ export interface OfferEligibilityResult {
   discountAmount: number;
 }
 
+export const PREDEFINED_PLAN_IDS = [
+  'plan_basic',
+  'plan_standard',
+  'plan_premium',
+  'plan_trial',
+] as const;
+
+export type PredefinedPlanId = (typeof PREDEFINED_PLAN_IDS)[number];
+
 export const DEFAULT_AD_PRICING_PLANS: AdPricingPlan[] = [
-  {
-    planId: 'plan_trial',
-    planTier: 'trial',
-    durationDays: 7,
-    productSlots: 1,
-    label: 'Free Trial',
-    labelHi: 'फ्री ट्रायल',
-    description: '1 sponsored product slot for 7 days (once per restaurant).',
-    descriptionHi: '7 दिनों के लिए 1 प्रायोजित उत्पाद स्लॉट (प्रति रेस्टोरेंट केवल एक बार)।',
-    price: 0,
-    isTrial: true,
-    isActive: true,
-    sortOrder: 1,
-  },
   {
     planId: 'plan_basic',
     planTier: 'basic',
@@ -267,7 +262,7 @@ export const DEFAULT_AD_PRICING_PLANS: AdPricingPlan[] = [
     price: 199,
     isTrial: false,
     isActive: true,
-    sortOrder: 2,
+    sortOrder: 1,
   },
   {
     planId: 'plan_standard',
@@ -281,7 +276,7 @@ export const DEFAULT_AD_PRICING_PLANS: AdPricingPlan[] = [
     price: 349,
     isTrial: false,
     isActive: true,
-    sortOrder: 3,
+    sortOrder: 2,
   },
   {
     planId: 'plan_premium',
@@ -295,9 +290,36 @@ export const DEFAULT_AD_PRICING_PLANS: AdPricingPlan[] = [
     price: 599,
     isTrial: false,
     isActive: true,
+    sortOrder: 3,
+  },
+  {
+    planId: 'plan_trial',
+    planTier: 'trial',
+    durationDays: 7,
+    productSlots: 1,
+    label: 'Free Trial',
+    labelHi: 'फ्री ट्रायल',
+    description: '1 sponsored product slot for 7 days (once per restaurant).',
+    descriptionHi: '7 दिनों के लिए 1 प्रायोजित उत्पाद स्लॉट (प्रति रेस्टोरेंट केवल एक बार)।',
+    price: 0,
+    isTrial: true,
+    isActive: true,
     sortOrder: 4,
   },
 ];
+
+export function mapLegacyTierToPredefined(
+  tier: unknown,
+  isTrial: boolean,
+  slots: number,
+  price: number
+): 'trial' | 'basic' | 'standard' | 'premium' {
+  if (isTrial || tier === 'trial' || price === 0) return 'trial';
+  if (tier === 'basic' || tier === 'standard' || tier === 'premium') return tier;
+  if (slots >= 5) return 'premium';
+  if (slots >= 3) return 'standard';
+  return 'basic';
+}
 
 export function adHasPlacement(ad: SponsoredAd, placement: AdPlacement): boolean {
   if (ad.placement === placement) return true;
@@ -594,9 +616,6 @@ export interface AssignSubscriptionPayload {
   restaurantId: string;
   mode: SubscriptionHistoryAction;
   plan?: AdPricingPlan | null;
-  customPlanName?: string;
-  customPlanNameHi?: string;
-  customPlanTier?: SubscriptionPlanTier;
   durationDays?: number;
   allowedSlots?: number;
   startAtMs?: number;
@@ -605,11 +624,11 @@ export interface AssignSubscriptionPayload {
   paymentMethod?: SubscriptionPaymentMethod;
   transactionId?: string;
   adminNotes?: string;
-  allowTrialOverride?: boolean;
 }
 
 interface MarketingContextValue {
   adPricingPlans: AdPricingPlan[];
+  predefinedSubscriptionPlans: AdPricingPlan[];
   activePricingPlans: AdPricingPlan[];
   publicApprovedAds: SponsoredAd[];
   liveSponsoredAds: SponsoredAd[];
@@ -1146,9 +1165,28 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, [authReady, user]);
 
+  // Fixed 4 predefined subscription plans (Basic, Standard, Premium, Free Trial), hydrated with Firestore overrides
+  const predefinedSubscriptionPlans = useMemo<AdPricingPlan[]>(() => {
+    return DEFAULT_AD_PRICING_PLANS.map((def) => {
+      const fromDb =
+        adPricingPlans.find((p) => p.planId === def.planId) ||
+        adPricingPlans.find((p) => p.planTier === def.planTier);
+      if (!fromDb) return def;
+      return {
+        ...def,
+        durationDays: fromDb.durationDays,
+        productSlots: fromDb.productSlots,
+        price: fromDb.price,
+        description: fromDb.description !== undefined ? fromDb.description : def.description,
+        descriptionHi: fromDb.descriptionHi !== undefined ? fromDb.descriptionHi : def.descriptionHi,
+        isActive: fromDb.isActive,
+      };
+    });
+  }, [adPricingPlans]);
+
   const activePricingPlans = useMemo(
-    () => adPricingPlans.filter((p) => p.isActive),
-    [adPricingPlans]
+    () => predefinedSubscriptionPlans.filter((p) => p.isActive),
+    [predefinedSubscriptionPlans]
   );
 
   // Storefront live sponsored ads gated by both ad dates AND restaurant subscription state
@@ -1238,27 +1276,34 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     sortOrder?: number;
   }) => {
     if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
-    const planId = plan.planId ? plan.planId.trim() : makeCleanId(`plan_${plan.durationDays}d`);
-    const cleanSlots = Math.min(50, Math.max(1, Math.round(plan.productSlots ?? 1)));
-    const cleanPrice = Math.min(100000, Math.max(0, Number(plan.price) || 0));
-    const isTrial = Boolean(plan.isTrial || plan.planTier === 'trial');
-    const cleanTier = inferTier(plan.planTier, isTrial, cleanSlots, cleanPrice);
+    const resolvedDef =
+      DEFAULT_AD_PRICING_PLANS.find((d) => d.planId === plan.planId) ||
+      DEFAULT_AD_PRICING_PLANS.find((d) => d.planTier === plan.planTier);
+    if (!resolvedDef) {
+      throw new Error('Only Basic, Standard, Premium, and Free Trial plans are supported.');
+    }
+
+    const planId = resolvedDef.planId;
+    const cleanSlots = Math.min(50, Math.max(1, Math.round(plan.productSlots ?? resolvedDef.productSlots)));
+    const cleanPrice = resolvedDef.isTrial
+      ? 0
+      : Math.min(100000, Math.max(0, Number(plan.price) || 0));
 
     const payload: Record<string, unknown> = {
       planId,
-      planTier: cleanTier,
+      planTier: resolvedDef.planTier,
       durationDays: Math.min(365, Math.max(1, Math.round(plan.durationDays))),
       productSlots: cleanSlots,
-      label: plan.label.trim().slice(0, 60) || `${plan.durationDays} Days`,
-      ...(plan.labelHi?.trim() ? { labelHi: plan.labelHi.trim().slice(0, 60) } : {}),
+      label: resolvedDef.label,
+      labelHi: resolvedDef.labelHi || resolvedDef.label,
       ...(plan.description?.trim() ? { description: plan.description.trim().slice(0, 200) } : {}),
       ...(plan.descriptionHi?.trim()
         ? { descriptionHi: plan.descriptionHi.trim().slice(0, 200) }
         : {}),
       price: cleanPrice,
-      isTrial,
+      isTrial: resolvedDef.isTrial,
       isActive: Boolean(plan.isActive),
-      sortOrder: Math.min(100, Math.max(0, Math.round(plan.sortOrder ?? 10))),
+      sortOrder: resolvedDef.sortOrder,
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
@@ -1271,6 +1316,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAdPricingPlan = async (planId: string) => {
     if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    if ((PREDEFINED_PLAN_IDS as readonly string[]).includes(planId)) {
+      throw new Error('Predefined subscription plans cannot be deleted. You can disable them instead.');
+    }
     try {
       await deleteDoc(doc(db, 'adPricingPlans', planId));
     } catch (err) {
@@ -1292,13 +1340,40 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       : null;
 
     const alreadyUsedTrial = Boolean(existingSub?.freeTrialUsed || rest.freeTrialUsed);
+    const isLifecycleOnly =
+      payload.mode === 'deactivated' ||
+      payload.mode === 'reactivated' ||
+      payload.mode === 'cancelled';
+
+    // Resolve chosen predefined plan strictly from predefinedSubscriptionPlans when assigning/renewing/upgrading/downgrading
+    let resolvedPlan: AdPricingPlan | null = null;
+    if (!isLifecycleOnly) {
+      if (payload.plan) {
+        resolvedPlan =
+          predefinedSubscriptionPlans.find((p) => p.planId === payload.plan?.planId) ||
+          predefinedSubscriptionPlans.find((p) => p.planTier === payload.plan?.planTier) ||
+          null;
+      } else if (payload.mode === 'trial_activated') {
+        resolvedPlan = predefinedSubscriptionPlans.find((p) => p.isTrial) || null;
+      } else if (existingSub) {
+        const mappedTier = mapLegacyTierToPredefined(
+          existingSub.planTier,
+          existingSub.isTrial,
+          existingSub.allowedSlots,
+          existingSub.paymentAmount
+        );
+        resolvedPlan = predefinedSubscriptionPlans.find((p) => p.planTier === mappedTier) || null;
+      }
+      if (!resolvedPlan) {
+        resolvedPlan = predefinedSubscriptionPlans.find((p) => p.planTier === 'basic') || null;
+      }
+    }
+
     const requestedTrial = Boolean(
-      payload.mode === 'trial_activated' ||
-        payload.plan?.isTrial ||
-        payload.customPlanTier === 'trial'
+      !isLifecycleOnly && (payload.mode === 'trial_activated' || resolvedPlan?.isTrial)
     );
 
-    if (requestedTrial && alreadyUsedTrial && !payload.allowTrialOverride) {
+    if (requestedTrial && alreadyUsedTrial) {
       throw new Error('This restaurant has already used its one-time Free Trial.');
     }
 
@@ -1307,53 +1382,53 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     if (payload.mode === 'deactivated') nextStatus = 'deactivated';
     if (payload.mode === 'cancelled') nextStatus = 'cancelled';
 
-    const plan = payload.plan || null;
     const nextDuration = Math.min(
       365,
-      Math.max(1, Math.round(payload.durationDays ?? plan?.durationDays ?? existingSub?.durationDays ?? 7))
+      Math.max(
+        1,
+        Math.round(
+          isLifecycleOnly
+            ? existingSub?.durationDays ?? 7
+            : resolvedPlan?.durationDays ?? existingSub?.durationDays ?? 7
+        )
+      )
     );
     const nextSlots = Math.min(
       50,
-      Math.max(1, Math.round(payload.allowedSlots ?? plan?.productSlots ?? existingSub?.allowedSlots ?? 1))
+      Math.max(
+        1,
+        Math.round(
+          isLifecycleOnly
+            ? existingSub?.allowedSlots ?? 1
+            : resolvedPlan?.productSlots ?? existingSub?.allowedSlots ?? 1
+        )
+      )
     );
-    const nextIsTrial =
-      payload.mode === 'deactivated' ||
-      payload.mode === 'reactivated' ||
-      payload.mode === 'cancelled' ||
-      payload.mode === 'extended'
-        ? Boolean(existingSub?.isTrial && !plan)
-        : requestedTrial;
+    const nextIsTrial = isLifecycleOnly
+      ? Boolean(existingSub?.isTrial)
+      : Boolean(resolvedPlan?.isTrial);
 
     const nextPlanName = (
-      payload.customPlanName?.trim() ||
-      plan?.label ||
-      existingSub?.planName ||
-      'Custom Plan'
+      isLifecycleOnly
+        ? existingSub?.planName || 'Subscription'
+        : resolvedPlan?.label || existingSub?.planName || 'Basic Plan'
     ).slice(0, 80);
     const nextPlanNameHi = (
-      payload.customPlanNameHi?.trim() ||
-      plan?.labelHi ||
-      existingSub?.planNameHi ||
-      ''
+      isLifecycleOnly
+        ? existingSub?.planNameHi || ''
+        : resolvedPlan?.labelHi || existingSub?.planNameHi || ''
     ).slice(0, 80);
 
-    const nextAmount =
-      payload.paymentAmount !== undefined
-        ? Math.min(1000000, Math.max(0, Number(payload.paymentAmount) || 0))
-        : payload.mode === 'deactivated' ||
-          payload.mode === 'reactivated' ||
-          payload.mode === 'cancelled'
-        ? 0
-        : plan
-        ? plan.price
-        : existingSub?.paymentAmount ?? 0;
+    const nextAmount = isLifecycleOnly
+      ? 0
+      : nextIsTrial
+      ? 0
+      : Math.min(1000000, Math.max(0, Number(resolvedPlan?.price ?? existingSub?.paymentAmount ?? 0)));
 
-    const nextTier = inferTier(
-      payload.customPlanTier ?? plan?.planTier ?? (payload.plan ? undefined : existingSub?.planTier),
-      nextIsTrial,
-      nextSlots,
-      nextAmount
-    );
+    const nextTier = isLifecycleOnly
+      ? existingSub?.planTier || 'basic'
+      : resolvedPlan?.planTier ||
+        mapLegacyTierToPredefined(existingSub?.planTier, nextIsTrial, nextSlots, nextAmount);
 
     const nextStartMs =
       payload.startAtMs !== undefined
@@ -1397,10 +1472,14 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     const startTs = Timestamp.fromMillis(nextStartMs);
     const expiresTs = Timestamp.fromMillis(nextExpiresMs);
 
+    const resolvedPlanId = isLifecycleOnly
+      ? existingSub?.planId
+      : resolvedPlan?.planId || existingSub?.planId;
+
     const subDoc: Record<string, unknown> = {
       restaurantId: rest.id,
       restaurantName: rest.name.slice(0, 100),
-      ...(plan?.planId || existingSub?.planId ? { planId: plan?.planId || existingSub?.planId } : {}),
+      ...(resolvedPlanId ? { planId: resolvedPlanId } : {}),
       planName: nextPlanName,
       ...(nextPlanNameHi ? { planNameHi: nextPlanNameHi } : {}),
       planTier: nextTier,
@@ -1438,7 +1517,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       restaurantId: rest.id,
       restaurantName: rest.name.slice(0, 100),
       action: payload.mode,
-      ...(plan?.planId || existingSub?.planId ? { planId: plan?.planId || existingSub?.planId } : {}),
+      ...(resolvedPlanId ? { planId: resolvedPlanId } : {}),
       planName: nextPlanName,
       planTier: nextTier,
       isTrial: nextIsTrial,
@@ -1576,20 +1655,44 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       throw new Error('You can only sponsor dishes from your own restaurant menu.');
     }
 
+    const menuDish = rest.allMenu.find(
+      (item) =>
+        String(item.id) === String(payload.itemId) ||
+        (item.foodDocId && item.foodDocId === payload.foodDocId)
+    );
+    if (!menuDish) {
+      throw new Error('Selected dish was not found in your restaurant menu.');
+    }
+
     const adId = `sub_${payload.restaurantId}_slot_${slotIdx}`;
     const adRef = doc(db, 'sponsoredAds', adId);
-    const existingAdSnap = await getDoc(adRef);
     const metricsRef = doc(db, 'adMetrics', adId);
-    const existingMetricsSnap = await getDoc(metricsRef);
+
+    let existingAdSnap;
+    let existingMetricsSnap;
+    try {
+      [existingAdSnap, existingMetricsSnap] = await Promise.all([
+        getDoc(adRef),
+        getDoc(metricsRef),
+      ]);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `sponsoredAds/${adId}`);
+    }
 
     // Crucial: keep subscription expiry date unchanged when swapping or adding dishes!
     const exactExpiresTs = subSnap.data().expiresAt as Timestamp;
-    const startTs = existingAdSnap.exists()
+    const rawStartTs = existingAdSnap.exists()
       ? (existingAdSnap.data().startAt as Timestamp) || Timestamp.fromMillis(sub.startAtMs)
       : Timestamp.fromMillis(Math.min(Date.now(), sub.expiresAtMs - 60_000));
+    const startTs =
+      rawStartTs.toMillis() < exactExpiresTs.toMillis()
+        ? rawStartTs
+        : Timestamp.fromMillis(Math.min(sub.startAtMs, exactExpiresTs.toMillis() - 1000));
 
     const showFP = payload.showInFeaturedProducts !== false;
     const showTF = payload.showInTopFood !== false;
+    const safePlanId =
+      sub.planId && /^[a-zA-Z0-9_-]{1,64}$/.test(sub.planId) ? sub.planId : undefined;
 
     const adDoc: Record<string, unknown> = {
       adId,
@@ -1600,9 +1703,19 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       itemId: String(payload.itemId),
       itemName: payload.itemName.trim().slice(0, 120),
       ...(payload.itemNameHi?.trim() ? { itemNameHi: payload.itemNameHi.trim().slice(0, 120) } : {}),
-      ...(payload.itemPrice !== undefined ? { itemPrice: Number(payload.itemPrice) } : {}),
-      ...(payload.itemHalfPrice !== undefined ? { itemHalfPrice: Number(payload.itemHalfPrice) } : {}),
-      ...(payload.itemDiscountPrice !== undefined
+      ...(typeof payload.itemPrice === 'number' &&
+      Number.isFinite(payload.itemPrice) &&
+      payload.itemPrice >= 0
+        ? { itemPrice: Number(payload.itemPrice) }
+        : {}),
+      ...(typeof payload.itemHalfPrice === 'number' &&
+      Number.isFinite(payload.itemHalfPrice) &&
+      payload.itemHalfPrice >= 0
+        ? { itemHalfPrice: Number(payload.itemHalfPrice) }
+        : {}),
+      ...(typeof payload.itemDiscountPrice === 'number' &&
+      Number.isFinite(payload.itemDiscountPrice) &&
+      payload.itemDiscountPrice >= 0
         ? { itemDiscountPrice: Number(payload.itemDiscountPrice) }
         : {}),
       ...(payload.itemImageUrl?.trim()
@@ -1619,7 +1732,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       showInTopFood: showTF,
       showInFeaturedRestaurant: false,
       showInHomepageBanner: false,
-      ...(sub.planId ? { planId: sub.planId } : {}),
+      ...(safePlanId ? { planId: safePlanId } : {}),
       slotIndex: slotIdx,
       source: 'subscription_slot',
       durationDays: sub.durationDays,
@@ -1673,13 +1786,24 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
 
     const adId = `sub_${restaurantId}_slot_${slotIndex}`;
     const adRef = doc(db, 'sponsoredAds', adId);
-    const subSnap = await getDoc(doc(db, 'restaurantSubscriptions', restaurantId));
-    const existingAdSnap = await getDoc(adRef);
+    let subSnap;
+    let existingAdSnap;
+    try {
+      [subSnap, existingAdSnap] = await Promise.all([
+        getDoc(doc(db, 'restaurantSubscriptions', restaurantId)),
+        getDoc(adRef),
+      ]);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `sponsoredAds/${adId}`);
+    }
     if (!existingAdSnap.exists() || !subSnap.exists()) return;
 
     const sub = mapSubscriptionDoc(subSnap.id, subSnap.data() as Record<string, unknown>);
     if (!isSuperAdmin && getEffectiveSubscriptionStatus(sub, Date.now()) !== 'active') {
       throw new Error('Subscription is not active.');
+    }
+    if (!isSuperAdmin && (slotIndex < 1 || slotIndex > sub.allowedSlots)) {
+      throw new Error(`Slot ${slotIndex} exceeds your plan limit (${sub.allowedSlots} slots).`);
     }
 
     try {
@@ -2380,6 +2504,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     <MarketingContext.Provider
       value={{
         adPricingPlans,
+        predefinedSubscriptionPlans,
         activePricingPlans,
         publicApprovedAds,
         liveSponsoredAds,

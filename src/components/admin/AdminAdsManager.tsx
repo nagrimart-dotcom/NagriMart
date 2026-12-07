@@ -30,7 +30,6 @@ import {
 import {
   LiveRestaurant,
   LiveRestaurantFood,
-  SubscriptionPlanTier,
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { ImageUploadField } from './ImageUploadField';
@@ -58,14 +57,12 @@ function fromLocalDateTimeInput(val: string, fallbackMs: number): number {
 export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
   const { allRestaurants } = useStoreConfig();
   const {
-    adPricingPlans,
+    predefinedSubscriptionPlans,
     adminSponsoredAds,
     adBillingMap,
     adMetricsMap,
     nowMs,
-    initializeDefaultAdPricingPlans,
     saveAdPricingPlan,
-    deleteAdPricingPlan,
     createManualSponsoredAd,
     updateSponsoredAdAdmin,
     deleteSponsoredAdAdmin,
@@ -122,16 +119,12 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
   );
   const [manualActiveNow, setManualActiveNow] = useState(true);
 
-  // Pricing plan form state
+  // Pricing plan edit state (strictly limited to the 4 predefined plans)
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
-  const [planTier, setPlanTier] = useState<SubscriptionPlanTier>('basic');
+  const [editingPlanRef, setEditingPlanRef] = useState<AdPricingPlan | null>(null);
   const [planDays, setPlanDays] = useState('7');
   const [planSlots, setPlanSlots] = useState('1');
-  const [planLabel, setPlanLabel] = useState('');
-  const [planLabelHi, setPlanLabelHi] = useState('');
-  const [planPrice, setPlanPrice] = useState('');
-  const [planSortOrder, setPlanSortOrder] = useState('10');
-  const [planIsTrial, setPlanIsTrial] = useState(false);
+  const [planPrice, setPlanPrice] = useState('199');
   const [planActive, setPlanActive] = useState(true);
 
   const selectedManualRestaurant: LiveRestaurant | undefined = useMemo(
@@ -474,42 +467,39 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
   const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const days = Math.max(1, Math.round(Number(planDays) || 1));
+    if (!editingPlanRef) return;
+    const days = Math.max(1, Math.min(365, Math.round(Number(planDays) || 1)));
     const slots = Math.max(1, Math.min(50, Math.round(Number(planSlots) || 1)));
-    const priceNum = Math.max(0, Number(planPrice) || 0);
+    const priceNum = editingPlanRef.isTrial
+      ? 0
+      : Math.max(0, Math.min(100000, Number(planPrice) || 0));
     setBusyId('save_plan');
     setFeedback(null);
     try {
       await saveAdPricingPlan({
-        planId: editingPlanId || undefined,
-        planTier: planIsTrial ? 'trial' : planTier,
+        planId: editingPlanRef.planId,
+        planTier: editingPlanRef.planTier,
         durationDays: days,
         productSlots: slots,
-        label: planLabel.trim() || `${days} ${days === 1 ? 'Day' : 'Days'}`,
-        labelHi: planLabelHi.trim() || `${days} दिन`,
+        label: editingPlanRef.label,
+        labelHi: editingPlanRef.labelHi,
+        description: editingPlanRef.description,
+        descriptionHi: editingPlanRef.descriptionHi,
         price: priceNum,
-        isTrial: planIsTrial || planTier === 'trial',
+        isTrial: editingPlanRef.isTrial,
         isActive: planActive,
-        sortOrder: Number(planSortOrder) || 10,
+        sortOrder: editingPlanRef.sortOrder,
       });
       setEditingPlanId(null);
-      setPlanTier('basic');
-      setPlanDays('7');
-      setPlanSlots('1');
-      setPlanLabel('');
-      setPlanLabelHi('');
-      setPlanPrice('');
-      setPlanSortOrder('10');
-      setPlanIsTrial(false);
-      setPlanActive(true);
+      setEditingPlanRef(null);
       setFeedback({
         type: 'ok',
-        text: lang === 'hi' ? 'विज्ञापन प्लान सेव किया गया ✓' : 'Ad pricing plan saved ✓',
+        text: lang === 'hi' ? 'प्लान सेटिंग्स अपडेट की गईं ✓' : 'Plan settings updated ✓',
       });
     } catch {
       setFeedback({
         type: 'err',
-        text: lang === 'hi' ? 'प्लान सेव करने में त्रुटि।' : 'Failed to save pricing plan.',
+        text: lang === 'hi' ? 'प्लान सेव करने में त्रुटि।' : 'Failed to save plan settings.',
       });
     } finally {
       setBusyId(null);
@@ -518,14 +508,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
   const loadPlanForEdit = (plan: AdPricingPlan) => {
     setEditingPlanId(plan.planId);
-    setPlanTier(plan.planTier);
+    setEditingPlanRef(plan);
     setPlanDays(String(plan.durationDays));
     setPlanSlots(String(plan.productSlots));
-    setPlanLabel(plan.label);
-    setPlanLabelHi(plan.labelHi || '');
-    setPlanPrice(String(plan.price));
-    setPlanSortOrder(String(plan.sortOrder));
-    setPlanIsTrial(plan.isTrial);
+    setPlanPrice(plan.isTrial ? '0' : String(plan.price));
     setPlanActive(plan.isActive);
   };
 
@@ -546,7 +532,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
             <p className="text-xs text-[#666666] mt-0.5">
               {lang === 'hi'
                 ? 'रेस्टोरेंट के अनुरोध स्वीकृत करें, मैन्युअल विज्ञापन बनाएँ, प्लान की कीमतें बदलें और एनालिटिक्स देखें।'
-                : 'Approve restaurant ad requests, create manual placements, configure dynamic ad pricing plans, and track performance.'}
+                : 'Approve restaurant ad requests, create manual placements, configure subscription plans, and track performance.'}
             </p>
           </div>
         </div>
@@ -556,7 +542,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
             [
               ['ads', lang === 'hi' ? `विज्ञापन व अनुरोध (${analytics.total})` : `All Ads & Requests (${analytics.total})`],
               ['create', lang === 'hi' ? '+ नया विज्ञापन बनाएँ' : '+ Create Ad Manually'],
-              ['pricing', lang === 'hi' ? `कीमत प्लान (${adPricingPlans.length})` : `Ad Pricing Plans (${adPricingPlans.length})`],
+              ['pricing', lang === 'hi' ? `सब्सक्रिप्शन प्लान (${predefinedSubscriptionPlans.length})` : `Subscription Plans (${predefinedSubscriptionPlans.length})`],
               ['analytics', lang === 'hi' ? 'एनालिटिक्स और राजस्व' : 'Analytics & Revenue'],
             ] as Array<[AdsSubTab, string]>
           ).map(([id, label]) => (
@@ -1118,13 +1104,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           )}
 
           {/* Quick Duration Presets from Live Plans */}
-          {adPricingPlans.length > 0 && (
+          {predefinedSubscriptionPlans.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-xs font-bold text-[#092C68]">
-                {lang === 'hi' ? 'प्लान से अवधि व कीमत चुनें:' : 'Quick Fill from Ad Pricing Plans:'}
+                {lang === 'hi' ? 'प्लान से अवधि व कीमत चुनें:' : 'Quick Fill from Subscription Plans:'}
               </div>
               <div className="flex flex-wrap gap-2">
-                {adPricingPlans.map((p) => (
+                {predefinedSubscriptionPlans.map((p) => (
                   <button
                     key={p.planId}
                     type="button"
@@ -1228,161 +1214,93 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
         </form>
       )}
 
-      {/* TAB 3: DYNAMIC ADVERTISING PRICING PLANS */}
+      {/* TAB 3: FIXED 4 SUBSCRIPTION PLAN SETTINGS */}
       {subTab === 'pricing' && (
         <div className="space-y-4">
-          {adPricingPlans.length === 0 && (
-            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="font-display font-bold text-sm text-[#092C68]">
-                  {lang === 'hi'
-                    ? 'कोई विज्ञापन मूल्य प्लान नहीं मिला'
-                    : 'No dynamic ad pricing plans found in Firestore yet'}
-                </div>
-                <p className="text-xs text-[#555555] mt-0.5">
-                  {lang === 'hi'
-                    ? 'एक क्लिक में मानक प्लान (₹49 / ₹99 / ₹199 / ₹349 / ₹599) प्रारंभ करें या नीचे नया प्लान जोड़ें।'
-                    : 'Initialize standard durations (1 Day ₹49, 3 Days ₹99, 7 Days ₹199, 15 Days ₹349, 30 Days ₹599) or add custom plans below.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void initializeDefaultAdPricingPlans()}
-                className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold shrink-0 cursor-pointer"
-              >
-                {lang === 'hi' ? 'मानक प्लान जोड़ें' : 'Initialize Standard Plans'}
-              </button>
-            </div>
-          )}
+          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-2xl p-4 text-xs text-[#092C68]">
+            <strong>
+              {lang === 'hi'
+                ? '4 मानक प्लान: Basic, Standard, Premium और Free Trial'
+                : 'Predefined Plans Only: Basic, Standard, Premium & Free Trial'}
+            </strong>
+            <span className="text-[#555555] ml-1.5">
+              {lang === 'hi'
+                ? 'किसी भी प्लान की कीमत, अवधि, उत्पाद स्लॉट या सक्रिय स्थिति बदलने के लिए नीचे Edit पर क्लिक करें।'
+                : 'Click Edit on any plan card below to update price, duration, sponsored product slots, or availability.'}
+            </span>
+          </div>
 
-          {/* Add / Edit Plan Form */}
-          <form
-            onSubmit={handleSavePlan}
-            className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="font-display font-bold text-sm text-[#092C68]">
-                {editingPlanId
-                  ? lang === 'hi'
-                    ? 'मूल्य प्लान संपादित करें'
-                    : 'Edit Ad Pricing Plan'
-                  : lang === 'hi'
-                  ? 'नया विज्ञापन प्लान जोड़ें'
-                  : 'Add New Ad Pricing Plan'}
-              </h4>
-              {editingPlanId && (
+          {editingPlanId && editingPlanRef && (
+            <form
+              onSubmit={handleSavePlan}
+              className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-display font-bold text-sm text-[#092C68]">
+                  {lang === 'hi' ? 'प्लान संपादित करें:' : 'Edit Plan Settings:'}{' '}
+                  {lang === 'hi'
+                    ? editingPlanRef.labelHi || editingPlanRef.label
+                    : editingPlanRef.label}
+                </h4>
                 <button
                   type="button"
                   onClick={() => {
                     setEditingPlanId(null);
-                    setPlanDays('7');
-                    setPlanLabel('');
-                    setPlanLabelHi('');
-                    setPlanPrice('');
+                    setEditingPlanRef(null);
                   }}
                   className="text-xs font-bold text-[#666666] underline cursor-pointer"
                 >
-                  {lang === 'hi' ? 'नया जोड़ें' : 'Cancel Edit'}
+                  {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                 </button>
-              )}
-            </div>
+              </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'टियर' : 'Tier'}
-                </label>
-                <select
-                  value={planTier}
-                  onChange={(e) => {
-                    const t = e.target.value as SubscriptionPlanTier;
-                    setPlanTier(t);
-                    setPlanIsTrial(t === 'trial');
-                    if (t === 'trial') setPlanPrice('0');
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
-                >
-                  <option value="basic">Basic</option>
-                  <option value="standard">Standard</option>
-                  <option value="premium">Premium</option>
-                  <option value="trial">Free Trial</option>
-                  <option value="custom">Custom</option>
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                    {lang === 'hi' ? 'कीमत (₹)' : 'Price (₹)'}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    max={100000}
+                    disabled={editingPlanRef.isTrial}
+                    value={editingPlanRef.isTrial ? '0' : planPrice}
+                    onChange={(e) => setPlanPrice(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                    {lang === 'hi' ? 'अवधि (दिन)' : 'Duration (Days)'}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={365}
+                    value={planDays}
+                    onChange={(e) => setPlanDays(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                    {lang === 'hi' ? 'उत्पाद स्लॉट' : 'Allowed Product Slots'}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={50}
+                    value={planSlots}
+                    onChange={(e) => setPlanSlots(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'अवधि (दिन)' : 'Duration (Days)'}
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={365}
-                  value={planDays}
-                  onChange={(e) => setPlanDays(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'उत्पाद स्लॉट' : 'Product Slots'}
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={50}
-                  value={planSlots}
-                  onChange={(e) => setPlanSlots(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'लेबल (English)' : 'Label (English)'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={60}
-                  value={planLabel}
-                  onChange={(e) => setPlanLabel(e.target.value)}
-                  placeholder="7 Days"
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'लेबल (हिन्दी)' : 'Label (Hindi)'}
-                </label>
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={planLabelHi}
-                  onChange={(e) => setPlanLabelHi(e.target.value)}
-                  placeholder="7 दिन"
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'कीमत (₹)' : 'Price (₹)'}
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={100000}
-                  value={planPrice}
-                  onChange={(e) => setPlanPrice(e.target.value)}
-                  placeholder="199"
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
-                />
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
                   <input
                     type="checkbox"
@@ -1392,36 +1310,21 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   />
                   <span>{lang === 'hi' ? 'प्लान सक्रिय है' : 'Active Plan'}</span>
                 </label>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={planIsTrial}
-                    onChange={(e) => setPlanIsTrial(e.target.checked)}
-                    className="w-4 h-4 accent-[#092C68]"
-                  />
-                  <span>{lang === 'hi' ? 'फ्री ट्रायल' : 'One-Time Trial'}</span>
-                </label>
+
+                <button
+                  type="submit"
+                  disabled={busyId === 'save_plan'}
+                  className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {lang === 'hi' ? 'प्लान अपडेट करें' : 'Save Plan Settings'}
+                </button>
               </div>
+            </form>
+          )}
 
-              <button
-                type="submit"
-                disabled={busyId === 'save_plan'}
-                className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {editingPlanId
-                  ? lang === 'hi'
-                    ? 'प्लान अपडेट करें'
-                    : 'Update Plan'
-                  : lang === 'hi'
-                  ? 'प्लान जोड़ें'
-                  : 'Save Plan'}
-              </button>
-            </div>
-          </form>
-
-          {/* Existing Plans List */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {adPricingPlans.map((plan) => (
+          {/* Fixed 4 Predefined Plans Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {predefinedSubscriptionPlans.map((plan) => (
               <div
                 key={plan.planId}
                 className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
@@ -1467,23 +1370,14 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                       : 'Inactive'}
                   </button>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => loadPlanForEdit(plan)}
-                      className="px-2.5 py-1 rounded-lg border border-[#EADFCB] text-xs font-bold text-[#092C68] hover:bg-[#FFF7E9] cursor-pointer"
-                    >
-                      {lang === 'hi' ? 'बदलें' : 'Edit'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteAdPricingPlan(plan.planId)}
-                      className="p-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 cursor-pointer"
-                      aria-label="Delete plan"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadPlanForEdit(plan)}
+                    className="px-2.5 py-1 rounded-lg border border-[#EADFCB] text-xs font-bold text-[#092C68] hover:bg-[#FFF7E9] cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>{lang === 'hi' ? 'बदलें' : 'Edit'}</span>
+                  </button>
                 </div>
               </div>
             ))}

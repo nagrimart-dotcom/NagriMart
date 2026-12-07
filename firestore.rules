@@ -553,7 +553,7 @@ service cloud.firestore {
         ])
         && data.adId is string
         && data.adId == adId
-        && data.adId.size() <= 80
+        && data.adId.size() <= 128
         && isValidId(data.adId)
         && data.restaurantId is string
         && data.restaurantId.size() <= 64
@@ -562,7 +562,7 @@ service cloud.firestore {
         && data.restaurantName.size() >= 1
         && data.restaurantName.size() <= 100
         && (!('restaurantNameHi' in data) || (data.restaurantNameHi is string && data.restaurantNameHi.size() <= 100))
-        && (!('foodDocId' in data) || (data.foodDocId is string && data.foodDocId.size() <= 80 && isValidId(data.foodDocId)))
+        && (!('foodDocId' in data) || (data.foodDocId is string && data.foodDocId.size() <= 128 && isValidId(data.foodDocId)))
         && (!('itemId' in data) || (data.itemId is string && data.itemId.size() <= 64 && isValidId(data.itemId)))
         && (!('itemName' in data) || (data.itemName is string && data.itemName.size() <= 120))
         && (!('itemNameHi' in data) || (data.itemNameHi is string && data.itemNameHi.size() <= 120))
@@ -760,7 +760,7 @@ service cloud.firestore {
         ])
         && data.adId is string
         && data.adId == adId
-        && data.adId.size() <= 80
+        && data.adId.size() <= 128
         && isValidId(data.adId)
         && data.restaurantId is string
         && data.restaurantId.size() <= 64
@@ -1285,7 +1285,21 @@ service cloud.firestore {
     }
 
     match /sponsoredAds/{adId} {
-      allow get, list: if isSuperAdmin()
+      allow get: if isSuperAdmin()
+        || (resource != null && resource.data.approvalStatus == 'approved' && resource.data.isActive == true)
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId))
+        || (
+          resource == null
+          && isSignedIn()
+          && hasAdminDoc()
+          && isActiveAdminDoc()
+          && ('role' in adminDocData())
+          && adminDocData().role in ['restaurant', 'restaurant_owner']
+          && ('restaurantId' in adminDocData())
+          && isValidId(adminDocData().restaurantId)
+          && adId.matches('^sub_' + adminDocData().restaurantId + '_slot_[0-9]+$')
+        );
+      allow list: if isSuperAdmin()
         || (resource.data.approvalStatus == 'approved' && resource.data.isActive == true)
         || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
@@ -1307,7 +1321,9 @@ service cloud.firestore {
             && incoming().slotIndex <= activeSubDoc(incoming().restaurantId).data.allowedSlots
             && incoming().approvalStatus == 'approved'
             && incoming().expiresAt == activeSubDoc(incoming().restaurantId).data.expiresAt
-            && (!('foodDocId' in incoming()) || incoming().foodDocId.matches('^' + incoming().restaurantId + '_.*'))
+            && ('foodDocId' in incoming())
+            && ('itemId' in incoming())
+            && incoming().foodDocId.matches('^' + incoming().restaurantId + '_.*')
           )
           || (
             isRestaurantPartner(incoming().restaurantId)
@@ -1346,7 +1362,9 @@ service cloud.firestore {
             && incoming().slotIndex <= activeSubDoc(existing().restaurantId).data.allowedSlots
             && incoming().approvalStatus == 'approved'
             && incoming().expiresAt == activeSubDoc(existing().restaurantId).data.expiresAt
-            && (!('foodDocId' in incoming()) || incoming().foodDocId.matches('^' + existing().restaurantId + '_.*'))
+            && ('foodDocId' in incoming())
+            && ('itemId' in incoming())
+            && incoming().foodDocId.matches('^' + existing().restaurantId + '_.*')
           )
           || (
             isRestaurantPartner(existing().restaurantId)
@@ -1363,7 +1381,9 @@ service cloud.firestore {
     }
 
     match /sponsoredAdBilling/{adId} {
-      allow get, list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
+      allow get: if isSuperAdmin()
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId));
+      allow list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
         && isValidSponsoredAdBilling(incoming(), adId)
         && incoming().createdByUid == request.auth.uid
@@ -1401,7 +1421,20 @@ service cloud.firestore {
     }
 
     match /adMetrics/{adId} {
-      allow get, list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
+      allow get: if isSuperAdmin()
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId))
+        || (
+          resource == null
+          && isSignedIn()
+          && hasAdminDoc()
+          && isActiveAdminDoc()
+          && ('role' in adminDocData())
+          && adminDocData().role in ['restaurant', 'restaurant_owner']
+          && ('restaurantId' in adminDocData())
+          && isValidId(adminDocData().restaurantId)
+          && adId.matches('^sub_' + adminDocData().restaurantId + '_slot_[0-9]+$')
+        );
+      allow list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
         && isValidAdMetrics(incoming(), adId)
         && incoming().updatedAt == request.time
@@ -1530,7 +1563,9 @@ service cloud.firestore {
     }
 
     match /subscriptionHistory/{historyId} {
-      allow get, list: if isValidId(historyId)
+      allow get: if isValidId(historyId)
+        && (isSuperAdmin() || (resource != null && isRestaurantPartner(resource.data.restaurantId)));
+      allow list: if isValidId(historyId)
         && (isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId));
       allow create: if isValidId(historyId)
         && isSuperAdmin()

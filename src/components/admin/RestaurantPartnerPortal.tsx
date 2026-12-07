@@ -86,6 +86,32 @@ interface OwnerOrderRow {
   createdAtText: string;
 }
 
+function formatSlotError(err: unknown, lang: LangCode): string {
+  const fallback =
+    lang === 'hi'
+      ? 'प्रायोजित स्लॉट सेव करने में त्रुटि हुई।'
+      : 'Could not update sponsored product slot.';
+  if (!(err instanceof Error) || !err.message) return fallback;
+  const raw = err.message.trim();
+  let extracted = raw;
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        extracted = parsed.error.trim();
+      }
+    } catch {
+      extracted = raw;
+    }
+  }
+  if (/missing or insufficient permissions|permission-denied/i.test(extracted)) {
+    return lang === 'hi'
+      ? 'इस स्लॉट के लिए अनुमति नहीं है। कृपया अपनी सक्रिय सदस्यता और लॉगिन जांचें।'
+      : 'You do not have permission for this sponsored slot. Please verify your active subscription and try again.';
+  }
+  return extracted;
+}
+
 export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) {
   const {
     user,
@@ -102,7 +128,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     updateOrderStatus,
   } = useStoreConfig();
   const {
-    adPricingPlans,
+    activePricingPlans,
     myRestaurantAds,
     myRestaurantSubscription,
     subscriptionHistory,
@@ -288,22 +314,34 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     return map;
   }, [myRestaurantAds]);
 
-  // Sync default slot draft selections whenever saved slots load
+  // Sync default slot draft selections whenever saved slots or allowedSlots update
   useEffect(() => {
-    if (!allowedSlots) return;
     setSlotDrafts((prev) => {
-      const next = { ...prev };
+      const next: Record<number, { itemId: string; showFP: boolean; showTF: boolean }> = {};
       let changed = false;
       for (let i = 1; i <= allowedSlots; i += 1) {
         const existing = slotAdMap[i];
-        if (!next[i]) {
+        const prevDraft = prev[i];
+        if (!prevDraft) {
           next[i] = {
             itemId: existing?.itemId ? String(existing.itemId) : '',
             showFP: existing ? adHasPlacement(existing, 'featured_products') : true,
             showTF: existing ? adHasPlacement(existing, 'top_food') : true,
           };
           changed = true;
+        } else if (!prevDraft.itemId && existing?.itemId) {
+          next[i] = {
+            itemId: String(existing.itemId),
+            showFP: adHasPlacement(existing, 'featured_products'),
+            showTF: adHasPlacement(existing, 'top_food'),
+          };
+          changed = true;
+        } else {
+          next[i] = prevDraft;
         }
+      }
+      if (Object.keys(prev).length !== Object.keys(next).length) {
+        changed = true;
       }
       return changed ? next : prev;
     });
@@ -445,6 +483,17 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       return;
     }
 
+    if (slotIndex < 1 || slotIndex > allowedSlots) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? `आपका प्लान केवल ${allowedSlots} प्रायोजित स्लॉट की अनुमति देता है।`
+            : `All ${allowedSlots} sponsored slot(s) are already allocated under your current plan.`,
+      });
+      return;
+    }
+
     const existingSlotAd = slotAdMap[slotIndex];
     const draft = slotDrafts[slotIndex] || {
       itemId: existingSlotAd?.itemId ? String(existingSlotAd.itemId) : '',
@@ -497,17 +546,12 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         text:
           lang === 'hi'
             ? `स्लॉट #${slotIndex} पर "${chosenFood.nh || chosenFood.n}" सक्रिय किया गया ✓`
-            : `Slot #${slotIndex} updated with "${chosenFood.n}" (expiry date unchanged) ✓`,
+            : `Slot #${slotIndex} saved & live with "${chosenFood.n}" ✓`,
       });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text:
-          err instanceof Error
-            ? err.message
-            : lang === 'hi'
-            ? 'स्लॉट सेव करने में त्रुटि हुई।'
-            : 'Could not update sponsored product slot.',
+        text: formatSlotError(err, lang),
       });
     } finally {
       setSlotBusyIndex(null);
@@ -532,7 +576,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Could not update slot status.',
+        text: formatSlotError(err, lang),
       });
     } finally {
       setSlotBusyIndex(null);
@@ -1082,7 +1126,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           </div>
 
           {/* Available NagriMart Plans Preview (Read-only Reference) */}
-          {adPricingPlans.filter((p) => p.isActive).length > 0 && (
+          {activePricingPlans.length > 0 && (
             <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
               <div>
                 <h4 className="font-display font-extrabold text-sm text-[#092C68]">
@@ -1098,38 +1142,36 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {adPricingPlans
-                  .filter((p) => p.isActive)
-                  .map((plan) => (
-                    <div
-                      key={plan.planId}
-                      className="rounded-2xl border border-[#EADFCB] bg-[#FFF7E9] p-4 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display font-extrabold text-sm text-[#092C68]">
-                          {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
-                        </span>
-                        <span className="font-display font-extrabold text-lg text-[#FF8500] tabular-nums">
-                          ₹{plan.price}
-                        </span>
-                      </div>
-                      <div className="text-xs font-bold text-[#092C68] tabular-nums">
-                        {plan.durationDays} {lang === 'hi' ? 'दिन' : 'Days'} · {plan.productSlots}{' '}
-                        {lang === 'hi'
-                          ? 'प्रायोजित स्लॉट'
-                          : plan.productSlots === 1
-                          ? 'Sponsored Slot'
-                          : 'Sponsored Slots'}
-                      </div>
-                      {(plan.description || plan.descriptionHi) && (
-                        <p className="text-[11px] text-[#666666]">
-                          {lang === 'hi'
-                            ? plan.descriptionHi || plan.description
-                            : plan.description || plan.descriptionHi}
-                        </p>
-                      )}
+                {activePricingPlans.map((plan) => (
+                  <div
+                    key={plan.planId}
+                    className="rounded-2xl border border-[#EADFCB] bg-[#FFF7E9] p-4 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-extrabold text-sm text-[#092C68]">
+                        {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
+                      </span>
+                      <span className="font-display font-extrabold text-lg text-[#FF8500] tabular-nums">
+                        ₹{plan.price}
+                      </span>
                     </div>
-                  ))}
+                    <div className="text-xs font-bold text-[#092C68] tabular-nums">
+                      {plan.durationDays} {lang === 'hi' ? 'दिन' : 'Days'} · {plan.productSlots}{' '}
+                      {lang === 'hi'
+                        ? 'प्रायोजित स्लॉट'
+                        : plan.productSlots === 1
+                        ? 'Sponsored Slot'
+                        : 'Sponsored Slots'}
+                    </div>
+                    {(plan.description || plan.descriptionHi) && (
+                      <p className="text-[11px] text-[#666666]">
+                        {lang === 'hi'
+                          ? plan.descriptionHi || plan.description
+                          : plan.description || plan.descriptionHi}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -1565,8 +1607,22 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       : 'bg-red-50 border-red-200 text-red-800'
                   }`}
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  {feedback.type === 'ok' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                  )}
                   <span>{feedback.text}</span>
+                </div>
+              )}
+
+              {allowedSlots > 0 && usedSlotCount >= allowedSlots && (
+                <div className="px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span>
+                    {lang === 'hi'
+                      ? `आपके प्लान के सभी ${allowedSlots} प्रायोजित स्लॉट अभी उपयोग में हैं (उपलब्ध स्लॉट: 0)। अधिक उत्पाद जोड़ने के लिए नीचे किसी स्लॉट की डिश बदलें, रोकें, या प्लान अपग्रेड करें।`
+                      : `All ${allowedSlots} sponsored slot(s) are currently active (Available slots: 0). To promote another dish, swap or pause an existing slot below, or contact NagriMart to upgrade.`}
+                  </span>
                 </div>
               )}
 
