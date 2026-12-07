@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
+  Sparkles,
   Tag,
   User as UserIcon,
   Utensils,
@@ -34,6 +35,13 @@ import {
   STR,
 } from '../data/nagriData';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
+import {
+  adHasPlacement,
+  CartEvaluationEntry,
+  PromotionalOffer,
+  SponsoredAd,
+  useMarketing,
+} from '../contexts/MarketingContext';
 import {
   calculateDeliverySummary,
   GroceryCatalogItem,
@@ -162,7 +170,8 @@ export function Storefront({
   onOpenAccount,
   onOpenAdmin,
 }: StorefrontProps) {
-  const { user, profile, isAdmin, signOut, updateUserProfile } = useAuth();
+  const { user, profile, isAdmin, isSuperAdmin, isRestaurantAdmin, signOut, updateUserProfile } =
+    useAuth();
   const {
     groceryCatalog,
     looseGroceryCatalog,
@@ -176,6 +185,15 @@ export function Storefront({
     getLooseGroceryItemState,
     getFoodItemState,
   } = useStoreConfig();
+  const {
+    liveSponsoredAds,
+    activeCustomerOffers,
+    trackAdImpression,
+    trackAdClick,
+    recordSponsoredOrderAttribution,
+    evaluateOfferForCart,
+    redeemOfferForOrder,
+  } = useMarketing();
   const [view, setView] = useState<ViewState>(() =>
     typeof window !== 'undefined' ? parsePathToView(window.location.pathname) : { v: 'home' }
   );
@@ -230,6 +248,12 @@ export function Storefront({
   });
   const [showMobileFilter, setShowMobileFilter] = useState(false);
   const [showMobileCustomBox, setShowMobileCustomBox] = useState(false);
+  const [appliedOfferId, setAppliedOfferId] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponFeedback, setCouponFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickKeyRef = useRef<string | null>(null);
@@ -612,6 +636,36 @@ export function Storefront({
     };
   };
 
+  const cartEvalEntries = useMemo<CartEvaluationEntry[]>(() => {
+    const out: CartEvaluationEntry[] = [];
+    for (const [k, qty] of Object.entries(cart)) {
+      if (qty <= 0) continue;
+      const [sid, id] = k.split('|');
+      const info = getItemInfo(k);
+      if (info.custom) continue;
+      const resolvedItemId = looseCartMeta[id]?.productId || id;
+      out.push({
+        shopId: sid,
+        itemId: String(resolvedItemId),
+        lineTotal: Math.round(info.price * qty * 100) / 100,
+      });
+    }
+    return out;
+  }, [cart, customItems, looseCartMeta, lang, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
+
+  const appliedOffer = useMemo(
+    () =>
+      appliedOfferId
+        ? activeCustomerOffers.find((o) => o.offerId === appliedOfferId) || null
+        : null,
+    [activeCustomerOffers, appliedOfferId]
+  );
+
+  const offerEvaluation = useMemo(
+    () => (appliedOffer ? evaluateOfferForCart(appliedOffer, cartEvalEntries) : null),
+    [appliedOffer, evaluateOfferForCart, cartEvalEntries]
+  );
+
   const totals = useMemo(() => {
     let n = 0;
     let rawSubtotal = 0;
@@ -628,6 +682,10 @@ export function Storefront({
       }
     }
     const subtotal = Math.round(rawSubtotal * 100) / 100;
+    const discount =
+      offerEvaluation && offerEvaluation.eligible
+        ? Math.min(subtotal, offerEvaluation.discountAmount)
+        : 0;
     const deliverySummary = calculateDeliverySummary({
       subtotal,
       hasItems: n > 0,
@@ -636,10 +694,14 @@ export function Storefront({
       locality: customerLocality || profile?.locality || '',
       settings: storeSettings,
     });
-    const total = Math.round((subtotal + deliverySummary.deliveryCharge) * 100) / 100;
+    const total = Math.max(
+      0,
+      Math.round((subtotal - discount + deliverySummary.deliveryCharge) * 100) / 100
+    );
     return {
       n,
       subtotal,
+      discount,
       delivery: deliverySummary.deliveryCharge,
       total,
       hasGrocery,
@@ -658,6 +720,7 @@ export function Storefront({
     customerLocality,
     profile?.locality,
     storeSettings,
+    offerEvaluation,
   ]);
 
   const unavailableCartKeys = useMemo(() => {
@@ -730,7 +793,11 @@ export function Storefront({
     const hasCustom = Object.keys(cart).some((k) => getItemInfo(k).custom);
     const deliveryLabel =
       totals.delivery === 0 ? 'Free' : `₹${totals.delivery}`;
-    msg += `\nSubtotal: ₹${totals.subtotal}\nDelivery charge: ${deliveryLabel}\n*Total: ₹${totals.total}*`;
+    msg += `\nSubtotal: ₹${totals.subtotal}`;
+    if (totals.discount > 0 && appliedOffer) {
+      msg += `\nOffer (${appliedOffer.couponCode || appliedOffer.title}): -₹${totals.discount}`;
+    }
+    msg += `\nDelivery charge: ${deliveryLabel}\n*Total: ₹${totals.total}*`;
     if (hasCustom) {
       msg += `\n(Total does not include items marked price to be confirmed)`;
     }
@@ -743,6 +810,75 @@ export function Storefront({
       trimmedPhone,
       combinedLocation,
     };
+  };
+
+  const handleApplyCouponCode = (codeToApply?: string) => {
+    const clean = (codeToApply ?? couponInput).trim().toUpperCase();
+    setCouponFeedback(null);
+    if (!clean) {
+      setCouponFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'कृपया कूपन कोड दर्ज करें।' : 'Please enter a coupon code.',
+      });
+      return;
+    }
+    const matched = activeCustomerOffers.find(
+      (o) => o.couponCode && o.couponCode.toUpperCase() === clean
+    );
+    if (!matched) {
+      setCouponFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'अमान्य या समाप्त कूपन कोड।' : 'Invalid or expired coupon code.',
+      });
+      return;
+    }
+    const check = evaluateOfferForCart(matched, cartEvalEntries);
+    setAppliedOfferId(matched.offerId);
+    setCouponInput(matched.couponCode || '');
+    if (check.eligible) {
+      setCouponFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? `कूपन लागू! ₹${check.discountAmount} की बचत ✓`
+            : `Coupon applied! You save ₹${check.discountAmount} ✓`,
+      });
+    } else {
+      setCouponFeedback({
+        type: 'err',
+        text:
+          (lang === 'hi' ? check.reasonHi : check.reasonEn) ||
+          (lang === 'hi' ? 'यह कूपन इस कार्ट पर लागू नहीं है।' : 'Offer not eligible for current cart.'),
+      });
+    }
+  };
+
+  const handleSelectOfferInCart = (offer: PromotionalOffer) => {
+    setCouponFeedback(null);
+    if (appliedOfferId === offer.offerId) {
+      setAppliedOfferId(null);
+      setCouponInput('');
+      return;
+    }
+    const check = evaluateOfferForCart(offer, cartEvalEntries);
+    setAppliedOfferId(offer.offerId);
+    if (offer.couponCode) setCouponInput(offer.couponCode);
+    if (check.eligible) {
+      setCouponFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? `ऑफ़र लागू! ₹${check.discountAmount} की बचत ✓`
+            : `Offer applied! You save ₹${check.discountAmount} ✓`,
+      });
+    } else {
+      setCouponFeedback({
+        type: 'err',
+        text:
+          (lang === 'hi' ? check.reasonHi : check.reasonEn) ||
+          (lang === 'hi' ? 'यह ऑफ़र अभी लागू नहीं है।' : 'Offer not eligible for current cart.'),
+      });
+    }
   };
 
   const handleWhatsAppCheckout = async () => {
@@ -774,7 +910,22 @@ export function Storefront({
             locality: customerLocality.trim(),
           });
         }
-        await placeCustomerOrderWithHistory(user.uid, {
+        const activeAppliedDiscount =
+          appliedOffer && offerEvaluation?.eligible && totals.discount > 0;
+        const orderRestaurantIds = Array.from(
+          new Set(
+            cartEvalEntries
+              .map((entry) => entry.shopId)
+              .filter(
+                (sid) =>
+                  Boolean(sid) &&
+                  sid !== 'grocery' &&
+                  sid !== 'loose_grocery' &&
+                  sid !== 'custom'
+              )
+          )
+        );
+        const orderId = await placeCustomerOrderWithHistory(user.uid, {
           customerName: (trimmedName || profile?.displayName || 'Customer').slice(0, 100),
           phone: trimmedPhone.slice(0, 20),
           address: combinedLocation.slice(0, 300),
@@ -782,9 +933,30 @@ export function Storefront({
           itemCount: Math.min(200, Math.max(1, totals.n)),
           subtotal: totals.subtotal,
           deliveryCharge: totals.delivery,
+          ...(activeAppliedDiscount
+            ? {
+                offerId: appliedOffer.offerId,
+                ...(appliedOffer.couponCode ? { couponCode: appliedOffer.couponCode } : {}),
+                offerDiscount: totals.discount,
+              }
+            : {}),
+          ...(orderRestaurantIds.length > 0 ? { restaurantIds: orderRestaurantIds } : {}),
           total: totals.total,
           hasCustomItems: hasCustom,
         });
+        if (activeAppliedDiscount) {
+          await redeemOfferForOrder({
+            offerId: appliedOffer.offerId,
+            orderId,
+            couponCode: appliedOffer.couponCode,
+            discountAmount: totals.discount,
+            orderSubtotal: totals.subtotal,
+          });
+          setAppliedOfferId(null);
+          setCouponInput('');
+          setCouponFeedback(null);
+        }
+        void recordSponsoredOrderAttribution(cartEvalEntries);
         setOrderNotice(
           lang === 'hi'
             ? 'ऑर्डर आपके अकाउंट में सेव हो गया है। WhatsApp खुल रहा है...'
@@ -921,6 +1093,52 @@ export function Storefront({
     return list;
   }, [looseGroceryCatalog, view, searchQuery, mobileFilter, looseCategoryNames]);
 
+  const homepageBannerAds = useMemo(
+    () => liveSponsoredAds.filter((ad) => adHasPlacement(ad, 'homepage_banner')),
+    [liveSponsoredAds]
+  );
+
+  const featuredProductAds = useMemo(
+    () => liveSponsoredAds.filter((ad) => adHasPlacement(ad, 'featured_products')),
+    [liveSponsoredAds]
+  );
+
+  const featuredRestaurantAds = useMemo(
+    () => liveSponsoredAds.filter((ad) => adHasPlacement(ad, 'featured_restaurant')),
+    [liveSponsoredAds]
+  );
+
+  const sponsoredRestaurantIds = useMemo(
+    () => new Set(featuredRestaurantAds.map((ad) => ad.restaurantId)),
+    [featuredRestaurantAds]
+  );
+
+  const currentShopTopFoodAds = useMemo(() => {
+    if (!currentShop || currentShop.id === 'grocery') return [];
+    const seenItems = new Set<string>();
+    return liveSponsoredAds.filter((ad) => {
+      if (ad.restaurantId !== currentShop.id) return false;
+      if (!adHasPlacement(ad, 'top_food') || !ad.itemId) return false;
+      const key = String(ad.itemId);
+      if (seenItems.has(key)) return false;
+      seenItems.add(key);
+      return true;
+    });
+  }, [liveSponsoredAds, currentShop]);
+
+  const currentShopTopFoodItemIds = useMemo(
+    () => new Set(currentShopTopFoodAds.map((ad) => String(ad.itemId))),
+    [currentShopTopFoodAds]
+  );
+
+  useEffect(() => {
+    if (view.v === 'rests') {
+      featuredRestaurantAds.forEach((ad) => trackAdImpression(ad.adId));
+    } else if (view.v === 'shop' && currentShop && currentShop.id !== 'grocery') {
+      currentShopTopFoodAds.forEach((ad) => trackAdImpression(ad.adId));
+    }
+  }, [view.v, currentShop, featuredRestaurantAds, currentShopTopFoodAds, trackAdImpression]);
+
   const filteredItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
     const q = searchQuery.trim().toLowerCase();
@@ -932,13 +1150,21 @@ export function Storefront({
     ) {
       return [];
     }
-    return currentShop.menu.filter((m) => {
+    const matched = currentShop.menu.filter((m) => {
       const matchesCat = !view.c || view.c === 'ALL' || m.c === view.c;
       const matchesSearch =
         !q || `${m.n} ${dishName(currentShop, m)}`.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [currentShop, view, searchQuery, lang, looseCategoryNames]);
+    if (currentShop.id !== 'grocery' && currentShopTopFoodItemIds.size > 0) {
+      return [...matched].sort((a, b) => {
+        const aTop = currentShopTopFoodItemIds.has(String(a.id)) ? 1 : 0;
+        const bTop = currentShopTopFoodItemIds.has(String(b.id)) ? 1 : 0;
+        return bTop - aTop;
+      });
+    }
+    return matched;
+  }, [currentShop, view, searchQuery, lang, looseCategoryNames, currentShopTopFoodItemIds]);
 
   const mobileShopItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
@@ -993,6 +1219,13 @@ export function Storefront({
     if (mobileFilter.sortBy === 'price_desc') {
       return [...list].sort((a, b) => effectivePrice(b) - effectivePrice(a));
     }
+    if (currentShop.id !== 'grocery' && currentShopTopFoodItemIds.size > 0) {
+      return [...list].sort((a, b) => {
+        const aTop = currentShopTopFoodItemIds.has(String(a.id)) ? 1 : 0;
+        const bTop = currentShopTopFoodItemIds.has(String(b.id)) ? 1 : 0;
+        return bTop - aTop;
+      });
+    }
     return list;
   }, [
     currentShop,
@@ -1003,6 +1236,7 @@ export function Storefront({
     groceryCatalog,
     liveRestaurants,
     looseCategoryNames,
+    currentShopTopFoodItemIds,
   ]);
 
   const filteredMobileRestaurants = useMemo(() => {
@@ -1390,7 +1624,15 @@ export function Storefront({
                         className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#102D63] bg-[#FFF8F0] hover:bg-[#FFEAD0] flex items-center gap-2.5 cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
-                        <span>{lang === 'hi' ? 'सुपर एडमिन पैनल' : 'Admin Store Manager'}</span>
+                        <span>
+                          {isRestaurantAdmin && !isSuperAdmin
+                            ? lang === 'hi'
+                              ? 'रेस्टोरेंट एडमिन'
+                              : 'Restaurant Admin'
+                            : lang === 'hi'
+                            ? 'सुपर एडमिन पैनल'
+                            : 'Admin Store Manager'}
+                        </span>
                       </button>
                     )}
 
@@ -1541,6 +1783,15 @@ export function Storefront({
             </button>
             <button
               type="button"
+              onClick={() => navigate({ v: 'offers' })}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view.v === 'offers' ? 'text-[#FF8500] font-bold' : ''
+              }`}
+            >
+              {lang === 'hi' ? 'ऑफ़र' : 'Offers'}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowHow(true)}
               className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -1558,7 +1809,15 @@ export function Storefront({
                 className="hidden md:inline-flex h-10 px-3.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-sm font-bold items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Shield className="w-4 h-4 shrink-0" />
-                <span>{lang === 'hi' ? 'एडमिन पैनल' : 'Admin Panel'}</span>
+                <span>
+                  {isRestaurantAdmin && !isSuperAdmin
+                    ? lang === 'hi'
+                      ? 'रेस्टोरेंट एडमिन'
+                      : 'Restaurant Admin'
+                    : lang === 'hi'
+                    ? 'एडमिन पैनल'
+                    : 'Admin Panel'}
+                </span>
               </button>
             )}
 
@@ -1647,7 +1906,13 @@ export function Storefront({
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
                         <span>
-                          {lang === 'hi' ? 'एडमिन पैनल (स्टोर मैनेजर)' : 'Admin Store Manager'}
+                          {isRestaurantAdmin && !isSuperAdmin
+                            ? lang === 'hi'
+                              ? 'रेस्टोरेंट एडमिन'
+                              : 'Restaurant Admin'
+                            : lang === 'hi'
+                            ? 'एडमिन पैनल (स्टोर मैनेजर)'
+                            : 'Admin Store Manager'}
                         </span>
                       </button>
                     )}
@@ -1916,7 +2181,15 @@ export function Storefront({
                         className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-bold text-sm text-[#092C68] bg-[#FFF7E9] border border-[#FFD9AE] hover:bg-[#FFEAD0] transition-colors cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
-                        <span>{lang === 'hi' ? 'एडमिन स्टोर मैनेजर' : 'Admin Store Manager'}</span>
+                        <span>
+                          {isRestaurantAdmin && !isSuperAdmin
+                            ? lang === 'hi'
+                              ? 'रेस्टोरेंट एडमिन'
+                              : 'Restaurant Admin'
+                            : lang === 'hi'
+                            ? 'एडमिन स्टोर मैनेजर'
+                            : 'Admin Store Manager'}
+                        </span>
                       </button>
                     )}
                   </>
@@ -2010,6 +2283,32 @@ export function Storefront({
             onSelectGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
             onOpenHowToOrder={() => setShowHow(true)}
             onOpenLogin={onOpenLogin}
+            homepageBannerAds={homepageBannerAds}
+            featuredProductAds={featuredProductAds}
+            featuredRestaurantAds={featuredRestaurantAds}
+            liveRestaurants={liveRestaurants}
+            cart={cart}
+            onTrackAdImpression={trackAdImpression}
+            onTrackAdClick={trackAdClick}
+            onAddToCart={addToCart}
+            onChangeQty={changeQty}
+            onSelectRestaurantById={(restId) => navigate({ v: 'shop', s: restId })}
+            onOpenSponsoredItem={(ad: SponsoredAd) => {
+              const rest = liveShops[ad.restaurantId];
+              const matchedItem = rest?.menu.find((m) => String(m.id) === String(ad.itemId));
+              if (rest && matchedItem) {
+                const photo =
+                  ('imageUrl' in matchedItem && matchedItem.imageUrl) ||
+                  rest.photos[String(matchedItem.id)] ||
+                  ad.itemImageUrl ||
+                  '';
+                if (photo) {
+                  setPreviewItem({ shopId: ad.restaurantId, item: matchedItem, photo });
+                  return;
+                }
+              }
+              navigate({ v: 'shop', s: ad.restaurantId });
+            }}
           />
         )}
 
@@ -2046,70 +2345,89 @@ export function Storefront({
               <MobileRestaurantGrid
                 lang={lang}
                 restaurants={filteredMobileRestaurants}
+                sponsoredRestaurantIds={sponsoredRestaurantIds}
                 brokenImages={brokenImages}
                 onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
-                onSelectRestaurant={(restId) => navigate({ v: 'shop', s: restId })}
+                onSelectRestaurant={(restId) => {
+                  const matchedAd = featuredRestaurantAds.find((a) => a.restaurantId === restId);
+                  if (matchedAd) trackAdClick(matchedAd.adId);
+                  navigate({ v: 'shop', s: restId });
+                }}
               />
             )}
 
-            {/* Desktop Restaurant Cards (Unchanged) */}
+            {/* Desktop Restaurant Cards */}
             <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-              {liveRestaurants.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => navigate({ v: 'shop', s: r.id })}
-                  className={`group bg-white border-2 rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
-                    r.isOpen
-                      ? 'border-[#FFD9AE] hover:border-[#FF8500]'
-                      : 'border-red-200 bg-red-50/25 opacity-90'
-                  }`}
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    {r.logo && !brokenImages[`rest_${r.id}`] ? (
-                      <img
-                        src={r.logo}
-                        alt={shopName(r)}
-                        referrerPolicy="no-referrer"
-                        onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
-                        className={`w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0 ${
-                          r.isOpen ? '' : 'grayscale opacity-70'
-                        }`}
-                      />
-                    ) : (
-                      <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] shrink-0">
-                        <Utensils className="w-7 h-7" />
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <div className="font-display text-lg font-bold text-[#092C68] truncate">
-                          {shopName(r)}
-                        </div>
-                        {!r.isOpen && (
-                          <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[11px] font-bold">
-                            {lang === 'hi' ? 'अभी बंद है' : 'Closed'}
-                          </span>
-                        )}
-                      </div>
-                      {r.description && (
-                        <p className="text-xs text-[#666666] truncate mt-0.5">
-                          {r.description}
-                        </p>
+              {liveRestaurants.map((r) => {
+                const isSponsoredRest = sponsoredRestaurantIds.has(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      const matchedAd = featuredRestaurantAds.find((a) => a.restaurantId === r.id);
+                      if (matchedAd) trackAdClick(matchedAd.adId);
+                      navigate({ v: 'shop', s: r.id });
+                    }}
+                    className={`group bg-white border-2 rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
+                      isSponsoredRest
+                        ? 'border-[#FF8500] ring-2 ring-[#FF8500]/15'
+                        : r.isOpen
+                        ? 'border-[#FFD9AE] hover:border-[#FF8500]'
+                        : 'border-red-200 bg-red-50/25 opacity-90'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      {r.logo && !brokenImages[`rest_${r.id}`] ? (
+                        <img
+                          src={r.logo}
+                          alt={shopName(r)}
+                          referrerPolicy="no-referrer"
+                          onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
+                          className={`w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0 ${
+                            r.isOpen ? '' : 'grayscale opacity-70'
+                          }`}
+                        />
+                      ) : (
+                        <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] shrink-0">
+                          <Utensils className="w-7 h-7" />
+                        </span>
                       )}
-                      <div className="text-sm text-[#666666] mt-0.5 tabular-nums">
-                        {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="font-display text-lg font-bold text-[#092C68] truncate">
+                            {shopName(r)}
+                          </div>
+                          {isSponsoredRest && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide">
+                              {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                            </span>
+                          )}
+                          {!r.isOpen && (
+                            <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[11px] font-bold">
+                              {lang === 'hi' ? 'अभी बंद है' : 'Closed'}
+                            </span>
+                          )}
+                        </div>
+                        {r.description && (
+                          <p className="text-xs text-[#666666] truncate mt-0.5">
+                            {r.description}
+                          </p>
+                        )}
+                        <div className="text-sm text-[#666666] mt-0.5 tabular-nums">
+                          {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span
-                    aria-hidden="true"
-                    className="w-10 h-10 rounded-full bg-[#FF8500] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform"
-                  >
-                    <ArrowRight className="w-5 h-5" />
-                  </span>
-                </button>
-              ))}
+                    <span
+                      aria-hidden="true"
+                      className="w-10 h-10 rounded-full bg-[#FF8500] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform"
+                    >
+                      <ArrowRight className="w-5 h-5" />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -2135,6 +2453,7 @@ export function Storefront({
           <OffersPageView
             lang={lang}
             storeSettings={storeSettings}
+            activePromotionalOffers={activeCustomerOffers}
             discountedEntries={discountedEntries}
             wishlistSet={wishlistSet}
             cart={cart}
@@ -2152,6 +2471,21 @@ export function Storefront({
             }}
             onAdd={addToCart}
             onChangeQty={changeQty}
+            onApplyPromotionalOffer={(offer) => {
+              handleSelectOfferInCart(offer);
+              if (totals.n > 0) {
+                setShowCart(true);
+              } else if (offer.scope === 'grocery_only') {
+                navigate({ v: 'shop', s: 'grocery' });
+              } else if (
+                offer.scope === 'selected_restaurants' &&
+                offer.applicableRestaurantIds[0]
+              ) {
+                navigate({ v: 'shop', s: offer.applicableRestaurantIds[0] });
+              } else {
+                navigate({ v: 'rests' });
+              }
+            }}
             onBrowseGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
             onBrowseRestaurants={() => navigate({ v: 'rests' })}
           />
@@ -2633,6 +2967,10 @@ export function Storefront({
                             isAvailable={isAvailable}
                             isShopClosed={currentShop.id !== 'grocery' && !currentShop.isOpen}
                             isWishlisted={wishlistSet.has(makeWishlistKey(currentShop.id, m.id))}
+                            isSponsored={
+                              currentShop.id !== 'grocery' &&
+                              currentShopTopFoodItemIds.has(String(m.id))
+                            }
                             halfQty={halfQty}
                             fullQty={fullQty}
                             stockNote={stockNote}
@@ -2641,6 +2979,10 @@ export function Storefront({
                             priceTbdLabel={t('priceTBD')}
                             addLabel={t('add')}
                             onImageClick={() => {
+                              const matchedAd = currentShopTopFoodAds.find(
+                                (a) => String(a.itemId) === String(m.id)
+                              );
+                              if (matchedAd) trackAdClick(matchedAd.adId);
                               if (!photo || brokenImages[imgKey]) {
                                 triggerPhotoPick(pKey);
                               } else {
@@ -2651,7 +2993,13 @@ export function Storefront({
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
                             onToggleWishlist={() => toggleWishlist(currentShop.id, m.id)}
-                            onAdd={(size) => addToCart(itemKey, size)}
+                            onAdd={(size) => {
+                              const matchedAd = currentShopTopFoodAds.find(
+                                (a) => String(a.itemId) === String(m.id)
+                              );
+                              if (matchedAd) trackAdClick(matchedAd.adId);
+                              addToCart(itemKey, size);
+                            }}
                             onChangeQty={(size, delta) => changeQty(`${itemKey}|${size}`, delta)}
                           />
                         );
@@ -2924,11 +3272,19 @@ export function Storefront({
                   const description =
                     'description' in m ? m.description : undefined;
 
+                  const isTopSponsored =
+                    currentShop.id !== 'grocery' && currentShopTopFoodItemIds.has(String(m.id));
+                  const matchedTopAd = isTopSponsored
+                    ? currentShopTopFoodAds.find((a) => String(a.itemId) === String(m.id))
+                    : undefined;
+
                   return (
                     <div
                       key={m.id}
                       className={`bg-white border rounded-2xl p-3.5 flex items-center gap-3.5 ${
-                        isAvailable
+                        isTopSponsored
+                          ? 'border-[#FF8500] ring-1 ring-[#FF8500]/20'
+                          : isAvailable
                           ? 'border-[#eadfce]'
                           : 'border-red-200 bg-red-50/35 opacity-85'
                       }`}
@@ -2936,6 +3292,7 @@ export function Storefront({
                       <button
                         type="button"
                         onClick={() => {
+                          if (matchedTopAd) trackAdClick(matchedTopAd.adId);
                           if (!photo || brokenImages[imgKey]) {
                             triggerPhotoPick(pKey);
                           } else {
@@ -2970,8 +3327,15 @@ export function Storefront({
                       </button>
 
                       <div className="flex-1 min-w-0">
-                        <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
-                          {dishName(currentShop, m)}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
+                            {dishName(currentShop, m)}
+                          </div>
+                          {isTopSponsored && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                              {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                            </span>
+                          )}
                         </div>
                         {description && (
                           <p className="text-[11px] text-[#666666] line-clamp-1 mt-0.5">
@@ -3260,11 +3624,129 @@ export function Storefront({
               );
             })}
 
+            {/* Offers & Coupon Code Panel */}
+            {activeCustomerOffers.length > 0 && (
+              <div className="my-3 p-3 rounded-xl bg-white border border-[#eadfce] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-xs text-[#0b2a6b] inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
+                    <span>{lang === 'hi' ? 'कूपन और ऑफ़र लागू करें' : 'Apply Coupon or Offer'}</span>
+                  </span>
+                  {appliedOffer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedOfferId(null);
+                        setCouponInput('');
+                        setCouponFeedback(null);
+                      }}
+                      className="text-[11px] font-bold text-red-700 underline cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'हटाएँ' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder={lang === 'hi' ? 'कूपन कोड लिखें...' : 'Enter coupon code...'}
+                    className="flex-1 px-3 py-2 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-xs font-bold uppercase text-[#0b2a6b] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCouponCode()}
+                    className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {lang === 'hi' ? 'लागू करें' : 'Apply'}
+                  </button>
+                </div>
+
+                {couponFeedback && (
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      couponFeedback.type === 'ok' ? 'text-emerald-700' : 'text-red-700'
+                    }`}
+                  >
+                    {couponFeedback.text}
+                  </p>
+                )}
+
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {activeCustomerOffers.map((offer) => {
+                    const check = evaluateOfferForCart(offer, cartEvalEntries);
+                    const isSelected = appliedOfferId === offer.offerId;
+                    return (
+                      <button
+                        key={offer.offerId}
+                        type="button"
+                        onClick={() => handleSelectOfferInCart(offer)}
+                        className={`w-full p-2 rounded-xl border text-left flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-emerald-50 border-emerald-400'
+                            : 'bg-[#FFF7E9] border-[#EADFCB] hover:border-[#FF8500]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#092C68] truncate">
+                            {offer.couponCode ? `${offer.couponCode} · ` : ''}
+                            {lang === 'hi' ? offer.titleHi || offer.title : offer.title}
+                          </div>
+                          <div className="text-[10px] text-[#666666] truncate">
+                            {check.eligible
+                              ? lang === 'hi'
+                                ? `₹${check.discountAmount} की बचत`
+                                : `Save ₹${check.discountAmount}`
+                              : lang === 'hi'
+                              ? check.reasonHi
+                              : check.reasonEn}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
+                            isSelected
+                              ? 'bg-emerald-600 text-white'
+                              : check.eligible
+                              ? 'bg-[#FF8500] text-white'
+                              : 'bg-white border border-[#EADFCB] text-[#666666]'
+                          }`}
+                        >
+                          {isSelected
+                            ? lang === 'hi'
+                              ? 'लागू ✓'
+                              : 'Applied ✓'
+                            : lang === 'hi'
+                            ? 'चुनें'
+                            : 'Select'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5 py-3 text-sm tabular-nums">
               <div className="flex justify-between text-[#7a6a5a]">
                 <span>{t('subtotal')}</span>
                 <span>₹{totals.subtotal}</span>
               </div>
+              {totals.discount > 0 && appliedOffer && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>
+                    {appliedOffer.couponCode
+                      ? lang === 'hi'
+                        ? `छूट (${appliedOffer.couponCode})`
+                        : `Discount (${appliedOffer.couponCode})`
+                      : lang === 'hi'
+                      ? 'ऑफ़र छूट'
+                      : 'Offer Discount'}
+                  </span>
+                  <span>−₹{totals.discount}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#7a6a5a] pb-2 border-b border-[#eadfce]">
                 <span className="flex items-center gap-1.5">
                   <span>{t('delivery')}</span>

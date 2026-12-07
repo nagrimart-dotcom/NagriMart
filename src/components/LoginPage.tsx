@@ -120,6 +120,12 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
     setValidationError(null);
     clearAuthError();
 
+    try {
+      sessionStorage.setItem('nm_post_login_redirect', '1');
+    } catch {
+      // ignore storage errors
+    }
+
     if (mode === 'create') {
       const normalizedPhone = normalizeIndianPhone(phone);
       if (!normalizedPhone) {

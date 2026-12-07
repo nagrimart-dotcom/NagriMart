@@ -17,27 +17,37 @@ import {
   FolderTree,
   LayoutDashboard,
   Lock,
+  Megaphone,
   Package,
   Scale,
   Settings,
   Shield,
   Store,
+  Tag,
   Trash2,
   Truck,
   UserPlus,
+  Users,
   Utensils,
   X,
 } from 'lucide-react';
 import {
   AdminRole,
+  isRestaurantOwnerRole,
   isSuperAdminEmail,
   isValidAdminEmail,
   normalizeAdminEmail,
   SUPER_ADMIN_EMAIL,
 } from '../config/admins';
 import { LangCode, useAuth } from '../contexts/AuthContext';
+import {
+  getEffectiveAdStatus,
+  getEffectiveOfferStatus,
+  useMarketing,
+} from '../contexts/MarketingContext';
 import { useStoreConfig } from '../contexts/StoreConfigContext';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { AdminAdsManager } from './admin/AdminAdsManager';
 import {
   CategoriesPanel,
   DeliverySettingsPanel,
@@ -48,12 +58,16 @@ import {
 import { AdminFoodManager } from './admin/AdminFoodManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
 import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
+import { AdminOffersManager } from './admin/AdminOffersManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
+import { AdminRestaurantOwnersManager } from './admin/AdminRestaurantOwnersManager';
+import { RestaurantPartnerPortal } from './admin/RestaurantPartnerPortal';
 
 interface AdminEntry {
   email: string;
   label?: string;
   role: AdminRole;
+  restaurantId?: string;
   addedByEmail?: string;
 }
 
@@ -67,7 +81,10 @@ type AdminTab =
   | 'grocery'
   | 'loose_grocery'
   | 'restaurants'
+  | 'owners'
   | 'foods'
+  | 'ads'
+  | 'offers'
   | 'categories'
   | 'stock'
   | 'delivery'
@@ -75,7 +92,7 @@ type AdminTab =
   | 'settings';
 
 export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps) {
-  const { user, isAdmin, isSuperAdmin } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isRestaurantAdmin } = useAuth();
   const {
     allGroceryItems,
     allLooseGroceryItems,
@@ -83,6 +100,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allCategories,
     storeSettings,
   } = useStoreConfig();
+  const { adminSponsoredAds, allOffers, nowMs } = useMarketing();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [foodInitRestId, setFoodInitRestId] = useState<string | undefined>(undefined);
@@ -93,6 +111,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminLabel, setNewAdminLabel] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<AdminRole>('staff');
+  const [newAdminRestId, setNewAdminRestId] = useState<string>(allRestaurants[0]?.id || '');
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<{
     type: 'ok' | 'err';
@@ -100,6 +119,12 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
   } | null>(null);
 
   const isPrimarySuperAdmin = isSuperAdminEmail(user?.email);
+
+  useEffect(() => {
+    if (!newAdminRestId && allRestaurants.length > 0) {
+      setNewAdminRestId(allRestaurants[0].id);
+    }
+  }, [allRestaurants, newAdminRestId]);
 
   useEffect(() => {
     if (!user || !isSuperAdmin) {
@@ -116,11 +141,18 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
           .map((d) => {
             const data = d.data();
             const role: AdminRole =
-              data.role === 'super_admin' ? 'super_admin' : 'staff';
+              data.role === 'super_admin'
+                ? 'super_admin'
+                : data.role === 'restaurant_owner'
+                ? 'restaurant_owner'
+                : data.role === 'restaurant'
+                ? 'restaurant'
+                : 'staff';
             return {
               email: normalizeAdminEmail(String(data.email || d.id)),
               label: typeof data.label === 'string' ? data.label : '',
               role,
+              restaurantId: typeof data.restaurantId === 'string' ? data.restaurantId : undefined,
               addedByEmail:
                 typeof data.addedByEmail === 'string' ? data.addedByEmail : '',
             };
@@ -174,6 +206,20 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     };
   }, [allGroceryItems, allLooseGroceryItems, allRestaurants, allCategories]);
 
+  const marketingKpis = useMemo(() => {
+    let pendingAds = 0;
+    let activeAds = 0;
+    adminSponsoredAds.forEach((ad) => {
+      const st = getEffectiveAdStatus(ad, nowMs);
+      if (st === 'pending') pendingAds += 1;
+      if (st === 'active') activeAds += 1;
+    });
+    const activeOffers = allOffers.filter(
+      (o) => getEffectiveOfferStatus(o, nowMs) === 'active'
+    ).length;
+    return { pendingAds, activeAds, activeOffers };
+  }, [adminSponsoredAds, allOffers, nowMs]);
+
   if (!user || !isAdmin) {
     return null;
   }
@@ -207,7 +253,22 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     }
 
     const assignedRole: AdminRole =
-      isPrimarySuperAdmin && newAdminRole === 'super_admin' ? 'super_admin' : 'staff';
+      isPrimarySuperAdmin && newAdminRole === 'super_admin'
+        ? 'super_admin'
+        : isRestaurantOwnerRole(newAdminRole)
+        ? 'restaurant_owner'
+        : 'staff';
+
+    if (isRestaurantOwnerRole(assignedRole) && !newAdminRestId) {
+      setAdminFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कृपया इस रेस्टोरेंट ओनर अकाउंट के लिए एक रेस्टोरेंट चुनें।'
+            : 'Please select a restaurant to assign to this Restaurant Owner account.',
+      });
+      return;
+    }
 
     setAdminActionBusy(true);
     const adminPath = `admins/${normalized}`;
@@ -229,6 +290,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         email: normalized,
         label: newAdminLabel.trim().slice(0, 80),
         role: assignedRole,
+        ...(isRestaurantOwnerRole(assignedRole)
+          ? {
+              restaurantId: newAdminRestId,
+              isActive: true,
+              canViewOrders: false,
+              canToggleOpen: true,
+            }
+          : {}),
         addedByUid: user.uid,
         addedByEmail: normalizeAdminEmail(user.email),
         createdAt: serverTimestamp(),
@@ -241,8 +310,20 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         type: 'ok',
         text:
           lang === 'hi'
-            ? `${normalized} (${assignedRole === 'super_admin' ? 'सुपर एडमिन' : 'स्टाफ'}) जोड़ा गया ✓`
-            : `Added ${normalized} as ${assignedRole === 'super_admin' ? 'Super Admin' : 'Staff'} ✓`,
+            ? `${normalized} (${
+                assignedRole === 'super_admin'
+                  ? 'सुपर एडमिन'
+                  : isRestaurantOwnerRole(assignedRole)
+                  ? 'रेस्टोरेंट ओनर एडमिन'
+                  : 'स्टाफ'
+              }) जोड़ा गया ✓`
+            : `Added ${normalized} as ${
+                assignedRole === 'super_admin'
+                  ? 'Super Admin'
+                  : isRestaurantOwnerRole(assignedRole)
+                  ? 'Restaurant Owner Admin'
+                  : 'Staff'
+              } ✓`,
       });
     } catch (err) {
       console.error('Failed to add admin:', err);
@@ -327,11 +408,35 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       badge: kpis.totalRestaurants,
     },
     {
+      id: 'owners',
+      labelEn: 'Restaurant Owners',
+      labelHi: 'रेस्टोरेंट ओनर',
+      icon: <Users className="w-4 h-4 shrink-0" />,
+      badge: adminList.filter((a) => isRestaurantOwnerRole(a.role)).length || undefined,
+      superAdminOnly: true,
+    },
+    {
       id: 'foods',
       labelEn: 'Restaurant Food',
       labelHi: 'डिश और मेनू',
       icon: <Utensils className="w-4 h-4 shrink-0" />,
       badge: kpis.totalFoods,
+    },
+    {
+      id: 'ads',
+      labelEn: 'Ads & Sponsorships',
+      labelHi: 'विज्ञापन व प्रायोजन',
+      icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      badge: marketingKpis.pendingAds > 0 ? marketingKpis.pendingAds : marketingKpis.activeAds || undefined,
+      superAdminOnly: true,
+    },
+    {
+      id: 'offers',
+      labelEn: 'Offers & Coupons',
+      labelHi: 'ऑफ़र व कूपन',
+      icon: <Tag className="w-4 h-4 shrink-0" />,
+      badge: marketingKpis.activeOffers || undefined,
+      superAdminOnly: true,
     },
     {
       id: 'categories',
@@ -371,6 +476,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
   ];
 
   const visibleNavItems = navItems.filter((item) => isSuperAdmin || !item.superAdminOnly);
+  const isPartnerOnlyView = isRestaurantAdmin && !isSuperAdmin;
 
   return (
     <div
@@ -389,7 +495,11 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-display font-extrabold text-base sm:text-lg truncate">
-                  {lang === 'hi'
+                  {isPartnerOnlyView
+                    ? lang === 'hi'
+                      ? 'रेस्टोरेंट ओनर एडमिन पैनल'
+                      : 'Restaurant Owner Admin'
+                    : lang === 'hi'
                     ? 'नागरी मार्ट सुपर एडमिन पैनल'
                     : 'NagriMart Super Admin Panel'}
                 </h2>
@@ -404,6 +514,10 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                     ? lang === 'hi'
                       ? 'सुपर एडमिन'
                       : 'Super Admin'
+                    : isPartnerOnlyView
+                    ? lang === 'hi'
+                      ? 'रेस्टोरेंट ओनर'
+                      : 'Restaurant Owner'
                     : lang === 'hi'
                     ? 'स्टाफ एक्सेस'
                     : 'Staff'}
@@ -423,42 +537,48 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
           </button>
         </div>
 
-        {/* Navigation Tabs (Mobile Horizontal Scroll / Desktop Clean Row) */}
-        <div className="bg-white border-b border-[#EADFCB] px-3 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto shrink-0">
-          {visibleNavItems.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  if (tab.id !== 'foods') setFoodInitRestId(undefined);
-                  setActiveTab(tab.id);
-                }}
-                className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#092C68] text-white shadow-sm'
-                    : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
-                }`}
-              >
-                {tab.icon}
-                <span>{lang === 'hi' ? tab.labelHi : tab.labelEn}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-white text-[#092C68] border border-[#EADFCB]'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {/* Navigation Tabs (Super Admin & Staff Only) */}
+        {!isPartnerOnlyView && (
+          <div className="bg-white border-b border-[#EADFCB] px-3 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto shrink-0">
+            {visibleNavItems.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id !== 'foods') setFoodInitRestId(undefined);
+                    setActiveTab(tab.id);
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#092C68] text-white shadow-sm'
+                      : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0]'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{lang === 'hi' ? tab.labelHi : tab.labelEn}</span>
+                  {tab.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                        active ? 'bg-white/20 text-white' : 'bg-white text-[#092C68] border border-[#EADFCB]'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Section Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))]">
+          {isPartnerOnlyView ? (
+            <RestaurantPartnerPortal lang={lang} />
+          ) : (
+            <>
           {/* 1. DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
@@ -642,7 +762,92 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                     {lang === 'hi' ? 'स्टॉक अपडेट करें →' : 'Update stock →'}
                   </div>
                 </button>
+
+                {isSuperAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('ads')}
+                      className="bg-white border border-[#FFD9AE] hover:border-[#FF8500] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-[#FF8500]">
+                        {lang === 'hi' ? 'प्रायोजित विज्ञापन' : 'Sponsored Ads'}
+                      </div>
+                      <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                        {marketingKpis.activeAds}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#FF8500] mt-1 tabular-nums">
+                        {marketingKpis.pendingAds > 0
+                          ? lang === 'hi'
+                            ? `${marketingKpis.pendingAds} अनुरोध लंबित →`
+                            : `${marketingKpis.pendingAds} pending approval →`
+                          : lang === 'hi'
+                          ? 'विज्ञापन व मूल्य देखें →'
+                          : 'Manage ads & pricing →'}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('offers')}
+                      className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-[#666666]">
+                        {lang === 'hi' ? 'सक्रिय ऑफ़र व कूपन' : 'Active Offers & Coupons'}
+                      </div>
+                      <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                        {marketingKpis.activeOffers}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#1685E8] mt-1">
+                        {lang === 'hi' ? 'ऑफ़र बनाएँ/प्रबंधित करें →' : 'Manage offers →'}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('owners')}
+                      className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-[#666666]">
+                        {lang === 'hi' ? 'रेस्टोरेंट ओनर प्रबंधन' : 'Restaurant Owner Management'}
+                      </div>
+                      <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092C68] tabular-nums mt-1">
+                        {adminList.filter((a) => isRestaurantOwnerRole(a.role)).length}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#FF8500] mt-1">
+                        {lang === 'hi' ? 'ओनर अकाउंट व आमंत्रण →' : 'Manage owners & invites →'}
+                      </div>
+                    </button>
+                  </>
+                )}
               </div>
+
+              {isSuperAdmin && marketingKpis.pendingAds > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Megaphone className="w-5 h-5 text-[#FF8500] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-display font-bold text-sm text-[#092C68]">
+                        {lang === 'hi'
+                          ? `${marketingKpis.pendingAds} नए रेस्टोरेंट प्रायोजन अनुरोध लंबित हैं`
+                          : `${marketingKpis.pendingAds} pending restaurant sponsorship request(s)`}
+                      </div>
+                      <p className="text-xs text-[#555555] mt-0.5">
+                        {lang === 'hi'
+                          ? 'समीक्षा करने और उन्हें सक्रिय करने के लिए विज्ञापन व प्रायोजन खोलें।'
+                          : 'Open Ads & Sponsorships to review, approve, and activate them.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ads')}
+                    className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    {lang === 'hi' ? 'अनुरोध देखें' : 'Review Ad Requests'}
+                  </button>
+                </div>
+              )}
 
               {/* Price Review Alert if any CSV dishes still have missing prices */}
               {kpis.reviewNeededCount > 0 && (
@@ -720,6 +925,11 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             />
           )}
 
+          {/* 3B. RESTAURANT OWNER MANAGEMENT */}
+          {activeTab === 'owners' && isSuperAdmin && (
+            <AdminRestaurantOwnersManager lang={lang} />
+          )}
+
           {/* 4. RESTAURANT FOOD MANAGEMENT */}
           {activeTab === 'foods' && (
             <AdminFoodManager
@@ -728,6 +938,12 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
               initialRestaurantId={foodInitRestId}
             />
           )}
+
+          {/* 4B. ADVERTISEMENTS & SPONSORSHIPS */}
+          {activeTab === 'ads' && isSuperAdmin && <AdminAdsManager lang={lang} />}
+
+          {/* 4C. OFFERS & COUPONS */}
+          {activeTab === 'offers' && isSuperAdmin && <AdminOffersManager lang={lang} />}
 
           {/* 5. CATEGORY MANAGEMENT */}
           {activeTab === 'categories' && (
@@ -817,13 +1033,21 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
                       />
                       <select
-                        value={isPrimarySuperAdmin ? newAdminRole : 'staff'}
-                        disabled={!isPrimarySuperAdmin}
+                        value={
+                          newAdminRole === 'super_admin' && !isPrimarySuperAdmin
+                            ? 'staff'
+                            : newAdminRole
+                        }
                         onChange={(e) => setNewAdminRole(e.target.value as AdminRole)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none focus:border-[#092C68] disabled:opacity-70"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none focus:border-[#092C68]"
                       >
                         <option value="staff">
                           {lang === 'hi' ? 'स्टाफ (केवल स्टॉक/ऑर्डर)' : 'Staff (Stock & Orders)'}
+                        </option>
+                        <option value="restaurant_owner">
+                          {lang === 'hi'
+                            ? 'रेस्टोरेंट ओनर एडमिन (स्वयं का रेस्टोरेंट)'
+                            : 'Restaurant Owner Admin (Own Restaurant)'}
                         </option>
                         {isPrimarySuperAdmin && (
                           <option value="super_admin">
@@ -832,6 +1056,28 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         )}
                       </select>
                     </div>
+
+                    {isRestaurantOwnerRole(newAdminRole) && (
+                      <div>
+                        <label className="block text-xs font-bold text-[#092C68] mb-1">
+                          {lang === 'hi'
+                            ? 'रेस्टोरेंट चुनें*'
+                            : 'Assign to Restaurant*'}
+                        </label>
+                        <select
+                          required
+                          value={newAdminRestId}
+                          onChange={(e) => setNewAdminRestId(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none focus:border-[#092C68]"
+                        >
+                          {allRestaurants.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {lang === 'hi' ? r.nameHi || r.name : r.name} ({r.id})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     {adminFeedback && (
                       <p
@@ -899,6 +1145,8 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
                                     entry.role === 'super_admin'
                                       ? 'bg-[#092C68] text-white'
+                                      : isRestaurantOwnerRole(entry.role)
+                                      ? 'bg-[#FF8500] text-white'
                                       : 'bg-white border border-[#EADFCB] text-[#092C68]'
                                   }`}
                                 >
@@ -906,10 +1154,20 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                                     ? lang === 'hi'
                                       ? 'सुपर एडमिन'
                                       : 'Super Admin'
+                                    : isRestaurantOwnerRole(entry.role)
+                                    ? lang === 'hi'
+                                      ? 'रेस्टोरेंट ओनर'
+                                      : 'Restaurant Owner'
                                     : lang === 'hi'
                                     ? 'स्टाफ'
                                     : 'Staff'}
                                 </span>
+                                {isRestaurantOwnerRole(entry.role) && entry.restaurantId && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#FFD9AE] text-[10px] font-bold text-[#092C68]">
+                                    {allRestaurants.find((r) => r.id === entry.restaurantId)?.name ||
+                                      entry.restaurantId}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-[#666666] mt-0.5">
                                 {[
@@ -940,6 +1198,8 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                 </div>
               )}
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

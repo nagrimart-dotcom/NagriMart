@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronRight,
+  Copy,
   Heart,
   Home,
   LayoutGrid,
@@ -15,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
+import type { PromotionalOffer } from '../../contexts/MarketingContext';
 import type {
   GroceryCatalogItem,
   LiveCategoryItem,
@@ -158,6 +161,7 @@ interface MobileProductCardProps {
   isAvailable: boolean;
   isShopClosed?: boolean;
   isWishlisted: boolean;
+  isSponsored?: boolean;
   halfQty: number;
   fullQty: number;
   stockNote?: string;
@@ -182,6 +186,7 @@ export function MobileProductCard({
   isAvailable,
   isShopClosed = false,
   isWishlisted,
+  isSponsored = false,
   halfQty,
   fullQty,
   stockNote,
@@ -238,6 +243,13 @@ export function MobileProductCard({
               </div>
             )}
           </button>
+
+          {/* Sponsored Label */}
+          {isSponsored && (
+            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+              {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+            </span>
+          )}
 
           {/* Wishlist Heart Button */}
           <button
@@ -381,12 +393,14 @@ export function MobileProductCard({
 export function MobileRestaurantGrid({
   lang,
   restaurants,
+  sponsoredRestaurantIds,
   brokenImages,
   onImageError,
   onSelectRestaurant,
 }: {
   lang: LangCode;
   restaurants: LiveRestaurant[];
+  sponsoredRestaurantIds?: Set<string>;
   brokenImages: Record<string, boolean>;
   onImageError: (key: string) => void;
   onSelectRestaurant: (restaurantId: string) => void;
@@ -397,6 +411,7 @@ export function MobileRestaurantGrid({
         const imgSrc = r.coverImageUrl || r.logo;
         const imgKey = `mrest_${r.id}`;
         const displayTitle = lang === 'hi' ? r.nameHi || r.name : r.name;
+        const isSponsored = Boolean(sponsoredRestaurantIds?.has(r.id));
         const cuisineLabel =
           r.menu.length > 0
             ? lang === 'hi'
@@ -410,7 +425,11 @@ export function MobileRestaurantGrid({
           <article
             key={r.id}
             className={`bg-white rounded-2xl border shadow-[0_6px_16px_rgba(16,45,99,0.06)] overflow-hidden flex flex-col justify-between ${
-              r.isOpen ? 'border-[#EADFCB]' : 'border-red-200 opacity-90'
+              isSponsored
+                ? 'border-[#FF8500]'
+                : r.isOpen
+                ? 'border-[#EADFCB]'
+                : 'border-red-200 opacity-90'
             }`}
           >
             <div>
@@ -445,6 +464,12 @@ export function MobileRestaurantGrid({
                     ? 'बंद है'
                     : 'Closed'}
                 </span>
+
+                {isSponsored && (
+                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+                    {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                  </span>
+                )}
               </div>
 
               <div className="p-2.5 space-y-1">
@@ -722,6 +747,7 @@ export function CategoriesPageView({
 export function OffersPageView({
   lang,
   storeSettings,
+  activePromotionalOffers = [],
   discountedEntries,
   wishlistSet,
   cart,
@@ -732,11 +758,13 @@ export function OffersPageView({
   onOpenPreview,
   onAdd,
   onChangeQty,
+  onApplyPromotionalOffer,
   onBrowseGrocery,
   onBrowseRestaurants,
 }: {
   lang: LangCode;
   storeSettings: StoreSettingsState;
+  activePromotionalOffers?: PromotionalOffer[];
   discountedEntries: Array<{
     shopId: string;
     shopName: string;
@@ -759,19 +787,119 @@ export function OffersPageView({
   ) => void;
   onAdd: (shopItem: string, size: 'Half' | 'Full') => void;
   onChangeQty: (cartKey: string, delta: number) => void;
+  onApplyPromotionalOffer?: (offer: PromotionalOffer) => void;
   onBrowseGrocery: () => void;
   onBrowseRestaurants: () => void;
 }) {
+  const [copiedCodeId, setCopiedCodeId] = React.useState<string | null>(null);
+
   const hasDeliveryDeal =
     storeSettings.freeDeliveryThreshold > 0 ||
     storeSettings.groceryDeliveryCharge === 0 ||
     storeSettings.restaurantDeliveryCharge === 0;
+
+  const handleCopyCode = (offerId: string, code: string) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopiedCodeId(offerId);
+    window.setTimeout(() => setCopiedCodeId((prev) => (prev === offerId ? null : prev)), 2000);
+  };
 
   return (
     <div className="space-y-4 nm-fade-up">
       <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#10254A]">
         {lang === 'hi' ? 'ऑफ़र और विशेष छूट' : 'Offers & Deals'}
       </h1>
+
+      {/* Active Super Admin Promotional Offers & Coupon Codes */}
+      {activePromotionalOffers.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {activePromotionalOffers.map((offer) => {
+            const discountText =
+              offer.discountType === 'percentage'
+                ? `${offer.discountValue}% OFF${
+                    offer.maxDiscountAmount ? ` · Max ₹${offer.maxDiscountAmount}` : ''
+                  }`
+                : `₹${offer.discountValue} OFF`;
+
+            return (
+              <div
+                key={offer.offerId}
+                className="bg-white rounded-2xl border-2 border-[#FFD9AE] p-4 shadow-sm flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-start gap-3">
+                  {offer.bannerUrl && (
+                    <img
+                      src={offer.bannerUrl}
+                      alt={offer.title}
+                      referrerPolicy="no-referrer"
+                      className="w-20 h-20 rounded-xl object-cover border border-[#EADFCB] shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#FF8500] text-white text-[11px] font-extrabold tabular-nums">
+                      {discountText}
+                    </span>
+                    <h2 className="font-display font-extrabold text-base text-[#092C68] leading-snug">
+                      {lang === 'hi' ? offer.titleHi || offer.title : offer.title}
+                    </h2>
+                    {(offer.description || offer.descriptionHi) && (
+                      <p className="text-xs text-[#555555] leading-relaxed">
+                        {lang === 'hi'
+                          ? offer.descriptionHi || offer.description
+                          : offer.description || offer.descriptionHi}
+                      </p>
+                    )}
+                    <div className="text-[11px] text-[#777777] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                      {offer.minOrderAmount > 0 && (
+                        <span>
+                          {lang === 'hi'
+                            ? `न्यूनतम ऑर्डर ₹${offer.minOrderAmount}`
+                            : `Min order ₹${offer.minOrderAmount}`}
+                        </span>
+                      )}
+                      <span>
+                        {lang === 'hi' ? 'मान्य:' : 'Valid till'}{' '}
+                        {new Date(offer.expiresAtMs).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                  {offer.couponCode ? (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(offer.offerId, offer.couponCode!)}
+                      className="px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-dashed border-[#FF8500] text-[#092C68] font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{offer.couponCode}</span>
+                      {copiedCodeId === offer.offerId ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-[#FF8500]" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      {lang === 'hi' ? 'चेकआउट में स्वतः लागू करें' : 'Auto-apply in cart'}
+                    </span>
+                  )}
+
+                  {onApplyPromotionalOffer && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyPromotionalOffer(offer)}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'कार्ट में लगाएँ' : 'Apply Offer'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {hasDeliveryDeal && (
         <div className="rounded-2xl bg-gradient-to-r from-[#102D63] to-[#173C78] text-white p-4 shadow-sm flex items-center justify-between gap-3">
@@ -801,7 +929,7 @@ export function OffersPageView({
         </div>
       )}
 
-      {discountedEntries.length === 0 ? (
+      {discountedEntries.length === 0 && activePromotionalOffers.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-3">
           <Tag className="w-8 h-8 text-[#FFBF24] mx-auto" />
           <div className="font-display font-bold text-base text-[#10254A]">
@@ -831,7 +959,7 @@ export function OffersPageView({
             </button>
           </div>
         </div>
-      ) : (
+      ) : discountedEntries.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
           {discountedEntries.map((entry) => {
             const pKey = `${entry.shopId}:${entry.item.id}`;
@@ -866,7 +994,7 @@ export function OffersPageView({
             );
           })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -23,6 +23,8 @@ interface AdminFoodManagerProps {
   lang: LangCode;
   isSuperAdmin: boolean;
   initialRestaurantId?: string;
+  lockedRestaurantId?: string;
+  canManageFoods?: boolean;
 }
 
 interface FoodFormState {
@@ -51,6 +53,8 @@ export function AdminFoodManager({
   lang,
   isSuperAdmin,
   initialRestaurantId,
+  lockedRestaurantId,
+  canManageFoods = false,
 }: AdminFoodManagerProps) {
   const {
     allRestaurants,
@@ -60,8 +64,9 @@ export function AdminFoodManager({
     deleteRestaurantFood,
   } = useStoreConfig();
 
+  const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageFoods);
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(
-    initialRestaurantId || allRestaurants[0]?.id || 'ALL'
+    lockedRestaurantId || initialRestaurantId || allRestaurants[0]?.id || 'ALL'
   );
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'all' | 'in' | 'out' | 'disabled' | 'review'>('all');
@@ -73,11 +78,14 @@ export function AdminFoodManager({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    if (initialRestaurantId) {
+    if (lockedRestaurantId) {
+      setSelectedRestaurantId(lockedRestaurantId);
+      setCategoryFilter('ALL');
+    } else if (initialRestaurantId) {
       setSelectedRestaurantId(initialRestaurantId);
       setCategoryFilter('ALL');
     }
-  }, [initialRestaurantId]);
+  }, [initialRestaurantId, lockedRestaurantId]);
 
   const allFoods = useMemo(() => {
     return allRestaurants.flatMap((r) =>
@@ -137,9 +145,10 @@ export function AdminFoodManager({
 
   const openAddForm = () => {
     const defaultRestId =
-      selectedRestaurantId !== 'ALL'
+      lockedRestaurantId ||
+      (selectedRestaurantId !== 'ALL'
         ? selectedRestaurantId
-        : allRestaurants[0]?.id || 'fv';
+        : allRestaurants[0]?.id || 'fv');
     const defaultCat =
       allCategories.find(
         (c) => c.scope === 'restaurant' && c.restaurantId === defaultRestId
@@ -196,7 +205,8 @@ export function AdminFoodManager({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState || !isSuperAdmin) return;
+    if (!formState || !canManage) return;
+    const effectiveRestId = lockedRestaurantId || formState.restaurantId;
     if (!formState.name.trim()) {
       setFeedback({ type: 'err', text: lang === 'hi' ? 'डिश का नाम आवश्यक है।' : 'Food name is required.' });
       return;
@@ -232,7 +242,7 @@ export function AdminFoodManager({
         foodDocId: formState.foodDocId,
         itemId: formState.itemId,
         isCustom: formState.isCustom,
-        restaurantId: formState.restaurantId,
+        restaurantId: effectiveRestId,
         name: formState.name,
         nameHi: formState.nameHi,
         description: formState.description,
@@ -286,7 +296,8 @@ export function AdminFoodManager({
   };
 
   const handleToggleEnabled = async (item: LiveRestaurantFood) => {
-    if (!isSuperAdmin) return;
+    if (!canManage) return;
+    if (lockedRestaurantId && item.restaurantId !== lockedRestaurantId) return;
     setBusyId(item.foodDocId);
     setFeedback(null);
     try {
@@ -320,7 +331,8 @@ export function AdminFoodManager({
   };
 
   const handleDelete = async () => {
-    if (!confirmDelete || !isSuperAdmin) return;
+    if (!confirmDelete || !canManage) return;
+    if (lockedRestaurantId && confirmDelete.restaurantId !== lockedRestaurantId) return;
     setBusyId(confirmDelete.foodDocId);
     setFeedback(null);
     try {
@@ -346,42 +358,48 @@ export function AdminFoodManager({
     <div className="space-y-4">
       {/* Restaurant Selector Pills + Add Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRestaurantId('ALL');
-              setCategoryFilter('ALL');
-            }}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer ${
-              selectedRestaurantId === 'ALL'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-white border border-[#EADFCB] text-[#092C68]'
-            }`}
-          >
-            {lang === 'hi' ? 'सभी रेस्टोरेंट' : 'All Restaurants'} ({allFoods.length})
-          </button>
-
-          {allRestaurants.map((r) => (
+        {!lockedRestaurantId ? (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
-              key={r.id}
               type="button"
               onClick={() => {
-                setSelectedRestaurantId(r.id);
+                setSelectedRestaurantId('ALL');
                 setCategoryFilter('ALL');
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer ${
-                selectedRestaurantId === r.id
+                selectedRestaurantId === 'ALL'
                   ? 'bg-[#092C68] text-white'
                   : 'bg-white border border-[#EADFCB] text-[#092C68]'
               }`}
             >
-              {lang === 'hi' ? r.nameHi || r.name : r.name} ({r.allMenu.length})
+              {lang === 'hi' ? 'सभी रेस्टोरेंट' : 'All Restaurants'} ({allFoods.length})
             </button>
-          ))}
-        </div>
 
-        {isSuperAdmin && (
+            {allRestaurants.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setSelectedRestaurantId(r.id);
+                  setCategoryFilter('ALL');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer ${
+                  selectedRestaurantId === r.id
+                    ? 'bg-[#092C68] text-white'
+                    : 'bg-white border border-[#EADFCB] text-[#092C68]'
+                }`}
+              >
+                {lang === 'hi' ? r.nameHi || r.name : r.name} ({r.allMenu.length})
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="text-xs font-bold text-[#092C68] bg-white border border-[#EADFCB] rounded-xl px-3.5 py-2">
+            {lang === 'hi' ? 'कुल मेनू डिश:' : 'Menu Items:'} {filteredFoods.length}
+          </div>
+        )}
+
+        {canManage && (
           <button
             type="button"
             onClick={openAddForm}
@@ -394,7 +412,7 @@ export function AdminFoodManager({
       </div>
 
       {/* Add / Edit Food Form */}
-      {formState && isSuperAdmin && (
+      {formState && canManage && (
         <form
           onSubmit={handleSave}
           className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-4 shadow-md"
@@ -419,23 +437,25 @@ export function AdminFoodManager({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'रेस्टोरेंट चुनें *' : 'Restaurant *'}
-              </label>
-              <select
-                disabled={Boolean(formState.foodDocId)}
-                value={formState.restaurantId}
-                onChange={(e) => setFormState({ ...formState, restaurantId: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none disabled:opacity-60"
-              >
-                {allRestaurants.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!lockedRestaurantId && (
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'रेस्टोरेंट चुनें *' : 'Restaurant *'}
+                </label>
+                <select
+                  disabled={Boolean(formState.foodDocId)}
+                  value={formState.restaurantId}
+                  onChange={(e) => setFormState({ ...formState, restaurantId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none disabled:opacity-60"
+                >
+                  {allRestaurants.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold text-[#092C68] mb-1">
@@ -799,7 +819,7 @@ export function AdminFoodManager({
                     <span>{item.available ? 'In Stock' : 'Out'}</span>
                   </button>
 
-                  {isSuperAdmin && (
+                  {canManage && (
                     <>
                       <button
                         type="button"

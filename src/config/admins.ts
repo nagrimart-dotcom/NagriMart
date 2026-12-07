@@ -1,6 +1,10 @@
 export const SUPER_ADMIN_EMAIL = 'sarvagyamishra70@gmail.com';
 
-export type AdminRole = 'super_admin' | 'staff';
+export type AdminRole = 'super_admin' | 'staff' | 'restaurant_owner' | 'restaurant';
+
+export function isRestaurantOwnerRole(role?: unknown): boolean {
+  return role === 'restaurant_owner' || role === 'restaurant';
+}
 
 // Protected baseline allowlist (normalized lowercase). Additional staff/admins are managed live in Firestore `/admins`.
 export const ADMIN_ALLOWLIST: readonly string[] = [SUPER_ADMIN_EMAIL];

@@ -25,6 +25,7 @@ import {
 import { syncAndPruneRecentOrders } from '../services/recentOrders';
 import {
   AdminRole,
+  isRestaurantOwnerRole,
   isStaticAdminEmail,
   isSuperAdminEmail,
   isValidAdminEmail,
@@ -60,7 +61,13 @@ interface AuthContextValue {
   authError: string | null;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  isRestaurantAdmin: boolean;
+  adminRestaurantId: string | null;
   adminRole: AdminRole | null;
+  ownerCanViewOrders: boolean;
+  ownerCanToggleOpen: boolean;
+  isRestaurantOwnerDisabled: boolean;
+  disabledOwnerRestaurantId: string | null;
   adminReady: boolean;
   signInWithGoogle: (
     preferredLang: LangCode,
@@ -191,7 +198,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [isRestaurantAdmin, setIsRestaurantAdmin] = useState(false);
+  const [adminRestaurantId, setAdminRestaurantId] = useState<string | null>(null);
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
+  const [ownerCanViewOrders, setOwnerCanViewOrders] = useState(false);
+  const [ownerCanToggleOpen, setOwnerCanToggleOpen] = useState(false);
+  const [isRestaurantOwnerDisabled, setIsRestaurantOwnerDisabled] = useState(false);
+  const [disabledOwnerRestaurantId, setDisabledOwnerRestaurantId] = useState<string | null>(null);
   const [adminReady, setAdminReady] = useState(false);
   const syncInFlightUidRef = useRef<string | null>(null);
 
@@ -368,7 +381,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user || !user.email || !user.emailVerified) {
       setIsSuperAdmin(false);
       setIsAdmin(false);
+      setIsRestaurantAdmin(false);
+      setAdminRestaurantId(null);
       setAdminRole(null);
+      setOwnerCanViewOrders(false);
+      setOwnerCanToggleOpen(false);
+      setIsRestaurantOwnerDisabled(false);
+      setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
       return;
     }
@@ -379,7 +398,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (primarySuperAdmin) {
       setIsSuperAdmin(true);
       setIsAdmin(true);
+      setIsRestaurantAdmin(false);
+      setAdminRestaurantId(null);
       setAdminRole('super_admin');
+      setOwnerCanViewOrders(true);
+      setOwnerCanToggleOpen(true);
+      setIsRestaurantOwnerDisabled(false);
+      setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
       return;
     }
@@ -387,7 +412,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isValidAdminEmail(email)) {
       setIsSuperAdmin(false);
       setIsAdmin(false);
+      setIsRestaurantAdmin(false);
+      setAdminRestaurantId(null);
       setAdminRole(null);
+      setOwnerCanViewOrders(false);
+      setOwnerCanToggleOpen(false);
+      setIsRestaurantOwnerDisabled(false);
+      setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
       return;
     }
@@ -399,19 +430,86 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (snap.exists()) {
           const data = snap.data();
-          const role: AdminRole =
-            data?.role === 'super_admin' ? 'super_admin' : 'staff';
-          setIsAdmin(true);
-          setIsSuperAdmin(role === 'super_admin');
-          setAdminRole(role);
+          const rawRole = data?.role;
+          const activeFlag = data?.isActive !== false;
+          const restId =
+            typeof data?.restaurantId === 'string' && data.restaurantId.trim()
+              ? data.restaurantId.trim()
+              : null;
+          const ownerRole = isRestaurantOwnerRole(rawRole);
+
+          if (ownerRole && restId && !activeFlag) {
+            setIsAdmin(false);
+            setIsSuperAdmin(false);
+            setIsRestaurantAdmin(false);
+            setAdminRestaurantId(null);
+            setAdminRole(null);
+            setOwnerCanViewOrders(false);
+            setOwnerCanToggleOpen(false);
+            setIsRestaurantOwnerDisabled(true);
+            setDisabledOwnerRestaurantId(restId);
+          } else if (ownerRole && restId && activeFlag) {
+            setIsAdmin(true);
+            setIsSuperAdmin(false);
+            setIsRestaurantAdmin(true);
+            setAdminRestaurantId(restId);
+            setAdminRole('restaurant_owner');
+            setOwnerCanViewOrders(Boolean(data?.canViewOrders));
+            setOwnerCanToggleOpen(data?.canToggleOpen !== false);
+            setIsRestaurantOwnerDisabled(false);
+            setDisabledOwnerRestaurantId(null);
+            if (data?.inviteStatus === 'pending') {
+              void updateDoc(adminDocRef, {
+                inviteStatus: 'accepted',
+                acceptedUid: user.uid,
+                acceptedAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              }).catch(() => {
+                // ignore background invite confirmation failure
+              });
+            }
+          } else if (!activeFlag) {
+            setIsAdmin(false);
+            setIsSuperAdmin(false);
+            setIsRestaurantAdmin(false);
+            setAdminRestaurantId(null);
+            setAdminRole(null);
+            setOwnerCanViewOrders(false);
+            setOwnerCanToggleOpen(false);
+            setIsRestaurantOwnerDisabled(false);
+            setDisabledOwnerRestaurantId(null);
+          } else {
+            const role: AdminRole = rawRole === 'super_admin' ? 'super_admin' : 'staff';
+            setIsAdmin(true);
+            setIsSuperAdmin(role === 'super_admin');
+            setIsRestaurantAdmin(false);
+            setAdminRestaurantId(null);
+            setAdminRole(role);
+            setOwnerCanViewOrders(true);
+            setOwnerCanToggleOpen(true);
+            setIsRestaurantOwnerDisabled(false);
+            setDisabledOwnerRestaurantId(null);
+          }
         } else if (isStaticAdminEmail(email)) {
           setIsAdmin(true);
           setIsSuperAdmin(false);
+          setIsRestaurantAdmin(false);
+          setAdminRestaurantId(null);
           setAdminRole('staff');
+          setOwnerCanViewOrders(true);
+          setOwnerCanToggleOpen(true);
+          setIsRestaurantOwnerDisabled(false);
+          setDisabledOwnerRestaurantId(null);
         } else {
           setIsAdmin(false);
           setIsSuperAdmin(false);
+          setIsRestaurantAdmin(false);
+          setAdminRestaurantId(null);
           setAdminRole(null);
+          setOwnerCanViewOrders(false);
+          setOwnerCanToggleOpen(false);
+          setIsRestaurantOwnerDisabled(false);
+          setDisabledOwnerRestaurantId(null);
         }
         setAdminReady(true);
       },
@@ -419,7 +517,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error('Failed to verify admin status:', err);
         setIsAdmin(false);
         setIsSuperAdmin(false);
+        setIsRestaurantAdmin(false);
+        setAdminRestaurantId(null);
         setAdminRole(null);
+        setOwnerCanViewOrders(false);
+        setOwnerCanToggleOpen(false);
+        setIsRestaurantOwnerDisabled(false);
+        setDisabledOwnerRestaurantId(null);
         setAdminReady(true);
       }
     );
@@ -545,7 +649,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authError,
         isAdmin,
         isSuperAdmin,
+        isRestaurantAdmin,
+        adminRestaurantId,
         adminRole,
+        ownerCanViewOrders,
+        ownerCanToggleOpen,
+        isRestaurantOwnerDisabled,
+        disabledOwnerRestaurantId,
         adminReady,
         signInWithGoogle,
         signOut,

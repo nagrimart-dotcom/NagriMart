@@ -157,6 +157,8 @@ export interface RestaurantDoc {
   deleted?: boolean;
   isCustom?: boolean;
   sortOrder?: number;
+  ownerEmail?: string;
+  ownerUserId?: string;
 }
 
 export interface RestaurantFoodDoc {
@@ -212,6 +214,8 @@ export interface LiveRestaurant {
   deleted: boolean;
   isCustom: boolean;
   sortOrder: number;
+  ownerEmail?: string;
+  ownerUserId?: string;
   menu: LiveRestaurantFood[];
   allMenu: LiveRestaurantFood[];
   photos: Record<string, string>;
@@ -557,7 +561,15 @@ interface StoreConfigContextValue {
 const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
 
 export function StoreConfigProvider({ children }: { children: React.ReactNode }) {
-  const { user, isAdmin, isSuperAdmin } = useAuth();
+  const {
+    user,
+    isAdmin,
+    isSuperAdmin,
+    isRestaurantAdmin,
+    adminRestaurantId,
+    ownerCanToggleOpen,
+    ownerCanViewOrders,
+  } = useAuth();
   const [groceryDocs, setGroceryDocs] = useState<Record<string, GroceryProductDoc>>({});
   const [looseGroceryDocs, setLooseGroceryDocs] = useState<Record<string, LooseGroceryProductDoc>>({});
   const [restaurantDocs, setRestaurantDocs] = useState<Record<string, RestaurantDoc>>({});
@@ -1298,6 +1310,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         deleted: false,
         isCustom: false,
         sortOrder: ov?.sortOrder ?? base.sortOrder,
+        ownerEmail: ov?.ownerEmail,
+        ownerUserId: ov?.ownerUserId,
         ...built,
       });
     }
@@ -1319,6 +1333,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         deleted: false,
         isCustom: true,
         sortOrder: ov.sortOrder ?? 100,
+        ownerEmail: ov.ownerEmail,
+        ownerUserId: ov.ownerUserId,
         ...built,
       });
     }
@@ -1436,12 +1452,30 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
   // Helper assertions
   const requireAdmin = () => {
-    if (!user || !isAdmin) throw new Error('Unauthorized: Admin access required.');
+    if (!user || !isAdmin || (isRestaurantAdmin && !isSuperAdmin)) {
+      throw new Error('Unauthorized: Admin access required.');
+    }
   };
   const requireSuperAdmin = () => {
     if (!user || !isSuperAdmin) {
       throw new Error('Unauthorized: Super Admin privileges required.');
     }
+  };
+  const requireRestaurantToggleAccess = (restaurantId: string) => {
+    if (isSuperAdmin) return;
+    if (isRestaurantAdmin && adminRestaurantId === restaurantId) {
+      if (!ownerCanToggleOpen) {
+        throw new Error('Opening status control is disabled for this owner account by Super Admin.');
+      }
+      return;
+    }
+    if (isAdmin && !isRestaurantAdmin) return;
+    throw new Error('Unauthorized: Restaurant management access required.');
+  };
+  const requireRestaurantManageAccess = (restaurantId: string) => {
+    if (isSuperAdmin) return;
+    if (isRestaurantAdmin && adminRestaurantId === restaurantId) return;
+    throw new Error('Unauthorized: You can only manage your assigned restaurant.');
   };
 
   // Grocery Stock Quick Update (staff + super admin)
@@ -1752,13 +1786,75 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
   // Restaurant CRUD
   const upsertRestaurant = async (payload: UpsertRestaurantPayload): Promise<string> => {
-    requireSuperAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
     const isNew = !payload.restaurantId;
+    if (isNew && !isSuperAdmin) {
+      throw new Error('Unauthorized: Only Super Admin can create new restaurants.');
+    }
     const cleanId = payload.restaurantId
       ? sanitizeFirestoreId(payload.restaurantId, 64)
       : `rest_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (!isSuperAdmin) {
+      requireRestaurantManageAccess(cleanId);
+    }
+
     const existingOv = restaurantDocs[cleanId];
+    const existingLive = allRestaurants.find((r) => r.id === cleanId);
     const docPath = `restaurants/${cleanId}`;
+
+    if (!isSuperAdmin) {
+      try {
+        if (existingOv) {
+          const ownerPatch: Record<string, unknown> = {
+            name: payload.name.trim().slice(0, 100) || existingOv.name,
+            nameHi: (payload.nameHi || '').trim().slice(0, 100),
+            description: (payload.description || '').trim().slice(0, 300),
+            phone: (payload.phone || '').trim().slice(0, 25),
+            address: (payload.address || '').trim().slice(0, 200),
+            updatedByUid: user.uid,
+            updatedAt: serverTimestamp(),
+          };
+          if (ownerCanToggleOpen) {
+            ownerPatch.isOpen = Boolean(payload.isOpen);
+          }
+          if (payload.hasExplicitLogoUrl) {
+            ownerPatch.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
+          }
+          if (payload.hasExplicitCoverUrl) {
+            ownerPatch.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
+          }
+          await updateDoc(doc(db, 'restaurants', cleanId), ownerPatch);
+        } else {
+          const ownerCreateRecord: Record<string, unknown> = {
+            restaurantId: cleanId,
+            name: payload.name.trim().slice(0, 100) || existingLive?.name || 'Restaurant',
+            nameHi: (payload.nameHi || '').trim().slice(0, 100),
+            description: (payload.description || '').trim().slice(0, 300),
+            phone: (payload.phone || '').trim().slice(0, 25),
+            address: (payload.address || '').trim().slice(0, 200),
+            isOpen: ownerCanToggleOpen
+              ? Boolean(payload.isOpen)
+              : existingLive?.isOpen ?? true,
+            enabled: existingLive?.enabled ?? true,
+            deleted: false,
+            isCustom: existingLive?.isCustom ?? false,
+            sortOrder: existingLive?.sortOrder ?? 10,
+            updatedByUid: user.uid,
+            updatedAt: serverTimestamp(),
+          };
+          if (payload.hasExplicitLogoUrl) {
+            ownerCreateRecord.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
+          }
+          if (payload.hasExplicitCoverUrl) {
+            ownerCreateRecord.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
+          }
+          await setDoc(doc(db, 'restaurants', cleanId), ownerCreateRecord);
+        }
+        return cleanId;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, docPath);
+      }
+    }
 
     const record: Record<string, unknown> = {
       restaurantId: cleanId,
@@ -1772,7 +1868,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
-      updatedByUid: user!.uid,
+      ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
+      ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
+      updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
 
@@ -1797,8 +1895,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const toggleRestaurantOpen = async (restaurantId: string, isOpen: boolean) => {
-    requireAdmin();
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
+    requireRestaurantToggleAccess(cleanId);
     const existing = allRestaurants.find((r) => r.id === cleanId);
     if (!existing) throw new Error('Restaurant not found.');
     const docPath = `restaurants/${cleanId}`;
@@ -1811,7 +1909,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           updatedAt: serverTimestamp(),
         });
       } else {
-        requireSuperAdmin();
+        if (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId === cleanId)) {
+          requireSuperAdmin();
+        }
         await setDoc(doc(db, 'restaurants', cleanId), {
           restaurantId: cleanId,
           name: existing.name.slice(0, 100),
@@ -1859,8 +1959,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const upsertRestaurantFood = async (
     payload: UpsertRestaurantFoodPayload
   ): Promise<string> => {
-    requireSuperAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
     const cleanRestId = sanitizeFirestoreId(payload.restaurantId, 64);
+    requireRestaurantManageAccess(cleanRestId);
     const cleanItemId = payload.itemId
       ? sanitizeFirestoreId(payload.itemId, 64)
       : `d_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1869,6 +1970,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       : sanitizeFirestoreId(`${cleanRestId}_${cleanItemId}`, 80);
 
     const existingOv = foodDocs[cleanDocId];
+    if (existingOv && existingOv.restaurantId !== cleanRestId) {
+      throw new Error('Unauthorized: Food item belongs to another restaurant.');
+    }
     const docPath = `restaurantFoods/${cleanDocId}`;
     const cleanPrice = Math.max(0, Math.min(100000, Math.round(Number(payload.price) * 100) / 100));
     const cleanDiscount =
@@ -1903,7 +2007,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       needsPriceReview: Boolean(payload.needsPriceReview),
       priceNote: (payload.priceNote || '').trim().slice(0, 160),
       isCustom: Boolean(payload.isCustom ?? (!payload.foodDocId || Boolean(existingOv?.isCustom))),
-      updatedByUid: user!.uid,
+      updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
 
@@ -1930,8 +2034,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     available: boolean,
     stockQty?: number
   ) => {
-    requireAdmin();
-    const item = getFoodItemState(restaurantId, itemId);
+    const cleanRestId = sanitizeFirestoreId(restaurantId, 64);
+    requireRestaurantToggleAccess(cleanRestId);
+    const item = getFoodItemState(cleanRestId, itemId);
     if (!item) throw new Error('Dish not found.');
     const cleanDocId = item.foodDocId;
     const docPath = `restaurantFoods/${cleanDocId}`;
@@ -1948,7 +2053,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           updatedAt: serverTimestamp(),
         });
       } else {
-        requireSuperAdmin();
+        if (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId === item.restaurantId)) {
+          requireSuperAdmin();
+        }
         await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
           foodDocId: cleanDocId,
           restaurantId: item.restaurantId,
@@ -1978,18 +2085,25 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const deleteRestaurantFood = async (foodDocId: string, isCustom: boolean) => {
-    requireSuperAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
     const cleanDocId = sanitizeFirestoreId(foodDocId, 80);
+    const rest = allRestaurants.find((r) => r.allMenu.some((m) => m.foodDocId === cleanDocId));
+    const item = rest?.allMenu.find((m) => m.foodDocId === cleanDocId);
+    const resolvedRestId = foodDocs[cleanDocId]?.restaurantId || item?.restaurantId || cleanDocId.split('_')[0] || '';
+    if (!isSuperAdmin) {
+      if (!resolvedRestId) {
+        throw new Error('Unauthorized: Invalid restaurant food reference.');
+      }
+      requireRestaurantManageAccess(resolvedRestId);
+    }
     const docPath = `restaurantFoods/${cleanDocId}`;
     try {
       if (isCustom) {
         await deleteDoc(doc(db, 'restaurantFoods', cleanDocId));
       } else {
-        const rest = allRestaurants.find((r) => r.allMenu.some((m) => m.foodDocId === cleanDocId));
-        const item = rest?.allMenu.find((m) => m.foodDocId === cleanDocId);
         await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
           foodDocId: cleanDocId,
-          restaurantId: item?.restaurantId || cleanDocId.split('_')[0] || 'fv',
+          restaurantId: resolvedRestId || 'fv',
           itemId: String(item?.id || cleanDocId.split('_')[1] || '1'),
           name: (item?.n || cleanDocId).slice(0, 120),
           category: (item?.rawCategory || 'General').slice(0, 80),
@@ -1998,7 +2112,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           enabled: false,
           deleted: true,
           isCustom: false,
-          updatedByUid: user!.uid,
+          updatedByUid: user.uid,
           updatedAt: serverTimestamp(),
         });
       }
@@ -2009,11 +2123,17 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
   // Category CRUD
   const upsertCategory = async (payload: UpsertCategoryPayload): Promise<string> => {
-    requireSuperAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
     const source = payload.sourceName.trim().slice(0, 80);
     const cleanRestId = payload.restaurantId
       ? sanitizeFirestoreId(payload.restaurantId, 64)
       : undefined;
+    if (!isSuperAdmin) {
+      if (payload.scope !== 'restaurant' || !cleanRestId) {
+        throw new Error('Unauthorized: Restaurant owners can only manage their own restaurant categories.');
+      }
+      requireRestaurantManageAccess(cleanRestId);
+    }
     const cleanCatId = payload.categoryId
       ? sanitizeFirestoreId(payload.categoryId, 80)
       : makeCategoryDocId(payload.scope, cleanRestId, source || payload.name);
@@ -2030,7 +2150,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       enabled: Boolean(payload.enabled),
       deleted: false,
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 50))),
-      updatedByUid: user!.uid,
+      updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
 
@@ -2049,7 +2169,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const deleteCategory = async (category: LiveCategoryItem) => {
-    requireSuperAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
+    if (!isSuperAdmin) {
+      if (category.scope !== 'restaurant' || !category.restaurantId) {
+        throw new Error('Unauthorized: Restaurant owners can only delete their own restaurant categories.');
+      }
+      requireRestaurantManageAccess(category.restaurantId);
+    }
     const cleanCatId = sanitizeFirestoreId(category.categoryId, 80);
     const docPath = `categories/${cleanCatId}`;
     try {
@@ -2064,7 +2190,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           name: category.name.slice(0, 80),
           enabled: false,
           deleted: true,
-          updatedByUid: user!.uid,
+          updatedByUid: user.uid,
           updatedAt: serverTimestamp(),
         });
       }
@@ -2170,7 +2296,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const updateOrderStatus = async (orderId: string, status: OrderLifecycleStatus) => {
-    requireAdmin();
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
+    const canManageOrder =
+      isSuperAdmin ||
+      (isAdmin && !isRestaurantAdmin) ||
+      (isRestaurantAdmin && ownerCanViewOrders);
+    if (!canManageOrder) {
+      throw new Error('Unauthorized: Order status access required.');
+    }
     const cleanId = sanitizeFirestoreId(orderId, 128);
     const docPath = `orders/${cleanId}`;
     let orderUserId: string | null = null;

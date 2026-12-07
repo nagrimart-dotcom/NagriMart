@@ -1,0 +1,1760 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Check,
+  Clock,
+  DollarSign,
+  Edit3,
+  Eye,
+  Megaphone,
+  MousePointerClick,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { LangCode } from '../../contexts/AuthContext';
+import {
+  AdApprovalStatus,
+  AdPaymentStatus,
+  AdPlacement,
+  AdPricingPlan,
+  adHasPlacement,
+  EffectiveAdStatus,
+  getEffectiveAdStatus,
+  SponsoredAd,
+  useMarketing,
+} from '../../contexts/MarketingContext';
+import { LiveRestaurant, LiveRestaurantFood, useStoreConfig } from '../../contexts/StoreConfigContext';
+import { ImageUploadField } from './ImageUploadField';
+
+interface AdminAdsManagerProps {
+  lang: LangCode;
+}
+
+type AdsSubTab = 'ads' | 'create' | 'pricing' | 'analytics';
+type AdFilterStatus = 'all' | EffectiveAdStatus;
+
+function toLocalDateTimeInput(ms: number): string {
+  const d = new Date(ms || Date.now());
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function fromLocalDateTimeInput(val: string, fallbackMs: number): number {
+  const parsed = Date.parse(val);
+  return Number.isFinite(parsed) ? parsed : fallbackMs;
+}
+
+export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
+  const { allRestaurants } = useStoreConfig();
+  const {
+    adPricingPlans,
+    adminSponsoredAds,
+    adBillingMap,
+    adMetricsMap,
+    nowMs,
+    initializeDefaultAdPricingPlans,
+    saveAdPricingPlan,
+    deleteAdPricingPlan,
+    createManualSponsoredAd,
+    updateSponsoredAdAdmin,
+    deleteSponsoredAdAdmin,
+  } = useMarketing();
+
+  const [subTab, setSubTab] = useState<AdsSubTab>('ads');
+  const [statusFilter, setStatusFilter] = useState<AdFilterStatus>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Reject reason inline modal/input state
+  const [rejectingAdId, setRejectingAdId] = useState<string | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+
+  // Confirm delete inline
+  const [confirmDeleteAdId, setConfirmDeleteAdId] = useState<string | null>(null);
+
+  // Edit Ad modal state
+  const [editingAd, setEditingAd] = useState<SponsoredAd | null>(null);
+  const [editPlacement, setEditPlacement] = useState<AdPlacement>('featured_products');
+  const [editShowFeaturedProducts, setEditShowFeaturedProducts] = useState(false);
+  const [editShowTopFood, setEditShowTopFood] = useState(false);
+  const [editShowFeaturedRestaurant, setEditShowFeaturedRestaurant] = useState(false);
+  const [editShowHomepageBanner, setEditShowHomepageBanner] = useState(false);
+  const [editStartStr, setEditStartStr] = useState('');
+  const [editEndStr, setEditEndStr] = useState('');
+  const [editPrice, setEditPrice] = useState('0');
+  const [editPaymentStatus, setEditPaymentStatus] = useState<AdPaymentStatus>('pending');
+  const [editPaymentNote, setEditPaymentNote] = useState('');
+  const [editHeadline, setEditHeadline] = useState('');
+  const [editSubcopy, setEditSubcopy] = useState('');
+  const [editBannerImage, setEditBannerImage] = useState('');
+  const [editIsActive, setEditIsActive] = useState(true);
+  const [editApprovalStatus, setEditApprovalStatus] = useState<AdApprovalStatus>('approved');
+
+  // Create Manual Ad Form state
+  const [manualRestId, setManualRestId] = useState<string>(() => allRestaurants[0]?.id || '');
+  const [manualFoodId, setManualFoodId] = useState<string>('');
+  const [manualPlacement, setManualPlacement] = useState<AdPlacement>('featured_products');
+  const [manualShowFP, setManualShowFP] = useState(true);
+  const [manualShowTF, setManualShowTF] = useState(false);
+  const [manualShowFR, setManualShowFR] = useState(false);
+  const [manualShowHB, setManualShowHB] = useState(false);
+  const [manualHeadline, setManualHeadline] = useState('');
+  const [manualSubcopy, setManualSubcopy] = useState('');
+  const [manualBannerUrl, setManualBannerUrl] = useState('');
+  const [manualPrice, setManualPrice] = useState('199');
+  const [manualPaymentStatus, setManualPaymentStatus] = useState<AdPaymentStatus>('paid');
+  const [manualPaymentNote, setManualPaymentNote] = useState('');
+  const [manualDurationDays, setManualDurationDays] = useState('7');
+  const [manualStartStr, setManualStartStr] = useState(() => toLocalDateTimeInput(Date.now()));
+  const [manualEndStr, setManualEndStr] = useState(() =>
+    toLocalDateTimeInput(Date.now() + 7 * 86_400_000)
+  );
+  const [manualActiveNow, setManualActiveNow] = useState(true);
+
+  // Pricing plan form state
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planDays, setPlanDays] = useState('7');
+  const [planLabel, setPlanLabel] = useState('');
+  const [planLabelHi, setPlanLabelHi] = useState('');
+  const [planPrice, setPlanPrice] = useState('');
+  const [planSortOrder, setPlanSortOrder] = useState('10');
+  const [planActive, setPlanActive] = useState(true);
+
+  const selectedManualRestaurant: LiveRestaurant | undefined = useMemo(
+    () => allRestaurants.find((r) => r.id === manualRestId) || allRestaurants[0],
+    [allRestaurants, manualRestId]
+  );
+
+  const manualRestaurantMenu: LiveRestaurantFood[] = useMemo(
+    () => selectedManualRestaurant?.allMenu || [],
+    [selectedManualRestaurant]
+  );
+
+  const selectedManualFood: LiveRestaurantFood | undefined = useMemo(
+    () => manualRestaurantMenu.find((f) => String(f.id) === manualFoodId),
+    [manualRestaurantMenu, manualFoodId]
+  );
+
+  const adsWithStatus = useMemo(
+    () =>
+      adminSponsoredAds.map((ad) => ({
+        ad,
+        effectiveStatus: getEffectiveAdStatus(ad, nowMs),
+        billing: adBillingMap[ad.adId],
+        metrics: adMetricsMap[ad.adId],
+      })),
+    [adminSponsoredAds, adBillingMap, adMetricsMap, nowMs]
+  );
+
+  const filteredAds = useMemo(() => {
+    if (statusFilter === 'all') return adsWithStatus;
+    return adsWithStatus.filter((row) => row.effectiveStatus === statusFilter);
+  }, [adsWithStatus, statusFilter]);
+
+  const analytics = useMemo(() => {
+    let activeCount = 0;
+    let pendingCount = 0;
+    let expiredCount = 0;
+    let scheduledCount = 0;
+    let paidRevenue = 0;
+    let pendingRevenue = 0;
+    let totalImpressions = 0;
+    let totalClicks = 0;
+    let totalOrders = 0;
+    let totalAttributedRevenue = 0;
+
+    adsWithStatus.forEach(({ effectiveStatus, billing, metrics }) => {
+      if (effectiveStatus === 'active') activeCount += 1;
+      if (effectiveStatus === 'pending') pendingCount += 1;
+      if (effectiveStatus === 'expired') expiredCount += 1;
+      if (effectiveStatus === 'scheduled') scheduledCount += 1;
+
+      if (billing) {
+        if (billing.paymentStatus === 'paid') paidRevenue += billing.price;
+        else if (billing.paymentStatus === 'pending') pendingRevenue += billing.price;
+      }
+      if (metrics) {
+        totalImpressions += metrics.impressions;
+        totalClicks += metrics.clicks;
+        totalOrders += metrics.ordersCount;
+        totalAttributedRevenue += metrics.attributedRevenue;
+      }
+    });
+
+    return {
+      total: adsWithStatus.length,
+      activeCount,
+      pendingCount,
+      expiredCount,
+      scheduledCount,
+      paidRevenue: Math.round(paidRevenue * 100) / 100,
+      pendingRevenue: Math.round(pendingRevenue * 100) / 100,
+      totalImpressions,
+      totalClicks,
+      totalOrders,
+      totalAttributedRevenue: Math.round(totalAttributedRevenue * 100) / 100,
+    };
+  }, [adsWithStatus]);
+
+  const statusBadge = (status: EffectiveAdStatus) => {
+    const map: Record<EffectiveAdStatus, { cls: string; en: string; hi: string }> = {
+      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', en: 'Active', hi: 'सक्रिय' },
+      pending: { cls: 'bg-amber-100 text-amber-900 border-amber-300', en: 'Pending Approval', hi: 'अनुमोदन लंबित' },
+      scheduled: { cls: 'bg-blue-100 text-blue-800 border-blue-200', en: 'Scheduled', hi: 'निर्धारित' },
+      expired: { cls: 'bg-slate-100 text-slate-700 border-slate-300', en: 'Expired', hi: 'समाप्त' },
+      rejected: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Rejected', hi: 'अस्वीकृत' },
+      inactive: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Paused', hi: 'रुका हुआ' },
+    };
+    const item = map[status];
+    return (
+      <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${item.cls}`}>
+        {lang === 'hi' ? item.hi : item.en}
+      </span>
+    );
+  };
+
+  const placementLabel = (p: AdPlacement) => {
+    switch (p) {
+      case 'featured_products':
+        return lang === 'hi' ? 'फीचर्ड उत्पाद' : 'Featured Products';
+      case 'top_food':
+        return lang === 'hi' ? 'फ़ूड लिस्ट में टॉप' : 'Top of Food';
+      case 'featured_restaurant':
+        return lang === 'hi' ? 'फीचर्ड रेस्टोरेंट' : 'Featured Restaurant';
+      case 'homepage_banner':
+        return lang === 'hi' ? 'होमपेज बैनर' : 'Homepage Banner';
+    }
+  };
+
+  const handleApproveAndActivate = async (ad: SponsoredAd) => {
+    setBusyId(ad.adId);
+    setFeedback(null);
+    try {
+      const now = Date.now();
+      const durationMs = Math.max(1, ad.durationDays || 1) * 86_400_000;
+      const shouldResetWindow = ad.expiresAtMs <= now;
+      await updateSponsoredAdAdmin({
+        adId: ad.adId,
+        approvalStatus: 'approved',
+        isActive: true,
+        rejectionReason: '',
+        ...(shouldResetWindow ? { startAtMs: now, expiresAtMs: now + durationMs } : {}),
+      });
+      setFeedback({
+        type: 'ok',
+        text: lang === 'hi' ? 'प्रायोजन स्वीकृत और सक्रिय किया गया ✓' : 'Sponsorship approved and activated ✓',
+      });
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'अपडेट करने में त्रुटि।' : 'Failed to approve sponsorship.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectSubmit = async (adId: string) => {
+    setBusyId(adId);
+    setFeedback(null);
+    try {
+      await updateSponsoredAdAdmin({
+        adId,
+        approvalStatus: 'rejected',
+        isActive: false,
+        rejectionReason: rejectionReason.trim() || 'Rejected by administrator',
+      });
+      setRejectingAdId(null);
+      setRejectionReason('');
+      setFeedback({
+        type: 'ok',
+        text: lang === 'hi' ? 'अनुरोध अस्वीकृत किया गया।' : 'Sponsorship request rejected.',
+      });
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'अस्वीकृत करने में त्रुटि।' : 'Failed to reject request.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleQuickExtend = async (ad: SponsoredAd, addDays: number) => {
+    setBusyId(ad.adId);
+    setFeedback(null);
+    try {
+      const base = Math.max(Date.now(), ad.expiresAtMs);
+      await updateSponsoredAdAdmin({
+        adId: ad.adId,
+        approvalStatus: 'approved',
+        expiresAtMs: base + addDays * 86_400_000,
+      });
+      setFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? `विज्ञापन अवधि ${addDays} दिन बढ़ाई गई ✓`
+            : `Extended ad duration by ${addDays} day(s) ✓`,
+      });
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'अवधि बढ़ाने में त्रुटि।' : 'Failed to extend ad duration.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openEditModal = (ad: SponsoredAd) => {
+    const billing = adBillingMap[ad.adId];
+    setEditingAd(ad);
+    setEditPlacement(ad.placement);
+    setEditShowFeaturedProducts(adHasPlacement(ad, 'featured_products'));
+    setEditShowTopFood(adHasPlacement(ad, 'top_food'));
+    setEditShowFeaturedRestaurant(adHasPlacement(ad, 'featured_restaurant'));
+    setEditShowHomepageBanner(adHasPlacement(ad, 'homepage_banner'));
+    setEditStartStr(toLocalDateTimeInput(ad.startAtMs || Date.now()));
+    setEditEndStr(toLocalDateTimeInput(ad.expiresAtMs || Date.now() + 86_400_000));
+    setEditPrice(String(billing?.price ?? 0));
+    setEditPaymentStatus(billing?.paymentStatus ?? 'pending');
+    setEditPaymentNote(billing?.paymentNote || '');
+    setEditHeadline(ad.bannerHeadline || '');
+    setEditSubcopy(ad.bannerSubcopy || '');
+    setEditBannerImage(ad.bannerImageUrl || '');
+    setEditIsActive(ad.isActive);
+    setEditApprovalStatus(ad.approvalStatus);
+  };
+
+  const handleSaveEditModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAd) return;
+    setBusyId(editingAd.adId);
+    setFeedback(null);
+    try {
+      const startMs = fromLocalDateTimeInput(editStartStr, editingAd.startAtMs || Date.now());
+      const endMs = Math.max(
+        startMs + 3600_000,
+        fromLocalDateTimeInput(editEndStr, editingAd.expiresAtMs || startMs + 86_400_000)
+      );
+      await updateSponsoredAdAdmin({
+        adId: editingAd.adId,
+        placement: editPlacement,
+        showInFeaturedProducts: editShowFeaturedProducts || editPlacement === 'featured_products',
+        showInTopFood: editShowTopFood || editPlacement === 'top_food',
+        showInFeaturedRestaurant:
+          editShowFeaturedRestaurant || editPlacement === 'featured_restaurant',
+        showInHomepageBanner: editShowHomepageBanner || editPlacement === 'homepage_banner',
+        approvalStatus: editApprovalStatus,
+        isActive: editIsActive,
+        startAtMs: startMs,
+        expiresAtMs: endMs,
+        price: Number(editPrice) || 0,
+        paymentStatus: editPaymentStatus,
+        paymentNote: editPaymentNote,
+        bannerHeadline: editHeadline,
+        bannerSubcopy: editSubcopy,
+        bannerImageUrl: editBannerImage,
+      });
+      setEditingAd(null);
+      setFeedback({
+        type: 'ok',
+        text: lang === 'hi' ? 'विज्ञापन अपडेट किया गया ✓' : 'Sponsored ad updated ✓',
+      });
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'अपडेट करने में त्रुटि।' : 'Could not update ad.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateManualAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedManualRestaurant) return;
+    if (
+      (manualPlacement === 'featured_products' || manualPlacement === 'top_food') &&
+      !selectedManualFood
+    ) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कृपया उत्पाद-आधारित विज्ञापन के लिए एक डिश चुनें।'
+            : 'Please select a menu item for product placement.',
+      });
+      return;
+    }
+
+    setBusyId('create_manual');
+    setFeedback(null);
+    try {
+      const startMs = fromLocalDateTimeInput(manualStartStr, Date.now());
+      const endMs = Math.max(
+        startMs + 3600_000,
+        fromLocalDateTimeInput(manualEndStr, startMs + (Number(manualDurationDays) || 7) * 86_400_000)
+      );
+      const days = Math.max(1, Math.round((endMs - startMs) / 86_400_000));
+
+      await createManualSponsoredAd({
+        restaurantId: selectedManualRestaurant.id,
+        restaurantName: selectedManualRestaurant.name,
+        restaurantNameHi: selectedManualRestaurant.nameHi,
+        foodDocId: selectedManualFood?.foodDocId,
+        itemId: selectedManualFood ? String(selectedManualFood.id) : undefined,
+        itemName: selectedManualFood?.n,
+        itemNameHi: selectedManualFood?.nh,
+        itemPrice: selectedManualFood?.f ?? undefined,
+        itemHalfPrice: selectedManualFood?.h ?? undefined,
+        itemDiscountPrice: selectedManualFood?.discountPrice,
+        itemImageUrl:
+          selectedManualFood?.imageUrl ||
+          (selectedManualFood
+            ? selectedManualRestaurant.photos[String(selectedManualFood.id)]
+            : undefined),
+        bannerHeadline: manualHeadline,
+        bannerSubcopy: manualSubcopy,
+        bannerImageUrl: manualBannerUrl,
+        placement: manualPlacement,
+        showInFeaturedProducts: manualShowFP || manualPlacement === 'featured_products',
+        showInTopFood: manualShowTF || manualPlacement === 'top_food',
+        showInFeaturedRestaurant: manualShowFR || manualPlacement === 'featured_restaurant',
+        showInHomepageBanner: manualShowHB || manualPlacement === 'homepage_banner',
+        durationDays: days,
+        price: Number(manualPrice) || 0,
+        paymentStatus: manualPaymentStatus,
+        paymentNote: manualPaymentNote,
+        startAtMs: startMs,
+        expiresAtMs: endMs,
+        isActive: manualActiveNow,
+      });
+
+      setFeedback({
+        type: 'ok',
+        text: lang === 'hi' ? 'प्रायोजित विज्ञापन बनाया गया ✓' : 'Sponsored advertisement created ✓',
+      });
+      setManualHeadline('');
+      setManualSubcopy('');
+      setManualBannerUrl('');
+      setManualPaymentNote('');
+      setSubTab('ads');
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'विज्ञापन बनाने में त्रुटि।' : 'Could not create advertisement.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const applyPresetDurationToManual = (days: number, price?: number) => {
+    setManualDurationDays(String(days));
+    const startMs = fromLocalDateTimeInput(manualStartStr, Date.now());
+    setManualEndStr(toLocalDateTimeInput(startMs + days * 86_400_000));
+    if (price !== undefined) setManualPrice(String(price));
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const days = Math.max(1, Math.round(Number(planDays) || 1));
+    const priceNum = Math.max(0, Number(planPrice) || 0);
+    setBusyId('save_plan');
+    setFeedback(null);
+    try {
+      await saveAdPricingPlan({
+        planId: editingPlanId || undefined,
+        durationDays: days,
+        label: planLabel.trim() || `${days} ${days === 1 ? 'Day' : 'Days'}`,
+        labelHi: planLabelHi.trim() || `${days} दिन`,
+        price: priceNum,
+        isActive: planActive,
+        sortOrder: Number(planSortOrder) || 10,
+      });
+      setEditingPlanId(null);
+      setPlanDays('7');
+      setPlanLabel('');
+      setPlanLabelHi('');
+      setPlanPrice('');
+      setPlanSortOrder('10');
+      setPlanActive(true);
+      setFeedback({
+        type: 'ok',
+        text: lang === 'hi' ? 'विज्ञापन प्लान सेव किया गया ✓' : 'Ad pricing plan saved ✓',
+      });
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'प्लान सेव करने में त्रुटि।' : 'Failed to save pricing plan.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const loadPlanForEdit = (plan: AdPricingPlan) => {
+    setEditingPlanId(plan.planId);
+    setPlanDays(String(plan.durationDays));
+    setPlanLabel(plan.label);
+    setPlanLabelHi(plan.labelHi || '');
+    setPlanPrice(String(plan.price));
+    setPlanSortOrder(String(plan.sortOrder));
+    setPlanActive(plan.isActive);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header + Sub-tabs */}
+      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+              <Megaphone className="w-5 h-5 text-[#FF8500]" />
+              <span>
+                {lang === 'hi'
+                  ? 'विज्ञापन और प्रायोजन प्रबंधन'
+                  : 'Advertisements & Sponsorships'}
+              </span>
+            </h3>
+            <p className="text-xs text-[#666666] mt-0.5">
+              {lang === 'hi'
+                ? 'रेस्टोरेंट के अनुरोध स्वीकृत करें, मैन्युअल विज्ञापन बनाएँ, प्लान की कीमतें बदलें और एनालिटिक्स देखें।'
+                : 'Approve restaurant ad requests, create manual placements, configure dynamic ad pricing plans, and track performance.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['ads', lang === 'hi' ? `विज्ञापन व अनुरोध (${analytics.total})` : `All Ads & Requests (${analytics.total})`],
+              ['create', lang === 'hi' ? '+ नया विज्ञापन बनाएँ' : '+ Create Ad Manually'],
+              ['pricing', lang === 'hi' ? `कीमत प्लान (${adPricingPlans.length})` : `Ad Pricing Plans (${adPricingPlans.length})`],
+              ['analytics', lang === 'hi' ? 'एनालिटिक्स और राजस्व' : 'Analytics & Revenue'],
+            ] as Array<[AdsSubTab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSubTab(id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold transition-colors cursor-pointer ${
+                subTab === id
+                  ? 'bg-[#092C68] text-white shadow-sm'
+                  : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0] border border-[#EADFCB]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {feedback && (
+          <div
+            className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+              feedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
+      </div>
+
+      {/* TAB 1: ALL ADS & APPROVAL QUEUE */}
+      {subTab === 'ads' && (
+        <div className="space-y-4">
+          {/* Status filter chips */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['all', lang === 'hi' ? `सभी (${analytics.total})` : `All (${analytics.total})`],
+                ['pending', lang === 'hi' ? `लंबित (${analytics.pendingCount})` : `Pending (${analytics.pendingCount})`],
+                ['active', lang === 'hi' ? `सक्रिय (${analytics.activeCount})` : `Active (${analytics.activeCount})`],
+                ['scheduled', lang === 'hi' ? `निर्धारित (${analytics.scheduledCount})` : `Scheduled (${analytics.scheduledCount})`],
+                ['expired', lang === 'hi' ? `समाप्त (${analytics.expiredCount})` : `Expired (${analytics.expiredCount})`],
+                ['rejected', lang === 'hi' ? 'अस्वीकृत' : 'Rejected'],
+                ['inactive', lang === 'hi' ? 'रुके हुए' : 'Paused'],
+              ] as Array<[AdFilterStatus, string]>
+            ).map(([key, text]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStatusFilter(key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
+                  statusFilter === key
+                    ? 'bg-[#FF8500] text-white border-[#FF8500]'
+                    : 'bg-white text-[#092C68] border-[#EADFCB] hover:bg-[#FFF7E9]'
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+
+          {filteredAds.length === 0 ? (
+            <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center space-y-3">
+              <Megaphone className="w-8 h-8 text-[#FF8500] mx-auto" />
+              <div className="font-display font-bold text-sm text-[#092C68]">
+                {lang === 'hi' ? 'इस श्रेणी में कोई विज्ञापन नहीं मिला।' : 'No sponsored ads in this filter.'}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubTab('create')}
+                className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer"
+              >
+                {lang === 'hi' ? '+ नया विज्ञापन बनाएँ' : '+ Create Sponsored Ad'}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredAds.map(({ ad, effectiveStatus, billing, metrics }) => {
+                const isBusy = busyId === ad.adId;
+                const thumb = ad.bannerImageUrl || ad.itemImageUrl;
+                const placements = (
+                  ['featured_products', 'top_food', 'featured_restaurant', 'homepage_banner'] as AdPlacement[]
+                ).filter((p) => adHasPlacement(ad, p));
+
+                return (
+                  <div
+                    key={ad.adId}
+                    className={`bg-white border rounded-2xl p-4 space-y-3 ${
+                      effectiveStatus === 'pending'
+                        ? 'border-amber-400 shadow-sm'
+                        : effectiveStatus === 'active'
+                        ? 'border-emerald-300'
+                        : 'border-[#EADFCB]'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-16 h-16 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] overflow-hidden shrink-0 flex items-center justify-center">
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={ad.itemName || ad.restaurantName}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <Sparkles className="w-6 h-6 text-[#FF8500]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {statusBadge(effectiveStatus)}
+                            <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[10px] font-bold text-[#092C68]">
+                              {ad.createdByRole === 'restaurant'
+                                ? lang === 'hi'
+                                  ? 'रेस्टोरेंट अनुरोध'
+                                  : 'Restaurant Request'
+                                : lang === 'hi'
+                                ? 'एडमिन विज्ञापन'
+                                : 'Admin Created'}
+                            </span>
+                            {billing && (
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                                  billing.paymentStatus === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : billing.paymentStatus === 'waived'
+                                    ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                ₹{billing.price} · {billing.paymentStatus.toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+                            {ad.itemName ? `${ad.itemName} — ` : ''}
+                            {ad.restaurantName}
+                          </div>
+
+                          {ad.bannerHeadline && (
+                            <div className="text-xs font-semibold text-[#555555]">
+                              “{ad.bannerHeadline}”
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {placements.map((p) => (
+                              <span
+                                key={p}
+                                className="px-2 py-0.5 rounded-md bg-[#EBF5FF] text-[#092C68] text-[10px] font-bold"
+                              >
+                                {placementLabel(p)}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="text-[11px] text-[#666666] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                            <span>
+                              {lang === 'hi' ? 'अवधि:' : 'Duration:'} {ad.durationDays}{' '}
+                              {lang === 'hi' ? 'दिन' : 'days'}
+                            </span>
+                            <span>
+                              {lang === 'hi' ? 'शुरू:' : 'Start:'}{' '}
+                              {ad.startAtMs ? new Date(ad.startAtMs).toLocaleString() : '—'}
+                            </span>
+                            <span>
+                              {lang === 'hi' ? 'समाप्ति:' : 'Expires:'}{' '}
+                              {ad.expiresAtMs ? new Date(ad.expiresAtMs).toLocaleString() : '—'}
+                            </span>
+                          </div>
+
+                          {ad.rejectionReason && effectiveStatus === 'rejected' && (
+                            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1">
+                              {lang === 'hi' ? 'कारण:' : 'Reason:'} {ad.rejectionReason}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right Metrics Summary */}
+                      <div className="grid grid-cols-4 sm:grid-cols-2 gap-2 shrink-0 text-center bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-2 text-[11px] tabular-nums">
+                        <div>
+                          <div className="text-[#666666]">{lang === 'hi' ? 'व्यू' : 'Views'}</div>
+                          <div className="font-extrabold text-[#092C68]">{metrics?.impressions ?? 0}</div>
+                        </div>
+                        <div>
+                          <div className="text-[#666666]">{lang === 'hi' ? 'क्लिक' : 'Clicks'}</div>
+                          <div className="font-extrabold text-[#092C68]">{metrics?.clicks ?? 0}</div>
+                        </div>
+                        <div>
+                          <div className="text-[#666666]">{lang === 'hi' ? 'ऑर्डर' : 'Orders'}</div>
+                          <div className="font-extrabold text-[#218838]">{metrics?.ordersCount ?? 0}</div>
+                        </div>
+                        <div>
+                          <div className="text-[#666666]">{lang === 'hi' ? 'सेल' : 'Sales'}</div>
+                          <div className="font-extrabold text-[#218838]">₹{metrics?.attributedRevenue ?? 0}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Reject Reason Inline Prompt */}
+                    {rejectingAdId === ad.adId && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2">
+                        <label className="block text-xs font-bold text-red-900">
+                          {lang === 'hi' ? 'अस्वीकृति कारण (वैकल्पिक)' : 'Rejection Reason (shown to restaurant)'}
+                        </label>
+                        <input
+                          type="text"
+                          value={rejectionReason}
+                          onChange={(e) => setRejectionReason(e.target.value)}
+                          placeholder={lang === 'hi' ? 'जैसे: भुगतान सत्यापित नहीं हुआ' : 'e.g. Payment pending or product unavailable'}
+                          className="w-full px-3 py-2 rounded-lg border border-red-300 bg-white text-xs text-[#092C68] outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectingAdId(null);
+                              setRejectionReason('');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-white border border-[#EADFCB] text-xs font-bold cursor-pointer"
+                          >
+                            {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRejectSubmit(ad.adId)}
+                            className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {lang === 'hi' ? 'अस्वीकृत करें' : 'Confirm Reject'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Action Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ad.approvalStatus !== 'approved' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleApproveAndActivate(ad)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{lang === 'hi' ? 'स्वीकृत और सक्रिय करें' : 'Approve & Activate'}</span>
+                          </button>
+                        )}
+
+                        {ad.approvalStatus === 'pending' && rejectingAdId !== ad.adId && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setRejectingAdId(ad.adId);
+                              setRejectionReason('');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>{lang === 'hi' ? 'अस्वीकृत करें' : 'Reject'}</span>
+                          </button>
+                        )}
+
+                        {ad.approvalStatus === 'approved' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void updateSponsoredAdAdmin({
+                                adId: ad.adId,
+                                isActive: !ad.isActive,
+                              })
+                            }
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border disabled:opacity-50 ${
+                              ad.isActive
+                                ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {ad.isActive
+                              ? lang === 'hi'
+                                ? 'विज्ञापन रोकें'
+                                : 'Deactivate'
+                              : lang === 'hi'
+                              ? 'सक्रिय करें'
+                              : 'Activate'}
+                          </button>
+                        )}
+
+                        <select
+                          aria-label="Payment Status"
+                          disabled={isBusy}
+                          value={billing?.paymentStatus || 'pending'}
+                          onChange={(e) =>
+                            void updateSponsoredAdAdmin({
+                              adId: ad.adId,
+                              paymentStatus: e.target.value as AdPaymentStatus,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none cursor-pointer"
+                        >
+                          <option value="pending">{lang === 'hi' ? 'भुगतान लंबित' : 'Payment: Pending'}</option>
+                          <option value="paid">{lang === 'hi' ? 'भुगतान पूर्ण' : 'Payment: Paid'}</option>
+                          <option value="waived">{lang === 'hi' ? 'निःशुल्क / माफ़' : 'Payment: Waived'}</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickExtend(ad, 3)}
+                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold cursor-pointer"
+                        >
+                          +3d
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickExtend(ad, 7)}
+                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold cursor-pointer"
+                        >
+                          +7d
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => openEditModal(ad)}
+                          className="px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{lang === 'hi' ? 'संपादित करें' : 'Edit'}</span>
+                        </button>
+
+                        {confirmDeleteAdId === ad.adId ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyId(ad.adId);
+                                await deleteSponsoredAdAdmin(ad.adId);
+                                setConfirmDeleteAdId(null);
+                                setBusyId(null);
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-red-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              {lang === 'hi' ? 'पुष्टि करें' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAdId(null)}
+                              className="px-2 py-1.5 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold cursor-pointer"
+                            >
+                              {lang === 'hi' ? 'रद्द' : 'No'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteAdId(ad.adId)}
+                            className="px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: CREATE SPONSORED AD MANUALLY */}
+      {subTab === 'create' && (
+        <form
+          onSubmit={handleCreateManualAd}
+          className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-6 space-y-4 max-w-4xl"
+        >
+          <div>
+            <h4 className="font-display font-extrabold text-base text-[#092C68]">
+              {lang === 'hi' ? 'मैन्युअल प्रायोजित विज्ञापन बनाएँ' : 'Create Sponsored Advertisement Manually'}
+            </h4>
+            <p className="text-xs text-[#666666] mt-0.5">
+              {lang === 'hi'
+                ? 'बिना रेस्टोरेंट अनुरोध के सीधे कोई भी डिश, रेस्टोरेंट या होमपेज बैनर प्रमोट करें।'
+                : 'Promote any restaurant dish, kitchen card, or homepage banner directly with custom dates and pricing.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'रेस्टोरेंट चुनें' : 'Select Restaurant'}
+              </label>
+              <select
+                value={selectedManualRestaurant?.id || ''}
+                onChange={(e) => {
+                  setManualRestId(e.target.value);
+                  setManualFoodId('');
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-semibold text-[#092C68] outline-none"
+              >
+                {allRestaurants.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {lang === 'hi' ? r.nameHi || r.name : r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'डिश चुनें' : 'Select Dish / Menu Item'}
+              </label>
+              <select
+                value={manualFoodId}
+                onChange={(e) => setManualFoodId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-semibold text-[#092C68] outline-none"
+              >
+                <option value="">
+                  {manualPlacement === 'featured_restaurant' || manualPlacement === 'homepage_banner'
+                    ? lang === 'hi'
+                      ? '-- पूरा रेस्टोरेंट (वैकल्पिक डिश) --'
+                      : '-- Entire Restaurant (Dish optional) --'
+                    : lang === 'hi'
+                    ? '-- डिश चुनें --'
+                    : '-- Select a Dish --'}
+                </option>
+                {manualRestaurantMenu.map((item) => (
+                  <option key={String(item.id)} value={String(item.id)}>
+                    {lang === 'hi' ? item.nh || item.n : item.n} (₹
+                    {item.h ? `${item.h}/${item.f}` : item.f ?? '--'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Primary Placement + Multi-placement */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-[#092C68]">
+              {lang === 'hi' ? 'विज्ञापन स्थान (Placements)' : 'Ad Placements'}
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <select
+                  value={manualPlacement}
+                  onChange={(e) => {
+                    const p = e.target.value as AdPlacement;
+                    setManualPlacement(p);
+                    if (p === 'featured_products') setManualShowFP(true);
+                    if (p === 'top_food') setManualShowTF(true);
+                    if (p === 'featured_restaurant') setManualShowFR(true);
+                    if (p === 'homepage_banner') setManualShowHB(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                >
+                  <option value="featured_products">{placementLabel('featured_products')}</option>
+                  <option value="top_food">{placementLabel('top_food')}</option>
+                  <option value="featured_restaurant">{placementLabel('featured_restaurant')}</option>
+                  <option value="homepage_banner">{placementLabel('homepage_banner')}</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092C68]">
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manualShowFP || manualPlacement === 'featured_products'}
+                    onChange={(e) => setManualShowFP(e.target.checked)}
+                    className="accent-[#092C68]"
+                  />
+                  <span>{placementLabel('featured_products')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manualShowTF || manualPlacement === 'top_food'}
+                    onChange={(e) => setManualShowTF(e.target.checked)}
+                    className="accent-[#092C68]"
+                  />
+                  <span>{placementLabel('top_food')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manualShowFR || manualPlacement === 'featured_restaurant'}
+                    onChange={(e) => setManualShowFR(e.target.checked)}
+                    className="accent-[#092C68]"
+                  />
+                  <span>{placementLabel('featured_restaurant')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manualShowHB || manualPlacement === 'homepage_banner'}
+                    onChange={(e) => setManualShowHB(e.target.checked)}
+                    className="accent-[#092C68]"
+                  />
+                  <span>{placementLabel('homepage_banner')}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Optional Promo Copy & Banner Upload */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'प्रमोशनल शीर्षक (वैकल्पिक)' : 'Promo Headline (optional)'}
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={manualHeadline}
+                onChange={(e) => setManualHeadline(e.target.value)}
+                placeholder={lang === 'hi' ? 'जैसे: स्पेशल थाली कॉम्बो ऑफर' : 'e.g. Chef Special Biryani — Fresh Today'}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'सब-टेक्स्ट (वैकल्पिक)' : 'Promo Subtitle (optional)'}
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={manualSubcopy}
+                onChange={(e) => setManualSubcopy(e.target.value)}
+                placeholder={lang === 'hi' ? 'ताज़ा और स्वादिष्ट डिलीवरी' : 'Hot & fresh local favorite'}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              />
+            </div>
+          </div>
+
+          {(manualShowHB || manualPlacement === 'homepage_banner') && (
+            <ImageUploadField
+              lang={lang}
+              label={lang === 'hi' ? 'होमपेज बैनर इमेज (वैकल्पिक)' : 'Homepage Banner Image (optional)'}
+              folder="offers"
+              entityKey={`ad_banner_${selectedManualRestaurant?.id || 'manual'}`}
+              value={manualBannerUrl}
+              onChange={setManualBannerUrl}
+            />
+          )}
+
+          {/* Quick Duration Presets from Live Plans */}
+          {adPricingPlans.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-[#092C68]">
+                {lang === 'hi' ? 'प्लान से अवधि व कीमत चुनें:' : 'Quick Fill from Ad Pricing Plans:'}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {adPricingPlans.map((p) => (
+                  <button
+                    key={p.planId}
+                    type="button"
+                    onClick={() => applyPresetDurationToManual(p.durationDays, p.price)}
+                    className="px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] cursor-pointer"
+                  >
+                    {lang === 'hi' ? p.labelHi || p.label : p.label} · ₹{p.price}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Dates & Price */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'प्रारंभ तिथि व समय' : 'Start Date & Time'}
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={manualStartStr}
+                onChange={(e) => setManualStartStr(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'समाप्ति तिथि व समय' : 'Expiry Date & Time'}
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={manualEndStr}
+                onChange={(e) => setManualEndStr(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'कस्टम विज्ञापन शुल्क (₹)' : 'Custom Ad Price (₹)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100000}
+                value={manualPrice}
+                onChange={(e) => setManualPrice(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'भुगतान स्थिति' : 'Payment Status'}
+              </label>
+              <select
+                value={manualPaymentStatus}
+                onChange={(e) => setManualPaymentStatus(e.target.value as AdPaymentStatus)}
+                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none"
+              >
+                <option value="paid">{lang === 'hi' ? 'भुगतान पूर्ण (Paid)' : 'Paid'}</option>
+                <option value="pending">{lang === 'hi' ? 'लंबित (Pending)' : 'Pending'}</option>
+                <option value="waived">{lang === 'hi' ? 'माफ़ / फ्री (Waived)' : 'Waived / Free'}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={manualActiveNow}
+                onChange={(e) => setManualActiveNow(e.target.checked)}
+                className="w-4 h-4 accent-[#092C68]"
+              />
+              <span>
+                {lang === 'hi'
+                  ? 'तुरंत सक्रिय करें (ग्राहक वेबसाइट पर दिखाएँ)'
+                  : 'Activate immediately on customer website'}
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={busyId === 'create_manual'}
+              className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-4 h-4" />
+              <span>
+                {busyId === 'create_manual'
+                  ? lang === 'hi'
+                    ? 'सेव हो रहा है...'
+                    : 'Creating...'
+                  : lang === 'hi'
+                  ? 'विज्ञापन लाइव करें'
+                  : 'Publish Sponsored Ad'}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 3: DYNAMIC ADVERTISING PRICING PLANS */}
+      {subTab === 'pricing' && (
+        <div className="space-y-4">
+          {adPricingPlans.length === 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="font-display font-bold text-sm text-[#092C68]">
+                  {lang === 'hi'
+                    ? 'कोई विज्ञापन मूल्य प्लान नहीं मिला'
+                    : 'No dynamic ad pricing plans found in Firestore yet'}
+                </div>
+                <p className="text-xs text-[#555555] mt-0.5">
+                  {lang === 'hi'
+                    ? 'एक क्लिक में मानक प्लान (₹49 / ₹99 / ₹199 / ₹349 / ₹599) प्रारंभ करें या नीचे नया प्लान जोड़ें।'
+                    : 'Initialize standard durations (1 Day ₹49, 3 Days ₹99, 7 Days ₹199, 15 Days ₹349, 30 Days ₹599) or add custom plans below.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void initializeDefaultAdPricingPlans()}
+                className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                {lang === 'hi' ? 'मानक प्लान जोड़ें' : 'Initialize Standard Plans'}
+              </button>
+            </div>
+          )}
+
+          {/* Add / Edit Plan Form */}
+          <form
+            onSubmit={handleSavePlan}
+            className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-display font-bold text-sm text-[#092C68]">
+                {editingPlanId
+                  ? lang === 'hi'
+                    ? 'मूल्य प्लान संपादित करें'
+                    : 'Edit Ad Pricing Plan'
+                  : lang === 'hi'
+                  ? 'नया विज्ञापन प्लान जोड़ें'
+                  : 'Add New Ad Pricing Plan'}
+              </h4>
+              {editingPlanId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPlanId(null);
+                    setPlanDays('7');
+                    setPlanLabel('');
+                    setPlanLabelHi('');
+                    setPlanPrice('');
+                  }}
+                  className="text-xs font-bold text-[#666666] underline cursor-pointer"
+                >
+                  {lang === 'hi' ? 'नया जोड़ें' : 'Cancel Edit'}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'अवधि (दिन)' : 'Duration (Days)'}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={365}
+                  value={planDays}
+                  onChange={(e) => setPlanDays(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'लेबल (English)' : 'Label (English)'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={60}
+                  value={planLabel}
+                  onChange={(e) => setPlanLabel(e.target.value)}
+                  placeholder="7 Days"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'लेबल (हिन्दी)' : 'Label (Hindi)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={planLabelHi}
+                  onChange={(e) => setPlanLabelHi(e.target.value)}
+                  placeholder="7 दिन"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'कीमत (₹)' : 'Price (₹)'}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  max={100000}
+                  value={planPrice}
+                  onChange={(e) => setPlanPrice(e.target.value)}
+                  placeholder="199"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'क्रम' : 'Sort Order'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={planSortOrder}
+                  onChange={(e) => setPlanSortOrder(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={planActive}
+                  onChange={(e) => setPlanActive(e.target.checked)}
+                  className="w-4 h-4 accent-[#092C68]"
+                />
+                <span>{lang === 'hi' ? 'रेस्टोरेंट्स के लिए सक्रिय' : 'Active for Restaurant Selection'}</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={busyId === 'save_plan'}
+                className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {editingPlanId
+                  ? lang === 'hi'
+                    ? 'प्लान अपडेट करें'
+                    : 'Update Plan'
+                  : lang === 'hi'
+                  ? 'प्लान जोड़ें'
+                  : 'Save Plan'}
+              </button>
+            </div>
+          </form>
+
+          {/* Existing Plans List */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {adPricingPlans.map((plan) => (
+              <div
+                key={plan.planId}
+                className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
+                  plan.isActive ? 'border-[#EADFCB]' : 'border-slate-200 opacity-75'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-display font-extrabold text-base text-[#092C68]">
+                      {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
+                    </div>
+                    <div className="text-xs text-[#666666] tabular-nums">
+                      {plan.durationDays} {lang === 'hi' ? 'दिन' : plan.durationDays === 1 ? 'Day' : 'Days'}
+                    </div>
+                  </div>
+                  <div className="font-display font-extrabold text-xl text-[#FF8500] tabular-nums">
+                    ₹{plan.price}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void saveAdPricingPlan({
+                        ...plan,
+                        isActive: !plan.isActive,
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                      plan.isActive
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {plan.isActive
+                      ? lang === 'hi'
+                        ? 'सक्रिय'
+                        : 'Active'
+                      : lang === 'hi'
+                      ? 'निष्क्रिय'
+                      : 'Inactive'}
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => loadPlanForEdit(plan)}
+                      className="px-2.5 py-1 rounded-lg border border-[#EADFCB] text-xs font-bold text-[#092C68] hover:bg-[#FFF7E9] cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'बदलें' : 'Edit'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteAdPricingPlan(plan.planId)}
+                      className="p-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 cursor-pointer"
+                      aria-label="Delete plan"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: ADVERTISING ANALYTICS */}
+      {subTab === 'analytics' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4">
+              <div className="text-xs font-semibold text-[#666666] flex items-center gap-1.5">
+                <Megaphone className="w-3.5 h-3.5 text-[#092C68]" />
+                <span>{lang === 'hi' ? 'कुल प्रायोजन' : 'Total Sponsorships'}</span>
+              </div>
+              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+                {analytics.total}
+              </div>
+              <div className="text-[11px] text-[#666666] mt-0.5 tabular-nums">
+                {analytics.activeCount} {lang === 'hi' ? 'सक्रिय' : 'active'} · {analytics.pendingCount}{' '}
+                {lang === 'hi' ? 'लंबित' : 'pending'}
+              </div>
+            </div>
+
+            <div className="bg-white border border-emerald-200 rounded-2xl p-4">
+              <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+                <DollarSign className="w-3.5 h-3.5" />
+                <span>{lang === 'hi' ? 'विज्ञापन राजस्व (Paid)' : 'Paid Ad Revenue'}</span>
+              </div>
+              <div className="font-display font-extrabold text-2xl text-emerald-700 tabular-nums mt-1">
+                ₹{analytics.paidRevenue}
+              </div>
+              <div className="text-[11px] text-amber-800 mt-0.5 tabular-nums">
+                + ₹{analytics.pendingRevenue} {lang === 'hi' ? 'लंबित' : 'pending'}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4">
+              <div className="text-xs font-semibold text-[#666666] flex items-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-[#1685E8]" />
+                <span>{lang === 'hi' ? 'इम्प्रेशन व क्लिक' : 'Impressions & Clicks'}</span>
+              </div>
+              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+                {analytics.totalImpressions}
+              </div>
+              <div className="text-[11px] text-[#1685E8] mt-0.5 flex items-center gap-1 tabular-nums">
+                <MousePointerClick className="w-3 h-3" />
+                <span>
+                  {analytics.totalClicks} {lang === 'hi' ? 'क्लिक' : 'clicks'} (
+                  {analytics.totalImpressions > 0
+                    ? `${((analytics.totalClicks / analytics.totalImpressions) * 100).toFixed(1)}% CTR`
+                    : '0% CTR'}
+                  )
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#FFD9AE] rounded-2xl p-4">
+              <div className="text-xs font-semibold text-[#FF8500] flex items-center gap-1.5">
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>{lang === 'hi' ? 'प्रायोजित ऑर्डर' : 'Sponsored Orders'}</span>
+              </div>
+              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+                {analytics.totalOrders}
+              </div>
+              <div className="text-[11px] text-[#218838] font-bold mt-0.5 tabular-nums">
+                ₹{analytics.totalAttributedRevenue} {lang === 'hi' ? 'बिक्री' : 'attributed sales'}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 overflow-x-auto">
+            <h4 className="font-display font-bold text-sm text-[#092C68] mb-3 flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[#FF8500]" />
+              <span>{lang === 'hi' ? 'प्रत्येक विज्ञापन का प्रदर्शन' : 'Campaign Performance Breakdown'}</span>
+            </h4>
+            {adsWithStatus.length === 0 ? (
+              <p className="text-xs text-[#666666] py-4">
+                {lang === 'hi' ? 'अभी कोई विज्ञापन डेटा उपलब्ध नहीं है।' : 'No campaign data yet.'}
+              </p>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#EADFCB] text-[#666666]">
+                    <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'रेस्टोरेंट / डिश' : 'Restaurant / Dish'}</th>
+                    <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'स्थिति' : 'Status'}</th>
+                    <th className="py-2 pr-3 font-bold tabular-nums">{lang === 'hi' ? 'शुल्क' : 'Fee'}</th>
+                    <th className="py-2 pr-3 font-bold tabular-nums">{lang === 'hi' ? 'इम्प्रेशन' : 'Views'}</th>
+                    <th className="py-2 pr-3 font-bold tabular-nums">{lang === 'hi' ? 'क्लिक' : 'Clicks'}</th>
+                    <th className="py-2 pr-3 font-bold tabular-nums">{lang === 'hi' ? 'ऑर्डर' : 'Orders'}</th>
+                    <th className="py-2 font-bold tabular-nums">{lang === 'hi' ? 'बिक्री' : 'Revenue'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adsWithStatus.map(({ ad, effectiveStatus, billing, metrics }) => (
+                    <tr key={ad.adId} className="border-b border-[#EADFCB]/60 last:border-0">
+                      <td className="py-2.5 pr-3">
+                        <div className="font-bold text-[#092C68]">
+                          {ad.itemName || ad.bannerHeadline || ad.restaurantName}
+                        </div>
+                        <div className="text-[11px] text-[#666666]">{ad.restaurantName}</div>
+                      </td>
+                      <td className="py-2.5 pr-3">{statusBadge(effectiveStatus)}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">
+                        ₹{billing?.price ?? 0} ({billing?.paymentStatus || 'pending'})
+                      </td>
+                      <td className="py-2.5 pr-3 tabular-nums font-semibold">
+                        {metrics?.impressions ?? 0}
+                      </td>
+                      <td className="py-2.5 pr-3 tabular-nums font-semibold">
+                        {metrics?.clicks ?? 0}
+                      </td>
+                      <td className="py-2.5 pr-3 tabular-nums font-semibold text-emerald-700">
+                        {metrics?.ordersCount ?? 0}
+                      </td>
+                      <td className="py-2.5 tabular-nums font-bold text-[#092C68]">
+                        ₹{metrics?.attributedRevenue ?? 0}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* EDIT AD MODAL */}
+      {editingAd && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingAd(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveEditModal}
+            className="bg-white w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#EADFCB] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EADFCB]">
+              <h4 className="font-display font-extrabold text-base text-[#092C68]">
+                {lang === 'hi' ? 'प्रायोजन संपादित करें' : 'Edit Sponsorship'} —{' '}
+                {editingAd.itemName || editingAd.restaurantName}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setEditingAd(null)}
+                className="w-8 h-8 rounded-lg bg-[#FFF7E9] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4 text-[#092C68]" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'स्वीकृति स्थिति' : 'Approval Status'}
+                </label>
+                <select
+                  value={editApprovalStatus}
+                  onChange={(e) => setEditApprovalStatus(e.target.value as AdApprovalStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div className="flex items-end pb-2">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editIsActive}
+                    onChange={(e) => setEditIsActive(e.target.checked)}
+                    className="w-4 h-4 accent-[#092C68]"
+                  />
+                  <span>{lang === 'hi' ? 'विज्ञापन सक्रिय' : 'Ad Active'}</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092C68]">
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editShowFeaturedProducts}
+                  onChange={(e) => setEditShowFeaturedProducts(e.target.checked)}
+                  className="accent-[#092C68]"
+                />
+                <span>{placementLabel('featured_products')}</span>
+              </label>
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editShowTopFood}
+                  onChange={(e) => setEditShowTopFood(e.target.checked)}
+                  className="accent-[#092C68]"
+                />
+                <span>{placementLabel('top_food')}</span>
+              </label>
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editShowFeaturedRestaurant}
+                  onChange={(e) => setEditShowFeaturedRestaurant(e.target.checked)}
+                  className="accent-[#092C68]"
+                />
+                <span>{placementLabel('featured_restaurant')}</span>
+              </label>
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editShowHomepageBanner}
+                  onChange={(e) => setEditShowHomepageBanner(e.target.checked)}
+                  className="accent-[#092C68]"
+                />
+                <span>{placementLabel('homepage_banner')}</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'प्रारंभ तिथि' : 'Start Date & Time'}
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editStartStr}
+                  onChange={(e) => setEditStartStr(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'समाप्ति तिथि' : 'Expiry Date & Time'}
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editEndStr}
+                  onChange={(e) => setEditEndStr(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'शुल्क (₹)' : 'Price (₹)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'भुगतान स्थिति' : 'Payment Status'}
+                </label>
+                <select
+                  value={editPaymentStatus}
+                  onChange={(e) => setEditPaymentStatus(e.target.value as AdPaymentStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="paid">Paid</option>
+                  <option value="waived">Waived</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'बैनर शीर्षक' : 'Banner Headline'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={editHeadline}
+                  onChange={(e) => setEditHeadline(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'सब-टेक्स्ट' : 'Banner Subcopy'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={editSubcopy}
+                  onChange={(e) => setEditSubcopy(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                />
+              </div>
+            </div>
+
+            <ImageUploadField
+              lang={lang}
+              label={lang === 'hi' ? 'बैनर इमेज (वैकल्पिक)' : 'Banner Image (optional)'}
+              folder="offers"
+              entityKey={`ad_edit_${editingAd.adId}`}
+              value={editBannerImage}
+              onChange={setEditBannerImage}
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingAd(null)}
+                className="px-4 py-2 rounded-xl border border-[#EADFCB] text-xs font-bold cursor-pointer"
+              >
+                {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === editingAd.adId}
+                className="px-5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {lang === 'hi' ? 'बदलाव सेव करें' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,8 @@
-import { ArrowRight, HelpCircle } from 'lucide-react';
+import { useEffect } from 'react';
+import { ArrowRight, HelpCircle, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
+import type { SponsoredAd } from '../contexts/MarketingContext';
+import type { LiveRestaurant } from '../contexts/StoreConfigContext';
 import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
@@ -14,6 +17,17 @@ interface HomeSectionProps {
   onSelectGrocery: () => void;
   onOpenHowToOrder: () => void;
   onOpenLogin: () => void;
+  homepageBannerAds?: SponsoredAd[];
+  featuredProductAds?: SponsoredAd[];
+  featuredRestaurantAds?: SponsoredAd[];
+  liveRestaurants?: LiveRestaurant[];
+  cart?: Record<string, number>;
+  onTrackAdImpression?: (adId: string) => void;
+  onTrackAdClick?: (adId: string) => void;
+  onAddToCart?: (shopItem: string, size: 'Half' | 'Full') => void;
+  onChangeQty?: (cartKey: string, delta: number) => void;
+  onSelectRestaurantById?: (restaurantId: string) => void;
+  onOpenSponsoredItem?: (ad: SponsoredAd) => void;
 }
 
 export function HomeSection({
@@ -25,7 +39,25 @@ export function HomeSection({
   onSelectGrocery,
   onOpenHowToOrder,
   onOpenLogin,
+  homepageBannerAds = [],
+  featuredProductAds = [],
+  featuredRestaurantAds = [],
+  liveRestaurants = [],
+  cart = {},
+  onTrackAdImpression,
+  onTrackAdClick,
+  onAddToCart,
+  onChangeQty,
+  onSelectRestaurantById,
+  onOpenSponsoredItem,
 }: HomeSectionProps) {
+  useEffect(() => {
+    if (!onTrackAdImpression) return;
+    homepageBannerAds.forEach((ad) => onTrackAdImpression(ad.adId));
+    featuredProductAds.forEach((ad) => onTrackAdImpression(ad.adId));
+    featuredRestaurantAds.forEach((ad) => onTrackAdImpression(ad.adId));
+  }, [homepageBannerAds, featuredProductAds, featuredRestaurantAds, onTrackAdImpression]);
+
   const restCountText =
     lang === 'hi'
       ? `${restaurantCount} स्थानीय रेस्टोरेंट`
@@ -200,6 +232,340 @@ export function HomeSection({
           </span>
         </button>
       </section>
+
+      {/* HOMEPAGE PROMOTIONAL SPONSORED BANNERS */}
+      {homepageBannerAds.length > 0 && (
+        <section className="space-y-3 nm-fade-up" aria-label="Sponsored Promotions">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {homepageBannerAds.map((ad) => {
+              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
+              const imgSrc = ad.bannerImageUrl || ad.itemImageUrl || liveRest?.coverImageUrl || liveRest?.logo;
+              const headline =
+                ad.bannerHeadline ||
+                (ad.itemName
+                  ? `${lang === 'hi' ? ad.itemNameHi || ad.itemName : ad.itemName} — ${
+                      lang === 'hi' ? ad.restaurantNameHi || ad.restaurantName : ad.restaurantName
+                    }`
+                  : lang === 'hi'
+                  ? ad.restaurantNameHi || ad.restaurantName
+                  : ad.restaurantName);
+              const subcopy =
+                ad.bannerSubcopy ||
+                (lang === 'hi'
+                  ? `${ad.restaurantNameHi || ad.restaurantName} से ताज़ा और स्वादिष्ट ऑर्डर करें`
+                  : `Order fresh specials from ${ad.restaurantName}`);
+
+              return (
+                <div
+                  key={ad.adId}
+                  className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#092C68] via-[#12397D] to-[#1A4B9B] text-white border border-[#092C68] shadow-[0_10px_28px_rgba(9,44,104,0.16)] p-4 sm:p-5 flex items-center justify-between gap-4"
+                >
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-[#FF8500] text-white text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1">
+                        <Megaphone className="w-3 h-3" />
+                        <span>{lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}</span>
+                      </span>
+                      <span className="text-xs font-bold text-[#FFBF24] truncate">
+                        {lang === 'hi' ? ad.restaurantNameHi || ad.restaurantName : ad.restaurantName}
+                      </span>
+                    </div>
+
+                    <h3 className="font-display font-extrabold text-base sm:text-lg leading-snug text-white">
+                      {headline}
+                    </h3>
+                    <p className="text-xs text-white/85 line-clamp-2">{subcopy}</p>
+
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackAdClick?.(ad.adId);
+                          if (ad.itemId && onOpenSponsoredItem) {
+                            onOpenSponsoredItem(ad);
+                          } else {
+                            onSelectRestaurantById?.(ad.restaurantId);
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#FFBF24] hover:bg-[#f2b214] text-[#092C68] font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <span>{lang === 'hi' ? 'अभी ऑर्डर करें' : 'Order Now'}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {imgSrc && (
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white p-1.5 shrink-0 overflow-hidden shadow-md">
+                      <img
+                        src={imgSrc}
+                        alt={headline}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover rounded-xl"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* DEDICATED FEATURED PRODUCTS SECTION (Sponsored Products) */}
+      {featuredProductAds.length > 0 && (
+        <section className="space-y-3 sm:space-y-4 nm-fade-up">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-extrabold text-lg sm:text-2xl text-[#092C68] flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#FF8500] shrink-0" />
+                <span>{lang === 'hi' ? 'विशेष प्रायोजित व्यंजन' : 'Featured Products'}</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-[#666666]">
+                {lang === 'hi'
+                  ? 'नागरी के स्थानीय रेस्टोरेंट से चुनिंदा लोकप्रिय व्यंजन'
+                  : 'Promoted dishes from local Nagri restaurants'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {featuredProductAds.map((ad) => {
+              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
+              const liveDish = liveRest?.menu.find((m) => String(m.id) === String(ad.itemId));
+              const isAvailable = Boolean(
+                liveRest && liveRest.isOpen && liveDish && liveDish.available && liveDish.enabled
+              );
+
+              const displayName =
+                lang === 'hi'
+                  ? liveDish?.nh || ad.itemNameHi || liveDish?.n || ad.itemName || ad.restaurantName
+                  : liveDish?.n || ad.itemName || ad.restaurantName;
+              const restTitle =
+                lang === 'hi'
+                  ? liveRest?.nameHi || ad.restaurantNameHi || liveRest?.name || ad.restaurantName
+                  : liveRest?.name || ad.restaurantName;
+              const photo =
+                liveDish?.imageUrl ||
+                (liveDish && liveRest?.photos[String(liveDish.id)]) ||
+                ad.itemImageUrl ||
+                liveRest?.logo;
+              const priceHalf = liveDish?.h ?? ad.itemHalfPrice;
+              const priceFull = liveDish?.f ?? ad.itemPrice;
+              const itemKey = `${ad.restaurantId}|${ad.itemId || ''}`;
+              const fullQty = ad.itemId ? cart[`${itemKey}|Full`] || 0 : 0;
+              const halfQty = ad.itemId ? cart[`${itemKey}|Half`] || 0 : 0;
+
+              return (
+                <article
+                  key={ad.adId}
+                  className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] shadow-[0_8px_20px_rgba(9,44,104,0.07)] overflow-hidden flex flex-col justify-between transition-all"
+                >
+                  <div>
+                    <div className="relative aspect-[4/3] w-full bg-[#FFF8F0] border-b border-[#EADFCB] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackAdClick?.(ad.adId);
+                          if (onOpenSponsoredItem) {
+                            onOpenSponsoredItem(ad);
+                          } else {
+                            onSelectRestaurantById?.(ad.restaurantId);
+                          }
+                        }}
+                        className="w-full h-full flex items-center justify-center p-2 cursor-pointer"
+                      >
+                        {photo ? (
+                          <img
+                            src={photo}
+                            alt={displayName}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className={`w-full h-full object-contain rounded-lg ${
+                              isAvailable ? '' : 'grayscale opacity-65'
+                            }`}
+                          />
+                        ) : (
+                          <Utensils className="w-8 h-8 text-[#FF8500]" />
+                        )}
+                      </button>
+
+                      {/* Clearly Visible Sponsored Badge */}
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide shadow-sm">
+                        {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                      </span>
+
+                      {!isAvailable && (
+                        <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5">
+                          {liveRest && !liveRest.isOpen
+                            ? lang === 'hi'
+                              ? 'रेस्टोरेंट बंद'
+                              : 'Closed'
+                            : lang === 'hi'
+                            ? 'उपलब्ध नहीं'
+                            : 'Unavailable'}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 pb-1.5 space-y-1">
+                      <h3 className="font-display font-bold text-xs sm:text-sm text-[#092C68] line-clamp-2 leading-snug">
+                        {displayName}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackAdClick?.(ad.adId);
+                          onSelectRestaurantById?.(ad.restaurantId);
+                        }}
+                        className="text-[11px] font-semibold text-[#FF8500] hover:underline truncate block text-left cursor-pointer"
+                      >
+                        {restTitle}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3 pt-1 space-y-2">
+                    <div className="text-xs sm:text-sm font-extrabold text-[#092C68] tabular-nums">
+                      {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
+                    </div>
+
+                    {!isAvailable || !ad.itemId || !onAddToCart ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackAdClick?.(ad.adId);
+                          onSelectRestaurantById?.(ad.restaurantId);
+                        }}
+                        className="w-full h-9 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer"
+                      >
+                        {lang === 'hi' ? 'मेनू देखें' : 'View Menu'}
+                      </button>
+                    ) : priceHalf ? (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTrackAdClick?.(ad.adId);
+                            onAddToCart(itemKey, 'Half');
+                          }}
+                          className={`py-1.5 rounded-xl text-[10px] font-bold tabular-nums cursor-pointer ${
+                            halfQty > 0
+                              ? 'bg-[#218838] text-white'
+                              : 'bg-[#FFF7E9] border border-[#092C68]/20 text-[#092C68]'
+                          }`}
+                        >
+                          {lang === 'hi' ? 'हाफ' : 'Half'} ₹{priceHalf} {halfQty > 0 ? `(${halfQty})` : '+'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTrackAdClick?.(ad.adId);
+                            onAddToCart(itemKey, 'Full');
+                          }}
+                          className={`py-1.5 rounded-xl text-[10px] font-bold tabular-nums cursor-pointer ${
+                            fullQty > 0 ? 'bg-[#218838] text-white' : 'bg-[#092C68] text-white'
+                          }`}
+                        >
+                          {lang === 'hi' ? 'फुल' : 'Full'} ₹{priceFull ?? '--'} {fullQty > 0 ? `(${fullQty})` : '+'}
+                        </button>
+                      </div>
+                    ) : fullQty > 0 && onChangeQty ? (
+                      <div className="w-full h-9 rounded-xl bg-[#218838] text-white flex items-center justify-between px-2">
+                        <button
+                          type="button"
+                          onClick={() => onChangeQty(`${itemKey}|Full`, -1)}
+                          className="w-7 h-7 font-bold cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="text-xs font-extrabold tabular-nums">{fullQty}</span>
+                        <button
+                          type="button"
+                          onClick={() => onChangeQty(`${itemKey}|Full`, 1)}
+                          className="w-7 h-7 font-bold cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackAdClick?.(ad.adId);
+                          onAddToCart(itemKey, 'Full');
+                        }}
+                        className="w-full h-9 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-xs cursor-pointer"
+                      >
+                        {lang === 'hi' ? 'जोड़ें +' : 'Add +'}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* FEATURED RESTAURANTS HIGHLIGHT */}
+      {featuredRestaurantAds.length > 0 && (
+        <section className="space-y-3 nm-fade-up">
+          <h2 className="font-display font-extrabold text-lg sm:text-xl text-[#092C68] flex items-center gap-2">
+            <Store className="w-5 h-5 text-[#FF8500]" />
+            <span>{lang === 'hi' ? 'प्रायोजित रेस्टोरेंट' : 'Featured Restaurants'}</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {featuredRestaurantAds.map((ad) => {
+              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
+              const title =
+                lang === 'hi'
+                  ? liveRest?.nameHi || ad.restaurantNameHi || ad.restaurantName
+                  : liveRest?.name || ad.restaurantName;
+              const logo = liveRest?.coverImageUrl || liveRest?.logo || ad.bannerImageUrl;
+
+              return (
+                <button
+                  key={ad.adId}
+                  type="button"
+                  onClick={() => {
+                    onTrackAdClick?.(ad.adId);
+                    onSelectRestaurantById?.(ad.restaurantId);
+                  }}
+                  className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] p-4 text-left flex items-center gap-3.5 shadow-sm transition-all cursor-pointer"
+                >
+                  <div className="w-16 h-16 rounded-xl bg-[#FFF8F0] border border-[#EADFCB] overflow-hidden shrink-0 flex items-center justify-center">
+                    {logo ? (
+                      <img
+                        src={logo}
+                        alt={title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Store className="w-7 h-7 text-[#FF8500]" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase mb-1">
+                      {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                    </span>
+                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68] truncate">
+                      {title}
+                    </div>
+                    <div className="text-xs text-[#666666] truncate">
+                      {ad.bannerHeadline ||
+                        liveRest?.description ||
+                        (lang === 'hi' ? 'मेनू देखें और ऑर्डर करें' : 'Tap to explore full menu')}
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-[#FF8500] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* HOW TO ORDER BANNER */}
       <section className="nm-fade-up">

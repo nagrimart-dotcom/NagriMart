@@ -1,4 +1,10 @@
-export type StorageFolder = 'grocery' | 'looseGrocery' | 'restaurants' | 'foods' | 'categories';
+export type StorageFolder =
+  | 'grocery'
+  | 'looseGrocery'
+  | 'restaurants'
+  | 'foods'
+  | 'categories'
+  | 'offers';
 
 export interface CloudinaryConfig {
   cloudName?: string;

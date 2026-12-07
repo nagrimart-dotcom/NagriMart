@@ -394,6 +394,17 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                   <p className="text-xs text-[#2a1d12] whitespace-pre-line leading-relaxed mb-2">
                     {ord.itemsSummary}
                   </p>
+                  {ord.offerDiscount !== undefined && ord.offerDiscount > 0 && (
+                    <div className="text-xs font-semibold text-emerald-700 mb-1.5 tabular-nums">
+                      {ord.couponCode
+                        ? lang === 'hi'
+                          ? `कूपन छूट (${ord.couponCode}): -₹${ord.offerDiscount}`
+                          : `Coupon (${ord.couponCode}): -₹${ord.offerDiscount}`
+                        : lang === 'hi'
+                        ? `ऑफ़र छूट: -₹${ord.offerDiscount}`
+                        : `Offer Discount: -₹${ord.offerDiscount}`}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between pt-2 border-t border-[#eadfce]">
                     <span className="font-display font-bold text-[#0b2a6b] tabular-nums">
                       {lang === 'hi' ? 'कुल' : 'Total'}: ₹{ord.total}

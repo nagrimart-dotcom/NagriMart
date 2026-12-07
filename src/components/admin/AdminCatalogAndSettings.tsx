@@ -50,31 +50,50 @@ interface CategoryFormState {
 export function CategoriesPanel({
   lang,
   isSuperAdmin,
+  lockedRestaurantId,
+  canManageCategories = false,
 }: {
   lang: LangCode;
   isSuperAdmin: boolean;
+  lockedRestaurantId?: string;
+  canManageCategories?: boolean;
 }) {
   const { allCategories, allRestaurants, upsertCategory, deleteCategory } = useStoreConfig();
-  const [scopeTab, setScopeTab] = useState<'grocery' | 'restaurant'>('grocery');
-  const [restFilter, setRestFilter] = useState<string>(allRestaurants[0]?.id || 'fv');
+  const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageCategories);
+  const [scopeTab, setScopeTab] = useState<'grocery' | 'restaurant'>(
+    lockedRestaurantId ? 'restaurant' : 'grocery'
+  );
+  const [restFilter, setRestFilter] = useState<string>(
+    lockedRestaurantId || allRestaurants[0]?.id || 'fv'
+  );
   const [formState, setFormState] = useState<CategoryFormState | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<LiveCategoryItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  useEffect(() => {
+    if (lockedRestaurantId) {
+      setScopeTab('restaurant');
+      setRestFilter(lockedRestaurantId);
+    }
+  }, [lockedRestaurantId]);
+
+  const effectiveScope = lockedRestaurantId ? 'restaurant' : scopeTab;
+  const effectiveRestFilter = lockedRestaurantId || restFilter;
+
   const visibleCategories = useMemo(() => {
     return allCategories.filter((c) => {
-      if (c.scope !== scopeTab) return false;
-      if (scopeTab === 'restaurant' && c.restaurantId !== restFilter) return false;
+      if (c.scope !== effectiveScope) return false;
+      if (effectiveScope === 'restaurant' && c.restaurantId !== effectiveRestFilter) return false;
       return true;
     });
-  }, [allCategories, scopeTab, restFilter]);
+  }, [allCategories, effectiveScope, effectiveRestFilter]);
 
   const openAdd = () => {
     setFeedback(null);
     setFormState({
-      scope: scopeTab,
-      restaurantId: scopeTab === 'restaurant' ? restFilter : undefined,
+      scope: effectiveScope,
+      restaurantId: effectiveScope === 'restaurant' ? effectiveRestFilter : undefined,
       sourceName: '',
       name: '',
       nameHi: '',
@@ -103,7 +122,7 @@ export function CategoriesPanel({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState || !isSuperAdmin) return;
+    if (!formState || !canManage) return;
     if (!formState.name.trim()) {
       setFeedback({ type: 'err', text: lang === 'hi' ? 'कैटेगरी नाम आवश्यक है।' : 'Category name is required.' });
       return;
@@ -113,8 +132,8 @@ export function CategoriesPanel({
     try {
       await upsertCategory({
         categoryId: formState.categoryId,
-        scope: formState.scope,
-        restaurantId: formState.restaurantId,
+        scope: lockedRestaurantId ? 'restaurant' : formState.scope,
+        restaurantId: lockedRestaurantId || formState.restaurantId,
         sourceName: formState.sourceName.trim() || formState.name.trim(),
         name: formState.name,
         nameHi: formState.nameHi,
@@ -141,7 +160,10 @@ export function CategoriesPanel({
   };
 
   const handleToggleEnabled = async (cat: LiveCategoryItem) => {
-    if (!isSuperAdmin) return;
+    if (!canManage) return;
+    if (lockedRestaurantId && (cat.scope !== 'restaurant' || cat.restaurantId !== lockedRestaurantId)) {
+      return;
+    }
     setFeedback(null);
     try {
       await upsertCategory({
@@ -163,7 +185,13 @@ export function CategoriesPanel({
   };
 
   const handleDelete = async () => {
-    if (!confirmDelete || !isSuperAdmin) return;
+    if (!confirmDelete || !canManage) return;
+    if (
+      lockedRestaurantId &&
+      (confirmDelete.scope !== 'restaurant' || confirmDelete.restaurantId !== lockedRestaurantId)
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       await deleteCategory(confirmDelete);
@@ -187,46 +215,52 @@ export function CategoriesPanel({
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setScopeTab('grocery')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-              scopeTab === 'grocery'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-white border border-[#EADFCB] text-[#092C68]'
-            }`}
-          >
-            {lang === 'hi' ? 'किराना कैटेगरी' : 'Grocery Categories'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setScopeTab('restaurant')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-              scopeTab === 'restaurant'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-white border border-[#EADFCB] text-[#092C68]'
-            }`}
-          >
-            {lang === 'hi' ? 'रेस्टोरेंट कैटेगरी' : 'Restaurant Categories'}
-          </button>
-
-          {scopeTab === 'restaurant' && (
-            <select
-              value={restFilter}
-              onChange={(e) => setRestFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold text-[#092C68] outline-none"
+        {!lockedRestaurantId ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setScopeTab('grocery')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                scopeTab === 'grocery'
+                  ? 'bg-[#092C68] text-white'
+                  : 'bg-white border border-[#EADFCB] text-[#092C68]'
+              }`}
             >
-              {allRestaurants.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+              {lang === 'hi' ? 'किराना कैटेगरी' : 'Grocery Categories'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setScopeTab('restaurant')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                scopeTab === 'restaurant'
+                  ? 'bg-[#092C68] text-white'
+                  : 'bg-white border border-[#EADFCB] text-[#092C68]'
+              }`}
+            >
+              {lang === 'hi' ? 'रेस्टोरेंट कैटेगरी' : 'Restaurant Categories'}
+            </button>
 
-        {isSuperAdmin && (
+            {scopeTab === 'restaurant' && (
+              <select
+                value={restFilter}
+                onChange={(e) => setRestFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold text-[#092C68] outline-none"
+              >
+                {allRestaurants.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs font-bold text-[#092C68] bg-white border border-[#EADFCB] rounded-xl px-3.5 py-2">
+            {lang === 'hi' ? 'रेस्टोरेंट फूड कैटेगरी:' : 'Food Categories:'} {visibleCategories.length}
+          </div>
+        )}
+
+        {canManage && (
           <button
             type="button"
             onClick={openAdd}
@@ -250,7 +284,7 @@ export function CategoriesPanel({
         </p>
       )}
 
-      {formState && isSuperAdmin && (
+      {formState && canManage && (
         <form
           onSubmit={handleSave}
           className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-4 shadow-md"
@@ -415,7 +449,7 @@ export function CategoriesPanel({
               </div>
             </div>
 
-            {isSuperAdmin && (
+            {canManage && (
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"

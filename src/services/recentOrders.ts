@@ -29,6 +29,10 @@ export interface SavedOrder {
   itemCount: number;
   subtotal: number;
   deliveryCharge: number;
+  offerId?: string;
+  couponCode?: string;
+  offerDiscount?: number;
+  restaurantIds?: string[];
   total: number;
   hasCustomItems: boolean;
   status: OrderStatus;
@@ -62,6 +66,10 @@ export async function placeCustomerOrderWithHistory(
     itemCount: number;
     subtotal: number;
     deliveryCharge: number;
+    offerId?: string;
+    couponCode?: string;
+    offerDiscount?: number;
+    restaurantIds?: string[];
     total: number;
     hasCustomItems: boolean;
   }
@@ -77,7 +85,28 @@ export async function placeCustomerOrderWithHistory(
   const safeCount = Math.min(200, Math.max(1, Math.round(payload.itemCount)));
   const safeSubtotal = Math.min(1000000, Math.max(0, Number(payload.subtotal) || 0));
   const safeDelivery = Math.min(10000, Math.max(0, Number(payload.deliveryCharge) || 0));
+  const safeOfferId = (payload.offerId || '').trim().slice(0, 80);
+  const safeCouponCode = (payload.couponCode || '').trim().toUpperCase().slice(0, 30);
+  const safeOfferDiscount = Math.min(100000, Math.max(0, Number(payload.offerDiscount) || 0));
+  const safeRestaurantIds = Array.from(
+    new Set(
+      (payload.restaurantIds || [])
+        .map((r) => String(r || '').trim().slice(0, 64))
+        .filter((r) => /^[a-zA-Z0-9_\-]+$/.test(r))
+    )
+  ).slice(0, 20);
   const safeTotal = Math.min(1010000, Math.max(0, Number(payload.total) || 0));
+
+  const offerFields =
+    safeOfferId || safeCouponCode || safeOfferDiscount > 0
+      ? {
+          ...(safeOfferId ? { offerId: safeOfferId } : {}),
+          ...(safeCouponCode ? { couponCode: safeCouponCode } : {}),
+          ...(safeOfferDiscount > 0 ? { offerDiscount: safeOfferDiscount } : {}),
+        }
+      : {};
+  const restaurantField =
+    safeRestaurantIds.length > 0 ? { restaurantIds: safeRestaurantIds } : {};
 
   const batch = writeBatch(db);
   batch.set(orderRef, {
@@ -89,6 +118,8 @@ export async function placeCustomerOrderWithHistory(
     itemCount: safeCount,
     subtotal: safeSubtotal,
     deliveryCharge: safeDelivery,
+    ...offerFields,
+    ...restaurantField,
     total: safeTotal,
     hasCustomItems: Boolean(payload.hasCustomItems),
     status: 'sent_to_whatsapp',
@@ -106,6 +137,8 @@ export async function placeCustomerOrderWithHistory(
     itemCount: safeCount,
     subtotal: safeSubtotal,
     deliveryCharge: safeDelivery,
+    ...offerFields,
+    ...restaurantField,
     total: safeTotal,
     hasCustomItems: Boolean(payload.hasCustomItems),
     status: 'sent_to_whatsapp',
@@ -227,6 +260,9 @@ export async function syncAndPruneRecentOrders(uid: string): Promise<SavedOrder[
       itemCount: Number(data.itemCount || 0),
       subtotal: Number(data.subtotal || 0),
       deliveryCharge: Number(data.deliveryCharge || 0),
+      ...(typeof data.offerId === 'string' ? { offerId: data.offerId } : {}),
+      ...(typeof data.couponCode === 'string' ? { couponCode: data.couponCode } : {}),
+      ...(typeof data.offerDiscount === 'number' ? { offerDiscount: data.offerDiscount } : {}),
       total: Number(data.total || 0),
       hasCustomItems: Boolean(data.hasCustomItems),
       status: normalizeStatus(data.status),

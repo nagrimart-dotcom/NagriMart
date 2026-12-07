@@ -122,6 +122,24 @@
           "type": "number",
           "description": "Total delivery charge in INR."
         },
+        "offerId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional applied promotional offer ID."
+        },
+        "couponCode": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional applied coupon code."
+        },
+        "offerDiscount": {
+          "type": "number",
+          "description": "Optional offer discount amount in INR."
+        },
+        "restaurantIds": {
+          "type": "array",
+          "description": "Bounded list (max 20) of restaurant IDs included in this order for owner-scoped order visibility."
+        },
         "total": {
           "type": "number",
           "description": "Grand total in INR."
@@ -212,6 +230,24 @@
           "type": "number",
           "description": "Order delivery fee in INR."
         },
+        "offerId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional applied offer ID."
+        },
+        "couponCode": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional applied coupon code."
+        },
+        "offerDiscount": {
+          "type": "number",
+          "description": "Optional offer discount amount in INR."
+        },
+        "restaurantIds": {
+          "type": "array",
+          "description": "Bounded list (max 20) of restaurant IDs included in this order."
+        },
         "total": {
           "type": "number",
           "description": "Grand total in INR."
@@ -282,8 +318,61 @@
         },
         "role": {
           "type": "string",
-          "enum": ["staff", "super_admin"],
-          "description": "Role distinction; staff accounts can toggle stock/orders only and cannot alter prices, restaurants, delivery charges, categories, or site settings."
+          "enum": ["staff", "restaurant_owner", "restaurant", "super_admin"],
+          "description": "Role distinction; staff toggles stock/orders, restaurant_owner manages only its own restaurant, food, categories, ads and optionally orders, super_admin has full platform control."
+        },
+        "restaurantId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Bound restaurant ID when role is 'restaurant_owner' or 'restaurant'."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the account is currently active; false immediately revokes access."
+        },
+        "canViewOrders": {
+          "type": "boolean",
+          "description": "Super Admin permission toggle controlling whether the restaurant owner can view their restaurant orders."
+        },
+        "canToggleOpen": {
+          "type": "boolean",
+          "description": "Super Admin permission toggle controlling whether the restaurant owner can change opening status."
+        },
+        "inviteStatus": {
+          "type": "string",
+          "enum": ["pending", "accepted"],
+          "description": "Invitation acceptance state."
+        },
+        "inviteToken": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Unique invitation verification token."
+        },
+        "inviteVersion": {
+          "type": "integer",
+          "description": "Incremented whenever Super Admin resends or resets an invitation."
+        },
+        "invitedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial invitation."
+        },
+        "lastInvitedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest invitation send/reset."
+        },
+        "acceptedUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID recorded when the invited owner logs in."
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when owner accepted the invitation."
         },
         "addedByUid": {
           "type": "string",
@@ -478,6 +567,16 @@
         "sortOrder": {
           "type": "integer",
           "description": "Optional display ordering index."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Assigned restaurant owner Gmail address (Super Admin controlled)."
+        },
+        "ownerUserId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID of the restaurant owner (Super Admin controlled)."
         },
         "updatedByUid": {
           "type": "string",
@@ -898,6 +997,204 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "AdPricingPlan": {
+      "title": "AdPricingPlan",
+      "description": "Dynamic advertising duration and pricing plan managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "planId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "durationDays": { "type": "integer" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "labelHi": { "type": "string", "maxLength": 60 },
+        "price": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planId", "durationDays", "label", "price", "isActive", "updatedByUid", "updatedAt"]
+    },
+    "SponsoredAd": {
+      "title": "SponsoredAd",
+      "description": "Public storefront display and approval metadata for sponsored restaurant dishes, banners, and featured restaurants.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "restaurantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "restaurantNameHi": { "type": "string", "maxLength": 100 },
+        "foodDocId": { "type": "string", "maxLength": 80 },
+        "itemId": { "type": "string", "maxLength": 64 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "itemNameHi": { "type": "string", "maxLength": 120 },
+        "itemPrice": { "type": "number" },
+        "itemHalfPrice": { "type": "number" },
+        "itemDiscountPrice": { "type": "number" },
+        "itemImageUrl": { "type": "string", "maxLength": 1000 },
+        "bannerHeadline": { "type": "string", "maxLength": 120 },
+        "bannerSubcopy": { "type": "string", "maxLength": 200 },
+        "bannerImageUrl": { "type": "string", "maxLength": 1000 },
+        "placement": {
+          "type": "string",
+          "enum": ["featured_products", "top_food", "featured_restaurant", "homepage_banner"]
+        },
+        "showInFeaturedProducts": { "type": "boolean" },
+        "showInTopFood": { "type": "boolean" },
+        "showInFeaturedRestaurant": { "type": "boolean" },
+        "showInHomepageBanner": { "type": "boolean" },
+        "planId": { "type": "string", "maxLength": 64 },
+        "durationDays": { "type": "integer" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isActive": { "type": "boolean" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
+        "requestedByEmail": { "type": "string", "maxLength": 160 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "createdByRole": { "type": "string", "enum": ["super_admin", "restaurant"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adId",
+        "restaurantId",
+        "restaurantName",
+        "placement",
+        "durationDays",
+        "approvalStatus",
+        "isActive",
+        "startAt",
+        "expiresAt",
+        "createdByRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SponsoredAdBilling": {
+      "title": "SponsoredAdBilling",
+      "description": "Private advertising billing and payment status restricted to Super Admin and owning restaurant.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planLabel": { "type": "string", "maxLength": 80 },
+        "durationDays": { "type": "integer" },
+        "price": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "waived"] },
+        "paymentNote": { "type": "string", "maxLength": 200 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adId",
+        "restaurantId",
+        "durationDays",
+        "price",
+        "paymentStatus",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdMetrics": {
+      "title": "AdMetrics",
+      "description": "Advertising analytics counters isolated to Super Admin and owning restaurant.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "impressions": { "type": "integer" },
+        "clicks": { "type": "integer" },
+        "ordersCount": { "type": "integer" },
+        "attributedRevenue": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adId", "restaurantId", "impressions", "clicks", "ordersCount", "attributedRevenue", "updatedAt"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Promotional coupon or discount offer managed strictly by Super Admin.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleHi": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "descriptionHi": { "type": "string", "maxLength": 300 },
+        "bannerUrl": { "type": "string", "maxLength": 1000 },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "discountValue": { "type": "number" },
+        "maxDiscountAmount": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "scope": {
+          "type": "string",
+          "enum": ["all_orders", "all_restaurants", "selected_restaurants", "selected_products", "grocery_only"]
+        },
+        "applicableRestaurantIds": { "type": "array" },
+        "applicableProductKeys": { "type": "array" },
+        "couponCode": { "type": "string", "maxLength": 30 },
+        "maxUsageLimit": { "type": "integer" },
+        "perCustomerLimit": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "offerId",
+        "title",
+        "discountType",
+        "discountValue",
+        "minOrderAmount",
+        "scope",
+        "maxUsageLimit",
+        "perCustomerLimit",
+        "usedCount",
+        "startAt",
+        "expiresAt",
+        "isActive",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OfferUserUsage": {
+      "title": "OfferUserUsage",
+      "description": "Per-customer usage counter for an offer.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "maxLength": 80 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "count": { "type": "integer" },
+        "lastUsedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "userId", "count", "lastUsedAt"]
+    },
+    "OfferRedemption": {
+      "title": "OfferRedemption",
+      "description": "Audit log of customer coupon/offer redemptions.",
+      "type": "object",
+      "properties": {
+        "redemptionId": { "type": "string", "maxLength": 80 },
+        "offerId": { "type": "string", "maxLength": 80 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 80 },
+        "couponCode": { "type": "string", "maxLength": 30 },
+        "discountAmount": { "type": "number" },
+        "orderSubtotal": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["redemptionId", "offerId", "userId", "discountAmount", "orderSubtotal", "createdAt"]
     }
   },
   "firestore": {
@@ -915,7 +1212,7 @@
     },
     "/admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Approved staff/admin Gmail documents keyed by normalized lowercase email."
+      "description": "Approved staff/restaurant/super-admin Gmail documents keyed by normalized lowercase email."
     },
     "/groceryProducts/{productId}": {
       "schema": { "$ref": "#/entities/GroceryProductOverride" },
@@ -940,6 +1237,34 @@
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Public singleton store status, delivery charges, and website settings managed by Super Admin."
+    },
+    "/adPricingPlans/{planId}": {
+      "schema": { "$ref": "#/entities/AdPricingPlan" },
+      "description": "Dynamic advertising pricing plans configured by Super Admin."
+    },
+    "/sponsoredAds/{adId}": {
+      "schema": { "$ref": "#/entities/SponsoredAd" },
+      "description": "Sponsored placements visible to customers when approved+active, or to owning restaurant & Super Admin."
+    },
+    "/sponsoredAdBilling/{adId}": {
+      "schema": { "$ref": "#/entities/SponsoredAdBilling" },
+      "description": "Private billing and revenue data restricted to Super Admin and owning restaurant."
+    },
+    "/adMetrics/{adId}": {
+      "schema": { "$ref": "#/entities/AdMetrics" },
+      "description": "Ad analytics counters readable only by Super Admin and owning restaurant."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Promotional discount offers and coupons managed by Super Admin."
+    },
+    "/offers/{offerId}/userUsages/{userId}": {
+      "schema": { "$ref": "#/entities/OfferUserUsage" },
+      "description": "Customer redemption counts per offer."
+    },
+    "/offerRedemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/OfferRedemption" },
+      "description": "Individual offer redemption records."
     }
   }
 }

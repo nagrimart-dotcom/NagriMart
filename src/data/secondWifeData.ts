@@ -1,6 +1,6 @@
 import type { MenuItem } from "./nagriData";
 
-export const SW_LOGO_URL = "/assets/aistudio/1000350650__2__6497ed8e.jpg";
+export const SW_LOGO_URL = "/assets/aistudio/IMG-20261205-WA0015_cb078e47.jpg";
 
 export const SW_MENU: MenuItem[] = [
   { id: 1, c: "Shakes", n: "Cold Coffee", nh: "कोल्ड कॉफी", h: null, f: null, needsPriceReview: true, priceNote: "Base price is not clearly visible; menu says ice cream is +₹30" },
