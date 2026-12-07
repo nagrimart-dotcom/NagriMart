@@ -349,7 +349,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'restaurantId', 'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
           'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
-          'ownerEmail', 'ownerUserId', 'updatedByUid', 'updatedAt'
+          'ownerEmail', 'ownerUserId',
+          'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
+          'subscriptionAllowedSlots', 'freeTrialUsed',
+          'updatedByUid', 'updatedAt'
         ])
         && data.restaurantId is string
         && data.restaurantId == restaurantId
@@ -371,6 +374,11 @@ service cloud.firestore {
         && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
         && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160))
         && (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId.size() <= 128))
+        && (!('subscriptionStatus' in data) || data.subscriptionStatus in ['active', 'expired', 'deactivated', 'cancelled', 'none'])
+        && (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt is timestamp)
+        && (!('subscriptionPlanTier' in data) || data.subscriptionPlanTier in ['trial', 'basic', 'standard', 'premium', 'custom'])
+        && (!('subscriptionAllowedSlots' in data) || (data.subscriptionAllowedSlots is int && data.subscriptionAllowedSlots >= 0 && data.subscriptionAllowedSlots <= 50))
+        && (!('freeTrialUsed' in data) || data.freeTrialUsed is bool)
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -495,23 +503,29 @@ service cloud.firestore {
           'planId', 'durationDays', 'label', 'price', 'isActive', 'updatedByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'planId', 'durationDays', 'label', 'labelHi', 'price', 'isActive', 'sortOrder',
+          'planId', 'planTier', 'durationDays', 'productSlots', 'label', 'labelHi',
+          'description', 'descriptionHi', 'price', 'isTrial', 'isActive', 'sortOrder',
           'updatedByUid', 'updatedAt'
         ])
         && data.planId is string
         && data.planId == planId
         && data.planId.size() <= 64
         && isValidId(data.planId)
+        && (!('planTier' in data) || data.planTier in ['trial', 'basic', 'standard', 'premium', 'custom'])
         && data.durationDays is int
         && data.durationDays >= 1
         && data.durationDays <= 365
+        && (!('productSlots' in data) || (data.productSlots is int && data.productSlots >= 1 && data.productSlots <= 50))
         && data.label is string
         && data.label.size() >= 1
         && data.label.size() <= 60
         && (!('labelHi' in data) || (data.labelHi is string && data.labelHi.size() <= 60))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && (!('descriptionHi' in data) || (data.descriptionHi is string && data.descriptionHi.size() <= 200))
         && data.price is number
         && data.price >= 0
         && data.price <= 100000
+        && (!('isTrial' in data) || data.isTrial is bool)
         && data.isActive is bool
         && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100))
         && data.updatedByUid is string
@@ -533,7 +547,7 @@ service cloud.firestore {
           'bannerHeadline', 'bannerSubcopy', 'bannerImageUrl',
           'placement', 'showInFeaturedProducts', 'showInTopFood',
           'showInFeaturedRestaurant', 'showInHomepageBanner',
-          'planId', 'durationDays', 'approvalStatus', 'isActive',
+          'planId', 'slotIndex', 'source', 'durationDays', 'approvalStatus', 'isActive',
           'startAt', 'expiresAt', 'requestedByUid', 'requestedByEmail',
           'rejectionReason', 'createdByRole', 'createdAt', 'updatedAt'
         ])
@@ -565,6 +579,8 @@ service cloud.firestore {
         && (!('showInFeaturedRestaurant' in data) || data.showInFeaturedRestaurant is bool)
         && (!('showInHomepageBanner' in data) || data.showInHomepageBanner is bool)
         && (!('planId' in data) || (data.planId is string && data.planId.size() <= 64 && isValidId(data.planId)))
+        && (!('slotIndex' in data) || (data.slotIndex is int && data.slotIndex >= 1 && data.slotIndex <= 50))
+        && (!('source' in data) || data.source in ['subscription_slot', 'manual_ad', 'request_ad'])
         && data.durationDays is int
         && data.durationDays >= 1
         && data.durationDays <= 365
@@ -579,6 +595,122 @@ service cloud.firestore {
         && data.createdByRole in ['super_admin', 'restaurant']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function activeSubDoc(restId) {
+      return get(/databases/$(database)/documents/restaurantSubscriptions/$(restId));
+    }
+
+    function hasActiveRestaurantSubscription(restId) {
+      return exists(/databases/$(database)/documents/restaurantSubscriptions/$(restId))
+        && activeSubDoc(restId).data.status == 'active'
+        && activeSubDoc(restId).data.expiresAt > request.time;
+    }
+
+    function isValidRestaurantSubscription(data, restId) {
+      return data.keys().hasAll([
+          'restaurantId', 'restaurantName', 'planName', 'planTier', 'status',
+          'startAt', 'expiresAt', 'durationDays', 'allowedSlots', 'isTrial',
+          'freeTrialUsed', 'paymentAmount', 'paymentMethod',
+          'assignedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'restaurantId', 'restaurantName', 'planId', 'planName', 'planNameHi', 'planTier',
+          'status', 'startAt', 'expiresAt', 'durationDays', 'allowedSlots',
+          'isTrial', 'freeTrialUsed', 'freeTrialUsedAt',
+          'paymentAmount', 'paymentMethod', 'transactionId', 'adminNotes',
+          'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.restaurantId is string
+        && data.restaurantId == restId
+        && data.restaurantId.size() <= 64
+        && isValidId(data.restaurantId)
+        && data.restaurantName is string
+        && data.restaurantName.size() >= 1
+        && data.restaurantName.size() <= 100
+        && (!('planId' in data) || (data.planId is string && data.planId.size() <= 64 && isValidId(data.planId)))
+        && data.planName is string
+        && data.planName.size() >= 1
+        && data.planName.size() <= 80
+        && (!('planNameHi' in data) || (data.planNameHi is string && data.planNameHi.size() <= 80))
+        && data.planTier in ['trial', 'basic', 'standard', 'premium', 'custom']
+        && data.status in ['active', 'expired', 'deactivated', 'cancelled']
+        && data.startAt is timestamp
+        && data.expiresAt is timestamp
+        && data.expiresAt > data.startAt
+        && data.durationDays is int
+        && data.durationDays >= 1
+        && data.durationDays <= 365
+        && data.allowedSlots is int
+        && data.allowedSlots >= 1
+        && data.allowedSlots <= 50
+        && data.isTrial is bool
+        && data.freeTrialUsed is bool
+        && (!('freeTrialUsedAt' in data) || data.freeTrialUsedAt is timestamp)
+        && data.paymentAmount is number
+        && data.paymentAmount >= 0
+        && data.paymentAmount <= 1000000
+        && data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer', 'Other', 'Free Trial']
+        && (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 100))
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300))
+        && data.assignedByUid is string
+        && isValidId(data.assignedByUid)
+        && (!('assignedByEmail' in data) || (data.assignedByEmail is string && data.assignedByEmail.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionHistory(data, historyId) {
+      return data.keys().hasAll([
+          'historyId', 'restaurantId', 'restaurantName', 'action',
+          'planName', 'planTier', 'isTrial', 'durationDays', 'allowedSlots',
+          'startAt', 'expiresAt', 'paymentAmount', 'paymentMethod',
+          'performedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'historyId', 'restaurantId', 'restaurantName', 'action',
+          'planId', 'planName', 'planTier', 'isTrial', 'durationDays', 'allowedSlots',
+          'startAt', 'expiresAt', 'paymentAmount', 'paymentMethod',
+          'transactionId', 'adminNotes', 'performedByUid', 'performedByEmail', 'createdAt'
+        ])
+        && data.historyId is string
+        && data.historyId == historyId
+        && data.historyId.size() <= 80
+        && isValidId(data.historyId)
+        && data.restaurantId is string
+        && data.restaurantId.size() <= 64
+        && isValidId(data.restaurantId)
+        && data.restaurantName is string
+        && data.restaurantName.size() >= 1
+        && data.restaurantName.size() <= 100
+        && data.action in [
+          'assigned', 'trial_activated', 'renewed', 'upgraded',
+          'downgraded', 'extended', 'deactivated', 'reactivated', 'cancelled'
+        ]
+        && (!('planId' in data) || (data.planId is string && data.planId.size() <= 64 && isValidId(data.planId)))
+        && data.planName is string
+        && data.planName.size() >= 1
+        && data.planName.size() <= 80
+        && data.planTier in ['trial', 'basic', 'standard', 'premium', 'custom']
+        && data.isTrial is bool
+        && data.durationDays is int
+        && data.durationDays >= 1
+        && data.durationDays <= 365
+        && data.allowedSlots is int
+        && data.allowedSlots >= 1
+        && data.allowedSlots <= 50
+        && data.startAt is timestamp
+        && data.expiresAt is timestamp
+        && data.paymentAmount is number
+        && data.paymentAmount >= 0
+        && data.paymentAmount <= 1000000
+        && data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer', 'Other', 'Free Trial']
+        && (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 100))
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300))
+        && data.performedByUid is string
+        && isValidId(data.performedByUid)
+        && (!('performedByEmail' in data) || (data.performedByEmail is string && data.performedByEmail.size() <= 160))
+        && data.createdAt is timestamp;
     }
 
     function isValidSponsoredAdBilling(data, adId) {
@@ -974,6 +1106,11 @@ service cloud.firestore {
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && !('ownerEmail' in incoming())
             && !('ownerUserId' in incoming())
+            && !('subscriptionStatus' in incoming())
+            && !('subscriptionExpiresAt' in incoming())
+            && !('subscriptionPlanTier' in incoming())
+            && !('subscriptionAllowedSlots' in incoming())
+            && !('freeTrialUsed' in incoming())
           )
         );
       allow update: if isValidId(restaurantId)
@@ -984,7 +1121,10 @@ service cloud.firestore {
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
             'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
-            'ownerEmail', 'ownerUserId', 'updatedByUid', 'updatedAt'
+            'ownerEmail', 'ownerUserId',
+            'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
+            'subscriptionAllowedSlots', 'freeTrialUsed',
+            'updatedByUid', 'updatedAt'
           ]))
           || (isRestaurantPartner(restaurantId) && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
@@ -1157,6 +1297,23 @@ service cloud.firestore {
           || (
             isRestaurantPartner(incoming().restaurantId)
             && incoming().createdByRole == 'restaurant'
+            && ('source' in incoming())
+            && incoming().source == 'subscription_slot'
+            && ('slotIndex' in incoming())
+            && incoming().slotIndex is int
+            && incoming().slotIndex >= 1
+            && adId == 'sub_' + incoming().restaurantId + '_slot_' + string(incoming().slotIndex)
+            && hasActiveRestaurantSubscription(incoming().restaurantId)
+            && incoming().slotIndex <= activeSubDoc(incoming().restaurantId).data.allowedSlots
+            && incoming().approvalStatus == 'approved'
+            && incoming().expiresAt == activeSubDoc(incoming().restaurantId).data.expiresAt
+            && (!('foodDocId' in incoming()) || incoming().foodDocId.matches('^' + incoming().restaurantId + '_.*'))
+          )
+          || (
+            isRestaurantPartner(incoming().restaurantId)
+            && incoming().createdByRole == 'restaurant'
+            && (!('source' in incoming()) || incoming().source == 'request_ad')
+            && !('slotIndex' in incoming())
             && incoming().approvalStatus == 'pending'
             && incoming().isActive == false
             && ('requestedByUid' in incoming())
@@ -1175,6 +1332,22 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isSuperAdmin()
+          || (
+            isRestaurantPartner(existing().restaurantId)
+            && ('source' in existing())
+            && existing().source == 'subscription_slot'
+            && ('source' in incoming())
+            && incoming().source == 'subscription_slot'
+            && ('slotIndex' in existing())
+            && ('slotIndex' in incoming())
+            && incoming().slotIndex == existing().slotIndex
+            && adId == 'sub_' + existing().restaurantId + '_slot_' + string(incoming().slotIndex)
+            && hasActiveRestaurantSubscription(existing().restaurantId)
+            && incoming().slotIndex <= activeSubDoc(existing().restaurantId).data.allowedSlots
+            && incoming().approvalStatus == 'approved'
+            && incoming().expiresAt == activeSubDoc(existing().restaurantId).data.expiresAt
+            && (!('foodDocId' in incoming()) || incoming().foodDocId.matches('^' + existing().restaurantId + '_.*'))
+          )
           || (
             isRestaurantPartner(existing().restaurantId)
             && existing().approvalStatus == 'pending'
@@ -1333,6 +1506,37 @@ service cloud.firestore {
         && isValidOfferRedemption(incoming(), redemptionId)
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/offers/$(incoming().offerId));
+      allow update, delete: if false;
+    }
+
+    match /restaurantSubscriptions/{restId} {
+      allow get: if isValidId(restId)
+        && (isSuperAdmin() || isRestaurantPartner(restId));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(restId)
+        && isSuperAdmin()
+        && isValidRestaurantSubscription(incoming(), restId)
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(restId)
+        && isSuperAdmin()
+        && isValidRestaurantSubscription(incoming(), restId)
+        && incoming().restaurantId == existing().restaurantId
+        && incoming().createdAt == existing().createdAt
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(restId) && isSuperAdmin();
+    }
+
+    match /subscriptionHistory/{historyId} {
+      allow get, list: if isValidId(historyId)
+        && (isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId));
+      allow create: if isValidId(historyId)
+        && isSuperAdmin()
+        && isValidSubscriptionHistory(incoming(), historyId)
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
       allow update, delete: if false;
     }
   }

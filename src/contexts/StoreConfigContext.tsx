@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import {
@@ -143,6 +144,9 @@ export interface LooseCategorySummary {
   itemCount: number;
 }
 
+export type PublicSubscriptionStatus = 'active' | 'expired' | 'deactivated' | 'cancelled' | 'none';
+export type SubscriptionPlanTier = 'trial' | 'basic' | 'standard' | 'premium' | 'custom';
+
 export interface RestaurantDoc {
   restaurantId: string;
   name: string;
@@ -159,6 +163,11 @@ export interface RestaurantDoc {
   sortOrder?: number;
   ownerEmail?: string;
   ownerUserId?: string;
+  subscriptionStatus?: PublicSubscriptionStatus;
+  subscriptionExpiresAtMs?: number;
+  subscriptionPlanTier?: SubscriptionPlanTier;
+  subscriptionAllowedSlots?: number;
+  freeTrialUsed?: boolean;
 }
 
 export interface RestaurantFoodDoc {
@@ -216,6 +225,11 @@ export interface LiveRestaurant {
   sortOrder: number;
   ownerEmail?: string;
   ownerUserId?: string;
+  subscriptionStatus?: PublicSubscriptionStatus;
+  subscriptionExpiresAtMs?: number;
+  subscriptionPlanTier?: SubscriptionPlanTier;
+  subscriptionAllowedSlots?: number;
+  freeTrialUsed?: boolean;
   menu: LiveRestaurantFood[];
   allMenu: LiveRestaurantFood[];
   photos: Record<string, string>;
@@ -676,6 +690,28 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
           if (typeof d.name === 'string' && typeof d.isOpen === 'boolean' && typeof d.enabled === 'boolean') {
+            const subStatusRaw = String(d.subscriptionStatus || '');
+            const subscriptionStatus: PublicSubscriptionStatus | undefined =
+              subStatusRaw === 'active' ||
+              subStatusRaw === 'expired' ||
+              subStatusRaw === 'deactivated' ||
+              subStatusRaw === 'cancelled' ||
+              subStatusRaw === 'none'
+                ? subStatusRaw
+                : undefined;
+            const subTierRaw = String(d.subscriptionPlanTier || '');
+            const subscriptionPlanTier: SubscriptionPlanTier | undefined =
+              subTierRaw === 'trial' ||
+              subTierRaw === 'basic' ||
+              subTierRaw === 'standard' ||
+              subTierRaw === 'premium' ||
+              subTierRaw === 'custom'
+                ? subTierRaw
+                : undefined;
+            const subExpMs =
+              d.subscriptionExpiresAt && typeof d.subscriptionExpiresAt.toMillis === 'function'
+                ? d.subscriptionExpiresAt.toMillis()
+                : undefined;
             next[docSnap.id] = {
               restaurantId: docSnap.id,
               name: d.name,
@@ -690,6 +726,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
               sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+              ownerEmail: typeof d.ownerEmail === 'string' ? d.ownerEmail : undefined,
+              ownerUserId: typeof d.ownerUserId === 'string' ? d.ownerUserId : undefined,
+              subscriptionStatus,
+              subscriptionExpiresAtMs: subExpMs,
+              subscriptionPlanTier,
+              subscriptionAllowedSlots:
+                typeof d.subscriptionAllowedSlots === 'number'
+                  ? d.subscriptionAllowedSlots
+                  : undefined,
+              freeTrialUsed: typeof d.freeTrialUsed === 'boolean' ? d.freeTrialUsed : undefined,
             };
           }
         });
@@ -1312,6 +1358,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         sortOrder: ov?.sortOrder ?? base.sortOrder,
         ownerEmail: ov?.ownerEmail,
         ownerUserId: ov?.ownerUserId,
+        subscriptionStatus: ov?.subscriptionStatus,
+        subscriptionExpiresAtMs: ov?.subscriptionExpiresAtMs,
+        subscriptionPlanTier: ov?.subscriptionPlanTier,
+        subscriptionAllowedSlots: ov?.subscriptionAllowedSlots,
+        freeTrialUsed: ov?.freeTrialUsed,
         ...built,
       });
     }
@@ -1335,6 +1386,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         sortOrder: ov.sortOrder ?? 100,
         ownerEmail: ov.ownerEmail,
         ownerUserId: ov.ownerUserId,
+        subscriptionStatus: ov.subscriptionStatus,
+        subscriptionExpiresAtMs: ov.subscriptionExpiresAtMs,
+        subscriptionPlanTier: ov.subscriptionPlanTier,
+        subscriptionAllowedSlots: ov.subscriptionAllowedSlots,
+        freeTrialUsed: ov.freeTrialUsed,
         ...built,
       });
     }
@@ -1870,6 +1926,19 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
       ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
       ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
+      ...(existingOv?.subscriptionStatus ? { subscriptionStatus: existingOv.subscriptionStatus } : {}),
+      ...(existingOv?.subscriptionExpiresAtMs
+        ? { subscriptionExpiresAt: Timestamp.fromMillis(existingOv.subscriptionExpiresAtMs) }
+        : {}),
+      ...(existingOv?.subscriptionPlanTier
+        ? { subscriptionPlanTier: existingOv.subscriptionPlanTier }
+        : {}),
+      ...(existingOv?.subscriptionAllowedSlots !== undefined
+        ? { subscriptionAllowedSlots: existingOv.subscriptionAllowedSlots }
+        : {}),
+      ...(existingOv?.freeTrialUsed !== undefined
+        ? { freeTrialUsed: existingOv.freeTrialUsed }
+        : {}),
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };

@@ -8,17 +8,25 @@ import {
 } from 'firebase/firestore';
 import {
   AlertTriangle,
+  Calendar,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Crown,
   Eye,
   FolderTree,
+  Gift,
+  History,
   LayoutDashboard,
   Lock,
   Megaphone,
+  MessageCircle,
   MousePointerClick,
+  PauseCircle,
+  PlayCircle,
   Save,
   Search,
-  Send,
   ShoppingBag,
   Sparkles,
   Store,
@@ -31,8 +39,12 @@ import {
   AdPlacement,
   adHasPlacement,
   EffectiveAdStatus,
+  EffectiveSubscriptionStatus,
   getEffectiveAdStatus,
   getEffectiveOfferStatus,
+  getEffectiveSubscriptionStatus,
+  getSubscriptionRemainingDays,
+  getUsedSlotsForRestaurant,
   useMarketing,
 } from '../../contexts/MarketingContext';
 import {
@@ -50,11 +62,12 @@ interface RestaurantPartnerPortalProps {
 
 type OwnerTab =
   | 'dashboard'
+  | 'subscription'
+  | 'sponsorships'
   | 'foods'
   | 'categories'
   | 'profile'
   | 'orders'
-  | 'sponsorships'
   | 'offers';
 
 interface OwnerOrderRow {
@@ -83,33 +96,32 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
   const {
     allRestaurants,
     allCategories,
+    storeSettings,
     upsertRestaurant,
     toggleRestaurantOpen,
     updateOrderStatus,
   } = useStoreConfig();
   const {
-    activePricingPlans,
+    adPricingPlans,
     myRestaurantAds,
+    myRestaurantSubscription,
+    subscriptionHistory,
     adBillingMap,
     adMetricsMap,
     allOffers,
     nowMs,
-    submitRestaurantSponsorshipRequest,
+    saveRestaurantSponsoredSlot,
+    toggleRestaurantSponsoredSlotActive,
     cancelPendingRestaurantAd,
   } = useMarketing();
 
   const [tab, setTab] = useState<OwnerTab>('dashboard');
 
-  // Sponsorship form state
-  const [placement, setPlacement] = useState<AdPlacement>('featured_products');
-  const [alsoFeaturedProducts, setAlsoFeaturedProducts] = useState(false);
-  const [alsoTopFood, setAlsoTopFood] = useState(false);
-  const [selectedFoodId, setSelectedFoodId] = useState('');
-  const [selectedPlanId, setSelectedPlanId] = useState('');
-  const [bannerHeadline, setBannerHeadline] = useState('');
-  const [bannerSubcopy, setBannerSubcopy] = useState('');
-  const [bannerImageUrl, setBannerImageUrl] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  // Sponsored slot management state
+  const [slotDrafts, setSlotDrafts] = useState<
+    Record<number, { itemId: string; showFP: boolean; showTF: boolean }>
+  >({});
+  const [slotBusyIndex, setSlotBusyIndex] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Profile editor state
@@ -242,18 +254,60 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     return { total: items.length, available, outOfStock };
   }, [myRestaurant]);
 
-  const selectedPlan = useMemo(
-    () =>
-      activePricingPlans.find((p) => p.planId === selectedPlanId) ||
-      activePricingPlans[0] ||
-      null,
-    [activePricingPlans, selectedPlanId]
+  const effSubStatus: EffectiveSubscriptionStatus = useMemo(
+    () => getEffectiveSubscriptionStatus(myRestaurantSubscription, nowMs),
+    [myRestaurantSubscription, nowMs]
   );
 
-  const selectedFood = useMemo(
-    () => myRestaurant?.allMenu.find((m) => String(m.id) === selectedFoodId),
-    [myRestaurant, selectedFoodId]
+  const remainingDays = useMemo(
+    () => getSubscriptionRemainingDays(myRestaurantSubscription, nowMs),
+    [myRestaurantSubscription, nowMs]
   );
+
+  const allowedSlots =
+    effSubStatus === 'active' ? myRestaurantSubscription?.allowedSlots ?? 0 : 0;
+
+  const usedSlotAds = useMemo(
+    () => getUsedSlotsForRestaurant(myRestaurantAds, myRestaurantSubscription, nowMs),
+    [myRestaurantAds, myRestaurantSubscription, nowMs]
+  );
+
+  const usedSlotCount = usedSlotAds.length;
+  const availableSlotCount = Math.max(0, allowedSlots - usedSlotCount);
+  const trialAlreadyUsed = Boolean(
+    myRestaurantSubscription?.freeTrialUsed || myRestaurant?.freeTrialUsed
+  );
+
+  const slotAdMap = useMemo(() => {
+    const map: Record<number, (typeof myRestaurantAds)[number]> = {};
+    myRestaurantAds.forEach((ad) => {
+      if (ad.source === 'subscription_slot' && typeof ad.slotIndex === 'number') {
+        map[ad.slotIndex] = ad;
+      }
+    });
+    return map;
+  }, [myRestaurantAds]);
+
+  // Sync default slot draft selections whenever saved slots load
+  useEffect(() => {
+    if (!allowedSlots) return;
+    setSlotDrafts((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (let i = 1; i <= allowedSlots; i += 1) {
+        const existing = slotAdMap[i];
+        if (!next[i]) {
+          next[i] = {
+            itemId: existing?.itemId ? String(existing.itemId) : '',
+            showFP: existing ? adHasPlacement(existing, 'featured_products') : true,
+            showTF: existing ? adHasPlacement(existing, 'top_food') : true,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [allowedSlots, slotAdMap]);
 
   const partnerMetrics = useMemo(() => {
     let active = 0;
@@ -378,81 +432,135 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     }
   };
 
-  const handleSubmitRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveSlot = async (slotIndex: number) => {
     setFeedback(null);
-    if (!selectedPlan) {
+    if (effSubStatus !== 'active') {
       setFeedback({
         type: 'err',
         text:
           lang === 'hi'
-            ? 'अभी कोई सक्रिय विज्ञापन प्लान उपलब्ध नहीं है।'
-            : 'No active ad pricing plans are available right now. Please contact Super Admin.',
+            ? 'आपकी सदस्यता सक्रिय नहीं है। कृपया नागरी मार्ट से संपर्क करें।'
+            : 'Your subscription is inactive or expired. Please contact NagriMart to renew.',
       });
       return;
     }
 
-    if ((placement === 'featured_products' || placement === 'top_food') && !selectedFood) {
+    const existingSlotAd = slotAdMap[slotIndex];
+    const draft = slotDrafts[slotIndex] || {
+      itemId: existingSlotAd?.itemId ? String(existingSlotAd.itemId) : '',
+      showFP: existingSlotAd ? adHasPlacement(existingSlotAd, 'featured_products') : true,
+      showTF: existingSlotAd ? adHasPlacement(existingSlotAd, 'top_food') : true,
+    };
+
+    const chosenFood = myRestaurant.allMenu.find((m) => String(m.id) === draft.itemId);
+    if (!chosenFood) {
       setFeedback({
         type: 'err',
         text:
           lang === 'hi'
-            ? 'कृपया प्रमोट करने के लिए अपने मेनू से एक डिश चुनें।'
-            : 'Please select a dish from your restaurant menu to sponsor.',
+            ? `कृपया स्लॉट #${slotIndex} के लिए अपने मेनू से एक डिश चुनें।`
+            : `Please select a dish from your menu for Slot #${slotIndex}.`,
       });
       return;
     }
 
-    setSubmitting(true);
+    if (!draft.showFP && !draft.showTF) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कम से कम एक प्लेसमेंट (Featured Products या Top of Food) चुनें।'
+            : 'Please keep at least one placement selected (Featured Products or Top of Food).',
+      });
+      return;
+    }
+
+    setSlotBusyIndex(slotIndex);
     try {
-      await submitRestaurantSponsorshipRequest({
+      await saveRestaurantSponsoredSlot({
         restaurantId: myRestaurant.id,
-        restaurantName: myRestaurant.name,
-        restaurantNameHi: myRestaurant.nameHi,
-        foodDocId: selectedFood?.foodDocId,
-        itemId: selectedFood ? String(selectedFood.id) : undefined,
-        itemName: selectedFood?.n,
-        itemNameHi: selectedFood?.nh,
-        itemPrice: selectedFood?.f ?? undefined,
-        itemHalfPrice: selectedFood?.h ?? undefined,
-        itemDiscountPrice: selectedFood?.discountPrice,
+        slotIndex,
+        foodDocId: chosenFood.foodDocId || `${myRestaurant.id}_${chosenFood.id}`,
+        itemId: String(chosenFood.id),
+        itemName: chosenFood.n,
+        itemNameHi: chosenFood.nh,
+        itemPrice: chosenFood.f ?? undefined,
+        itemHalfPrice: chosenFood.h ?? undefined,
+        itemDiscountPrice: chosenFood.discountPrice,
         itemImageUrl:
-          selectedFood?.imageUrl ||
-          (selectedFood ? myRestaurant.photos[String(selectedFood.id)] : undefined),
-        bannerHeadline: bannerHeadline.trim(),
-        bannerSubcopy: bannerSubcopy.trim(),
-        bannerImageUrl: bannerImageUrl.trim(),
-        placement,
-        showInFeaturedProducts: alsoFeaturedProducts || placement === 'featured_products',
-        showInTopFood: alsoTopFood || placement === 'top_food',
-        showInFeaturedRestaurant: placement === 'featured_restaurant',
-        showInHomepageBanner: placement === 'homepage_banner',
-        plan: selectedPlan,
+          chosenFood.imageUrl || myRestaurant.photos[String(chosenFood.id)] || undefined,
+        showInFeaturedProducts: draft.showFP,
+        showInTopFood: draft.showTF,
       });
-
-      setSelectedFoodId('');
-      setBannerHeadline('');
-      setBannerSubcopy('');
-      setBannerImageUrl('');
       setFeedback({
         type: 'ok',
         text:
           lang === 'hi'
-            ? 'आपका प्रायोजन अनुरोध सुपर एडमिन को भेज दिया गया है ✓'
-            : 'Sponsorship request submitted to NagriMart Super Admin for approval ✓',
+            ? `स्लॉट #${slotIndex} पर "${chosenFood.nh || chosenFood.n}" सक्रिय किया गया ✓`
+            : `Slot #${slotIndex} updated with "${chosenFood.n}" (expiry date unchanged) ✓`,
       });
-    } catch {
+    } catch (err) {
       setFeedback({
         type: 'err',
         text:
-          lang === 'hi'
-            ? 'अनुरोध भेजने में त्रुटि हुई। कृपया पुनः प्रयास करें।'
-            : 'Failed to submit sponsorship request. Please try again.',
+          err instanceof Error
+            ? err.message
+            : lang === 'hi'
+            ? 'स्लॉट सेव करने में त्रुटि हुई।'
+            : 'Could not update sponsored product slot.',
       });
     } finally {
-      setSubmitting(false);
+      setSlotBusyIndex(null);
     }
   };
+
+  const handleToggleSlotActive = async (slotIndex: number, nextActive: boolean) => {
+    setFeedback(null);
+    setSlotBusyIndex(slotIndex);
+    try {
+      await toggleRestaurantSponsoredSlotActive(myRestaurant.id, slotIndex, nextActive);
+      setFeedback({
+        type: 'ok',
+        text: nextActive
+          ? lang === 'hi'
+            ? `स्लॉट #${slotIndex} फिर से चालू किया गया ✓`
+            : `Slot #${slotIndex} resumed ✓`
+          : lang === 'hi'
+          ? `स्लॉट #${slotIndex} रोका गया ✓`
+          : `Slot #${slotIndex} paused ✓`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not update slot status.',
+      });
+    } finally {
+      setSlotBusyIndex(null);
+    }
+  };
+
+  const subStatusChip = (st: EffectiveSubscriptionStatus) => {
+    const map: Record<EffectiveSubscriptionStatus, { cls: string; en: string; hi: string }> = {
+      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', en: 'Active', hi: 'सक्रिय' },
+      expired: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Expired', hi: 'समाप्त' },
+      deactivated: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Deactivated', hi: 'निष्क्रिय' },
+      cancelled: { cls: 'bg-slate-200 text-slate-800 border-slate-300', en: 'Cancelled', hi: 'रद्द' },
+      none: { cls: 'bg-amber-50 text-amber-900 border-amber-200', en: 'No Active Plan', hi: 'कोई प्लान नहीं' },
+    };
+    const item = map[st];
+    return (
+      <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold ${item.cls}`}>
+        {lang === 'hi' ? item.hi : item.en}
+      </span>
+    );
+  };
+
+  const cleanWaDigits = (storeSettings.whatsappNumber || '').replace(/[^0-9]/g, '');
+  const waContactHref = cleanWaDigits
+    ? `https://wa.me/${cleanWaDigits}?text=${encodeURIComponent(
+        `Hello NagriMart, I would like to subscribe/renew advertising slots for my restaurant "${myRestaurant.name}" (${myRestaurant.id}).`
+      )}`
+    : undefined;
 
   const handleOrderStatusChange = async (orderId: string, nextStatus: OrderLifecycleStatus) => {
     setOrderBusyId(orderId);
@@ -487,12 +595,24 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     id: OwnerTab;
     label: string;
     icon: React.ReactNode;
-    badge?: number;
+    badge?: number | string;
   }> = [
     {
       id: 'dashboard',
       label: lang === 'hi' ? 'डैशबोर्ड' : 'Dashboard',
       icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'subscription',
+      label: lang === 'hi' ? 'मेरी सदस्यता' : 'My Subscription',
+      icon: <Crown className="w-4 h-4 shrink-0" />,
+      badge: effSubStatus === 'active' ? `${remainingDays}d` : undefined,
+    },
+    {
+      id: 'sponsorships',
+      label: lang === 'hi' ? 'प्रायोजित उत्पाद स्लॉट' : 'Sponsored Products',
+      icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      badge: effSubStatus === 'active' ? `${usedSlotCount}/${allowedSlots}` : myRestaurantAds.length || undefined,
     },
     {
       id: 'foods',
@@ -521,12 +641,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           },
         ]
       : []),
-    {
-      id: 'sponsorships',
-      label: lang === 'hi' ? 'विज्ञापन व प्रायोजन' : 'Sponsorships',
-      icon: <Megaphone className="w-4 h-4 shrink-0" />,
-      badge: myRestaurantAds.length || undefined,
-    },
     {
       id: 'offers',
       label: lang === 'hi' ? 'स्टोर ऑफ़र' : 'Store Offers',
@@ -712,6 +826,65 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             </button>
           </div>
 
+          {/* Subscription Overview Card */}
+          <div className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Crown className="w-4 h-4 text-[#FF8500]" />
+                <span className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+                  {myRestaurantSubscription
+                    ? lang === 'hi'
+                      ? myRestaurantSubscription.planNameHi || myRestaurantSubscription.planName
+                      : myRestaurantSubscription.planName
+                    : lang === 'hi'
+                    ? 'कोई सक्रिय सदस्यता नहीं'
+                    : 'No Advertising Subscription'}
+                </span>
+                {subStatusChip(effSubStatus)}
+              </div>
+              {myRestaurantSubscription && effSubStatus === 'active' ? (
+                <p className="text-xs text-[#555555] tabular-nums">
+                  {lang === 'hi' ? 'प्रायोजित उत्पाद स्लॉट:' : 'Sponsored Product Slots:'}{' '}
+                  <strong className="text-[#092C68]">
+                    {usedSlotCount} / {allowedSlots}
+                  </strong>{' '}
+                  · {remainingDays} {lang === 'hi' ? 'दिन शेष' : 'day(s) remaining'} (
+                  {lang === 'hi' ? 'समाप्ति:' : 'Ends'}{' '}
+                  {new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()})
+                </p>
+              ) : (
+                <p className="text-xs text-[#666666]">
+                  {lang === 'hi'
+                    ? 'प्रायोजित उत्पाद स्लॉट चालू करने या प्लान नवीनीकृत करने के लिए नागरी मार्ट सुपर एडमिन से संपर्क करें।'
+                    : 'Contact NagriMart Super Admin via WhatsApp or phone to activate or renew a Sponsored Products plan.'}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('subscription')}
+                className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] cursor-pointer"
+              >
+                {lang === 'hi' ? 'सदस्यता विवरण' : 'My Subscription'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('sponsorships')}
+                className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer"
+              >
+                {effSubStatus === 'active'
+                  ? lang === 'hi'
+                    ? 'स्लॉट प्रबंधित करें'
+                    : 'Manage Sponsored Slots'
+                  : lang === 'hi'
+                  ? 'प्रायोजन देखें'
+                  : 'Sponsored Products'}
+              </button>
+            </div>
+          </div>
+
           <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
             <h4 className="font-display font-bold text-sm text-[#092C68]">
               {lang === 'hi' ? 'त्वरित प्रबंधन' : 'Quick Actions'}
@@ -735,11 +908,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               </button>
               <button
                 type="button"
-                onClick={() => setTab('profile')}
+                onClick={() => setTab('sponsorships')}
                 className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
               >
-                <Store className="w-4 h-4 text-[#FF8500] shrink-0" />
-                <span>{lang === 'hi' ? 'रेस्टोरेंट प्रोफ़ाइल' : 'Edit Profile'}</span>
+                <Megaphone className="w-4 h-4 text-[#FF8500] shrink-0" />
+                <span>{lang === 'hi' ? 'प्रायोजित उत्पाद' : 'Sponsored Slots'}</span>
               </button>
               {ownerCanViewOrders ? (
                 <button
@@ -753,14 +926,259 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               ) : (
                 <button
                   type="button"
-                  onClick={() => setTab('sponsorships')}
+                  onClick={() => setTab('subscription')}
                   className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
                 >
-                  <Megaphone className="w-4 h-4 text-[#FF8500] shrink-0" />
-                  <span>{lang === 'hi' ? 'विज्ञापन व प्रायोजन' : 'Promote Restaurant'}</span>
+                  <Crown className="w-4 h-4 text-[#FF8500] shrink-0" />
+                  <span>{lang === 'hi' ? 'मेरी सदस्यता' : 'My Subscription'}</span>
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1B. MY SUBSCRIPTION (STRICTLY READ-ONLY FOR RESTAURANT OWNERS) */}
+      {tab === 'subscription' && (
+        <div className="space-y-5">
+          <div className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EADFCB]">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Crown className="w-5 h-5 text-[#FF8500]" />
+                  <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092C68]">
+                    {myRestaurantSubscription
+                      ? lang === 'hi'
+                        ? myRestaurantSubscription.planNameHi || myRestaurantSubscription.planName
+                        : myRestaurantSubscription.planName
+                      : lang === 'hi'
+                      ? 'कोई सदस्यता प्लान सक्रिय नहीं है'
+                      : 'No Subscription Assigned'}
+                  </h4>
+                  {subStatusChip(effSubStatus)}
+                  {trialAlreadyUsed ? (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold inline-flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      {lang === 'hi' ? 'फ्री ट्रायल प्रयुक्त' : 'Free Trial Used'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold inline-flex items-center gap-1">
+                      <Gift className="w-3 h-3" />
+                      {lang === 'hi' ? 'एक-बार फ्री ट्रायल पात्र' : 'Free Trial Eligible'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#666666] mt-1">
+                  {lang === 'hi'
+                    ? 'सदस्यता प्लान, नवीनीकरण और स्लॉट सीमा नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित की जाती है।'
+                    : 'Your plan, billing, and sponsored product limits are managed by NagriMart Super Admin.'}
+                </p>
+              </div>
+
+              {waContactHref && (
+                <a
+                  href={waContactHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>
+                    {lang === 'hi' ? 'WhatsApp पर संपर्क करें' : 'Contact NagriMart on WhatsApp'}
+                  </span>
+                </a>
+              )}
+            </div>
+
+            {myRestaurantSubscription ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'वर्तमान प्लान' : 'Plan'}
+                    </div>
+                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                      {myRestaurantSubscription.planName}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'प्रारंभ तिथि' : 'Start Date'}
+                    </div>
+                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                      {new Date(myRestaurantSubscription.startAtMs).toLocaleDateString()}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'समाप्ति तिथि' : 'Expiry Date'}
+                    </div>
+                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                      {new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'शेष दिन' : 'Remaining Days'}
+                    </div>
+                    <div className="font-display font-extrabold text-lg text-emerald-700 mt-0.5">
+                      {effSubStatus === 'active' ? `${remainingDays}d` : '0d'}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'अनुमत / प्रयुक्त स्लॉट' : 'Used / Allowed Slots'}
+                    </div>
+                    <div className="font-display font-extrabold text-lg text-[#092C68] mt-0.5">
+                      {usedSlotCount} / {allowedSlots}
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-[#666666]">
+                      {lang === 'hi' ? 'उपलब्ध स्लॉट' : 'Available Slots'}
+                    </div>
+                    <div className="font-display font-extrabold text-lg text-[#FF8500] mt-0.5">
+                      {availableSlotCount}
+                    </div>
+                  </div>
+                </div>
+
+                {effSubStatus === 'active' && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+                    <div className="text-xs font-semibold text-emerald-900">
+                      {lang === 'hi'
+                        ? `आपकी सदस्यता सक्रिय है। आप अधिकतम ${allowedSlots} प्रायोजित उत्पाद स्लॉट चुन या बदल सकते हैं।`
+                        : `Your subscription is active. You can select or swap up to ${allowedSlots} sponsored dish(es) anytime without changing your expiry date.`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab('sponsorships')}
+                      className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold shrink-0 cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'प्रायोजित उत्पाद चुनें →' : 'Manage Sponsored Slots →'}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-4 text-xs text-[#092C68] space-y-1.5">
+                <div className="font-bold">
+                  {lang === 'hi'
+                    ? 'अभी तक कोई प्रायोजन प्लान सक्रिय नहीं है'
+                    : 'No Advertising Plan Active Yet'}
+                </div>
+                <p className="text-[#555555]">
+                  {lang === 'hi'
+                    ? 'ग्राहक वेबसाइट पर अपनी डिश प्रमोट करने के लिए कृपया WhatsApp या फ़ोन पर नागरी मार्ट टीम से संपर्क करें।'
+                    : 'To promote your dishes on the NagriMart customer storefront, please contact the NagriMart team via WhatsApp or phone. Once confirmed, Super Admin will activate your plan.'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Available NagriMart Plans Preview (Read-only Reference) */}
+          {adPricingPlans.filter((p) => p.isActive).length > 0 && (
+            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div>
+                <h4 className="font-display font-extrabold text-sm text-[#092C68]">
+                  {lang === 'hi'
+                    ? 'नागरी मार्ट उपलब्ध विज्ञापन प्लान (संदर्भ के लिए)'
+                    : 'Available NagriMart Subscription Plans'}
+                </h4>
+                <p className="text-xs text-[#666666] mt-0.5">
+                  {lang === 'hi'
+                    ? 'प्लान सक्रिय करने या अपग्रेड करने के लिए WhatsApp/फ़ोन द्वारा संपर्क करें (वेबसाइट से सीधे भुगतान नहीं है)।'
+                    : 'Contact NagriMart Super Admin via WhatsApp or phone to activate, renew, or upgrade any plan.'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {adPricingPlans
+                  .filter((p) => p.isActive)
+                  .map((plan) => (
+                    <div
+                      key={plan.planId}
+                      className="rounded-2xl border border-[#EADFCB] bg-[#FFF7E9] p-4 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display font-extrabold text-sm text-[#092C68]">
+                          {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
+                        </span>
+                        <span className="font-display font-extrabold text-lg text-[#FF8500] tabular-nums">
+                          ₹{plan.price}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-[#092C68] tabular-nums">
+                        {plan.durationDays} {lang === 'hi' ? 'दिन' : 'Days'} · {plan.productSlots}{' '}
+                        {lang === 'hi'
+                          ? 'प्रायोजित स्लॉट'
+                          : plan.productSlots === 1
+                          ? 'Sponsored Slot'
+                          : 'Sponsored Slots'}
+                      </div>
+                      {(plan.description || plan.descriptionHi) && (
+                        <p className="text-[11px] text-[#666666]">
+                          {lang === 'hi'
+                            ? plan.descriptionHi || plan.description
+                            : plan.description || plan.descriptionHi}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* Read-only Subscription & Payment History */}
+          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
+            <h4 className="font-display font-extrabold text-sm text-[#092C68] flex items-center gap-2">
+              <History className="w-4 h-4 text-[#FF8500]" />
+              <span>
+                {lang === 'hi' ? 'मेरा सदस्यता और भुगतान इतिहास' : 'My Subscription & Payment History'}
+              </span>
+            </h4>
+            {subscriptionHistory.length === 0 ? (
+              <p className="text-xs text-[#666666] py-3">
+                {lang === 'hi'
+                  ? 'अभी तक कोई सदस्यता इतिहास दर्ज नहीं है।'
+                  : 'No subscription history records yet.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {subscriptionHistory.map((h) => (
+                  <div
+                    key={h.historyId}
+                    className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#EADFCB] text-[10px] font-extrabold uppercase text-[#092C68]">
+                          {h.action.replace('_', ' ')}
+                        </span>
+                        <strong className="text-[#092C68]">{h.planName}</strong>
+                        <span className="text-[#666666] tabular-nums">
+                          ({h.allowedSlots} slots · {h.durationDays}d)
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#555555] tabular-nums">
+                        <Calendar className="w-3 h-3 inline mr-1" />
+                        {new Date(h.startAtMs).toLocaleDateString()} →{' '}
+                        {new Date(h.expiresAtMs).toLocaleDateString()}
+                        {h.transactionId ? ` · Ref #${h.transactionId}` : ''}
+                      </div>
+                    </div>
+                    <div className="font-display font-extrabold text-emerald-700 tabular-nums shrink-0">
+                      ₹{h.paymentAmount} ({h.paymentMethod})
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1109,224 +1527,302 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             </div>
           </div>
 
-          {/* Request Sponsored Placement Form */}
-          <form
-            onSubmit={handleSubmitRequest}
-            className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 space-y-4"
-          >
-            <div>
-              <h4 className="font-display font-extrabold text-base text-[#092C68]">
-                {lang === 'hi'
-                  ? 'अपने उत्पाद को प्रमोट करें (प्रायोजन अनुरोध)'
-                  : 'Promote Your Dish or Restaurant'}
-              </h4>
-              <p className="text-xs text-[#666666] mt-0.5">
-                {lang === 'hi'
-                  ? 'मेनू से डिश चुनें, प्रमोशन अवधि देखें और सबमिट करें।'
-                  : 'Select an item from your menu, preview the live advertising fee, and submit your request for approval.'}
-              </p>
-            </div>
-
-            {feedback && (
-              <div
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-                  feedback.type === 'ok'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-red-50 border-red-200 text-red-800'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{feedback.text}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'प्लेसमेंट प्रकार चुनें' : 'Placement Type'}
-                </label>
-                <select
-                  value={placement}
-                  onChange={(e) => setPlacement(e.target.value as AdPlacement)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
-                >
-                  <option value="featured_products">
-                    {lang === 'hi' ? 'फीचर्ड उत्पाद सेक्शन (होमपेज)' : 'Featured Products (Homepage)'}
-                  </option>
-                  <option value="top_food">
-                    {lang === 'hi' ? 'रेस्टोरेंट मेनू के टॉप पर' : 'Top of Restaurant Food List'}
-                  </option>
-                  <option value="featured_restaurant">
-                    {lang === 'hi' ? 'फीचर्ड रेस्टोरेंट हाईलाइट' : 'Featured Restaurant Highlight'}
-                  </option>
-                  <option value="homepage_banner">
-                    {lang === 'hi' ? 'होमपेज प्रमोशनल बैनर' : 'Homepage Promotional Banner'}
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
-                  {lang === 'hi' ? 'अपनी डिश चुनें' : 'Select Product from Your Menu'}
-                </label>
-                <select
-                  value={selectedFoodId}
-                  onChange={(e) => setSelectedFoodId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-semibold text-[#092C68] outline-none"
-                >
-                  <option value="">
-                    {placement === 'featured_restaurant' || placement === 'homepage_banner'
-                      ? lang === 'hi'
-                        ? '-- पूरा रेस्टोरेंट (डिश वैकल्पिक) --'
-                        : '-- Whole Restaurant (Dish optional) --'
-                      : lang === 'hi'
-                      ? '-- डिश चुनें --'
-                      : '-- Choose a menu dish --'}
-                  </option>
-                  {myRestaurant.allMenu.map((item) => (
-                    <option key={String(item.id)} value={String(item.id)}>
-                      {lang === 'hi' ? item.nh || item.n : item.n} (₹
-                      {item.h ? `${item.h}/${item.f}` : item.f ?? '--'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {selectedFood && (
-              <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#092C68]">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={alsoFeaturedProducts || placement === 'featured_products'}
-                    onChange={(e) => setAlsoFeaturedProducts(e.target.checked)}
-                    className="accent-[#092C68]"
-                  />
-                  <span>
-                    {lang === 'hi' ? 'फीचर्ड उत्पादों में भी दिखाएँ' : 'Also feature on Homepage'}
-                  </span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={alsoTopFood || placement === 'top_food'}
-                    onChange={(e) => setAlsoTopFood(e.target.checked)}
-                    className="accent-[#092C68]"
-                  />
-                  <span>
-                    {lang === 'hi' ? 'मेनू में सबसे ऊपर दिखाएँ' : 'Also pin at Top of Food Menu'}
-                  </span>
-                </label>
-              </div>
-            )}
-
-            {placement === 'homepage_banner' && (
-              <div className="space-y-3 pt-1">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={bannerHeadline}
-                    onChange={(e) => setBannerHeadline(e.target.value)}
-                    placeholder={
-                      lang === 'hi'
-                        ? 'बैनर शीर्षक (जैसे: ताज़ा स्पेशल थाली)'
-                        : 'Banner Headline (e.g. Fresh Weekend Combos)'
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm outline-none"
-                  />
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={bannerSubcopy}
-                    onChange={(e) => setBannerSubcopy(e.target.value)}
-                    placeholder={lang === 'hi' ? 'छोटा विवरण' : 'Short promotional subtitle'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm outline-none"
-                  />
+          {/* Subscription-Gated Sponsored Product Slot Manager */}
+          {effSubStatus === 'active' && myRestaurantSubscription ? (
+            <div className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#EADFCB]">
+                <div>
+                  <h4 className="font-display font-extrabold text-base text-[#092C68] flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FF8500]" />
+                    <span>
+                      {lang === 'hi'
+                        ? 'मेरे प्रायोजित उत्पाद स्लॉट'
+                        : 'Manage Sponsored Product Slots'}
+                    </span>
+                  </h4>
+                  <p className="text-xs text-[#555555] mt-0.5 tabular-nums">
+                    {lang === 'hi'
+                      ? `${myRestaurantSubscription.planName}: ${usedSlotCount} / ${allowedSlots} स्लॉट प्रयुक्त · ${remainingDays} दिन शेष (${new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()} तक)`
+                      : `${myRestaurantSubscription.planName}: Using ${usedSlotCount} of ${allowedSlots} sponsored slot(s) · ${remainingDays} day(s) remaining until ${new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()}`}
+                  </p>
                 </div>
-                <ImageUploadField
-                  lang={lang}
-                  label={lang === 'hi' ? 'बैनर फोटो (वैकल्पिक)' : 'Banner Image (optional)'}
-                  folder="offers"
-                  entityKey={`partner_banner_${myRestaurant.id}`}
-                  value={bannerImageUrl}
-                  onChange={setBannerImageUrl}
-                />
-              </div>
-            )}
 
-            {/* Dynamic Duration Selector */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-[#092C68]">
-                {lang === 'hi' ? 'प्रमोशन अवधि चुनें:' : 'Select Promotion Duration:'}
+                <div className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === 'hi'
+                      ? 'डिश बदलने से समाप्ति तिथि नहीं बदलेगी'
+                      : 'Swapping dishes preserves your expiry date'}
+                  </span>
+                </div>
               </div>
-              {activePricingPlans.length === 0 ? (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+
+              {feedback && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                    feedback.type === 'ok'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{feedback.text}</span>
+                </div>
+              )}
+
+              {myRestaurant.allMenu.length === 0 ? (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   {lang === 'hi'
-                    ? 'एडमिन ने अभी तक विज्ञापन मूल्य प्लान सक्रिय नहीं किए हैं।'
-                    : 'Ad pricing plans have not been published by Super Admin yet.'}
+                    ? 'प्रायोजित करने से पहले कृपया Food Management टैब में कम से कम एक डिश जोड़ें।'
+                    : 'Please add at least one dish under Food Management before assigning a sponsored slot.'}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                  {activePricingPlans.map((plan) => {
-                    const active = selectedPlan?.planId === plan.planId;
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {Array.from({ length: allowedSlots }, (_, idx) => idx + 1).map((slotIndex) => {
+                    const existing = slotAdMap[slotIndex];
+                    const draft = slotDrafts[slotIndex] || {
+                      itemId: existing?.itemId ? String(existing.itemId) : '',
+                      showFP: existing ? adHasPlacement(existing, 'featured_products') : true,
+                      showTF: existing ? adHasPlacement(existing, 'top_food') : true,
+                    };
+                    const slotMetrics = existing ? adMetricsMap[existing.adId] : undefined;
+                    const isBusy = slotBusyIndex === slotIndex;
+                    const isSlotLive = Boolean(existing && existing.isActive);
+
                     return (
-                      <button
-                        key={plan.planId}
-                        type="button"
-                        onClick={() => setSelectedPlanId(plan.planId)}
-                        className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#FF8500] bg-[#FFF7E9] shadow-sm'
-                            : 'border-[#EADFCB] bg-white hover:border-[#092C68]/40'
+                      <div
+                        key={slotIndex}
+                        className={`rounded-2xl border p-4 space-y-3 ${
+                          isSlotLive
+                            ? 'bg-[#FFFDF9] border-emerald-300'
+                            : 'bg-[#FFF7E9] border-[#EADFCB]'
                         }`}
                       >
-                        <div className="font-display font-bold text-xs text-[#092C68]">
-                          {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#092C68] text-white text-[11px] font-extrabold">
+                              {lang === 'hi' ? `स्लॉट #${slotIndex}` : `Slot #${slotIndex}`}
+                            </span>
+                            {existing ? (
+                              existing.isActive ? (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                  {lang === 'hi' ? 'लाइव (Sponsored)' : 'LIVE (Sponsored)'}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-md bg-orange-100 text-orange-800 text-[10px] font-extrabold">
+                                  {lang === 'hi' ? 'रुका हुआ' : 'PAUSED'}
+                                </span>
+                              )
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-white border border-[#EADFCB] text-[#666666] text-[10px] font-bold">
+                                {lang === 'hi' ? 'खाली स्लॉट' : 'Empty Slot'}
+                              </span>
+                            )}
+                          </div>
+
+                          {existing && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleToggleSlotActive(slotIndex, !existing.isActive)
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border disabled:opacity-50 ${
+                                existing.isActive
+                                  ? 'bg-orange-50 border-orange-300 text-orange-900 hover:bg-orange-100'
+                                  : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {existing.isActive ? (
+                                <>
+                                  <PauseCircle className="w-3.5 h-3.5" />
+                                  <span>{lang === 'hi' ? 'रोकें' : 'Pause'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <PlayCircle className="w-3.5 h-3.5" />
+                                  <span>{lang === 'hi' ? 'चालू करें' : 'Resume'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
-                        <div className="font-display font-extrabold text-lg text-[#FF8500] tabular-nums mt-0.5">
-                          ₹{plan.price}
+
+                        {existing && (
+                          <div className="flex items-center gap-3 bg-white border border-[#EADFCB] rounded-xl p-2.5">
+                            {existing.itemImageUrl && (
+                              <img
+                                src={existing.itemImageUrl}
+                                alt={existing.itemName || 'Sponsored Dish'}
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 rounded-lg object-cover shrink-0 bg-[#FFF7E9]"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="font-display font-bold text-xs text-[#092C68] truncate">
+                                {lang === 'hi'
+                                  ? existing.itemNameHi || existing.itemName
+                                  : existing.itemName}
+                              </div>
+                              <div className="text-[11px] text-[#666666] tabular-nums">
+                                {slotMetrics?.impressions ?? 0} views · {slotMetrics?.clicks ?? 0}{' '}
+                                clicks · {slotMetrics?.ordersCount ?? 0} orders
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                            {existing
+                              ? lang === 'hi'
+                                ? 'डिश बदलें (अपने मेनू से चुनें)'
+                                : 'Swap / Select Dish from Your Menu'
+                              : lang === 'hi'
+                              ? 'प्रायोजित करने के लिए डिश चुनें'
+                              : 'Select Dish from Your Menu'}
+                          </label>
+                          <select
+                            value={draft.itemId}
+                            onChange={(e) =>
+                              setSlotDrafts((prev) => ({
+                                ...prev,
+                                [slotIndex]: {
+                                  ...draft,
+                                  itemId: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs sm:text-sm font-semibold text-[#092C68] outline-none"
+                          >
+                            <option value="">
+                              {lang === 'hi' ? '-- डिश चुनें --' : '-- Choose a menu dish --'}
+                            </option>
+                            {myRestaurant.allMenu.map((item) => (
+                              <option key={String(item.id)} value={String(item.id)}>
+                                {lang === 'hi' ? item.nh || item.n : item.n} (₹
+                                {item.h ? `${item.h}/${item.f}` : item.f ?? '--'})
+                              </option>
+                            ))}
+                          </select>
                         </div>
-                      </button>
+
+                        <div className="flex flex-wrap gap-3 text-[11px] font-bold text-[#092C68]">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.showFP}
+                              onChange={(e) =>
+                                setSlotDrafts((prev) => ({
+                                  ...prev,
+                                  [slotIndex]: { ...draft, showFP: e.target.checked },
+                                }))
+                              }
+                              className="accent-[#092C68]"
+                            />
+                            <span>
+                              {lang === 'hi' ? 'होमपेज फीचर्ड उत्पाद' : 'Featured Products'}
+                            </span>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.showTF}
+                              onChange={(e) =>
+                                setSlotDrafts((prev) => ({
+                                  ...prev,
+                                  [slotIndex]: { ...draft, showTF: e.target.checked },
+                                }))
+                              }
+                              className="accent-[#092C68]"
+                            />
+                            <span>
+                              {lang === 'hi' ? 'रेस्टोरेंट मेनू के टॉप पर' : 'Top of Food List'}
+                            </span>
+                          </label>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || !draft.itemId}
+                          onClick={() => void handleSaveSlot(slotIndex)}
+                          className="w-full py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>
+                            {isBusy
+                              ? lang === 'hi'
+                                ? 'सेव हो रहा है...'
+                                : 'Saving...'
+                              : existing
+                              ? lang === 'hi'
+                                ? 'डिश अपडेट / स्वैप करें'
+                                : 'Save / Swap Sponsored Dish'
+                              : lang === 'hi'
+                              ? 'स्लॉट में जोड़ें और लाइव करें'
+                              : 'Save & Activate Slot'}
+                          </span>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
               )}
             </div>
-
-            {selectedPlan && (
-              <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-[#092C68]">
-                  <span className="font-semibold">
-                    {lang === 'hi' ? 'अनुमानित विज्ञापन शुल्क:' : 'Advertising Fee:'}{' '}
-                  </span>
-                  <strong className="font-display text-base text-[#FF8500] tabular-nums">
-                    ₹{selectedPlan.price}
-                  </strong>{' '}
-                  <span>
-                    ({lang === 'hi' ? selectedPlan.labelHi || selectedPlan.label : selectedPlan.label})
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>
-                    {submitting
+          ) : (
+            <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <Lock className="w-6 h-6 text-[#FF8500] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h4 className="font-display font-extrabold text-base text-[#092C68]">
+                    {effSubStatus === 'expired'
                       ? lang === 'hi'
-                        ? 'भेजा जा रहा है...'
-                        : 'Submitting...'
+                        ? 'आपकी विज्ञापन सदस्यता समाप्त हो गई है'
+                        : 'Your Subscription Has Expired'
+                      : effSubStatus === 'deactivated'
+                      ? lang === 'hi'
+                        ? 'आपकी सदस्यता अस्थायी रूप से रोकी गई है'
+                        : 'Your Subscription Is Currently Deactivated'
+                      : effSubStatus === 'cancelled'
+                      ? lang === 'hi'
+                        ? 'आपकी सदस्यता रद्द कर दी गई है'
+                        : 'Your Subscription Has Been Cancelled'
                       : lang === 'hi'
-                      ? 'प्रायोजन अनुरोध भेजें'
-                      : 'Submit Sponsorship Request'}
-                  </span>
+                      ? 'कोई सक्रिय विज्ञापन सदस्यता नहीं है'
+                      : 'No Active Advertising Subscription'}
+                  </h4>
+                  <p className="text-xs sm:text-sm text-[#444444]">
+                    {lang === 'hi'
+                      ? 'जब तक आपकी सदस्यता सक्रिय नहीं होती, तब तक आप नए प्रायोजित उत्पाद जोड़ या बदल नहीं सकते और पुराने प्रायोजन ग्राहक वेबसाइट पर नहीं दिखेंगे। नया प्लान लेने या नवीनीकरण करने के लिए कृपया नागरी मार्ट टीम से WhatsApp या फ़ोन पर संपर्क करें।'
+                      : 'Adding or changing sponsored products is disabled while your subscription is inactive or expired, and previous sponsored items are automatically hidden from customers. Please contact NagriMart via WhatsApp or phone to activate or renew your plan.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {waContactHref && (
+                  <a
+                    href={waContactHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>
+                      {lang === 'hi' ? 'WhatsApp पर नवीनीकरण करें' : 'Contact NagriMart on WhatsApp'}
+                    </span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTab('subscription')}
+                  className="px-4 py-2 rounded-xl bg-white border border-[#EADFCB] text-xs font-bold text-[#092C68] cursor-pointer"
+                >
+                  {lang === 'hi' ? 'उपलब्ध प्लान देखें' : 'View Subscription Plans'}
                 </button>
               </div>
-            )}
-          </form>
+            </div>
+          )}
 
           {/* My Restaurant Sponsorships History */}
           <div className="space-y-3">

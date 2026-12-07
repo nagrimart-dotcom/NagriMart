@@ -578,6 +578,29 @@
           "maxLength": 128,
           "description": "Optional Firebase Auth UID of the restaurant owner (Super Admin controlled)."
         },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["active", "expired", "deactivated", "cancelled", "none"],
+          "description": "Public non-PII subscription display gate synchronized by Super Admin."
+        },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Public expiry timestamp used to auto-hide expired sponsored placements."
+        },
+        "subscriptionPlanTier": {
+          "type": "string",
+          "enum": ["trial", "basic", "standard", "premium", "custom"],
+          "description": "Public plan tier label without billing details."
+        },
+        "subscriptionAllowedSlots": {
+          "type": "integer",
+          "description": "Allowed sponsored product slots for the active subscription."
+        },
+        "freeTrialUsed": {
+          "type": "boolean",
+          "description": "Permanent per-restaurant marker preventing duplicate free trials."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -1000,14 +1023,19 @@
     },
     "AdPricingPlan": {
       "title": "AdPricingPlan",
-      "description": "Dynamic advertising duration and pricing plan managed by Super Admin.",
+      "description": "Dynamic advertising and subscription plan managed by Super Admin.",
       "type": "object",
       "properties": {
         "planId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "planTier": { "type": "string", "enum": ["trial", "basic", "standard", "premium", "custom"] },
         "durationDays": { "type": "integer" },
+        "productSlots": { "type": "integer" },
         "label": { "type": "string", "minLength": 1, "maxLength": 60 },
         "labelHi": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 200 },
+        "descriptionHi": { "type": "string", "maxLength": 200 },
         "price": { "type": "number" },
+        "isTrial": { "type": "boolean" },
         "isActive": { "type": "boolean" },
         "sortOrder": { "type": "integer" },
         "updatedByUid": { "type": "string", "maxLength": 128 },
@@ -1044,6 +1072,8 @@
         "showInFeaturedRestaurant": { "type": "boolean" },
         "showInHomepageBanner": { "type": "boolean" },
         "planId": { "type": "string", "maxLength": 64 },
+        "slotIndex": { "type": "integer" },
+        "source": { "type": "string", "enum": ["subscription_slot", "manual_ad", "request_ad"] },
         "durationDays": { "type": "integer" },
         "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
         "isActive": { "type": "boolean" },
@@ -1069,6 +1099,99 @@
         "createdByRole",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "RestaurantSubscription": {
+      "title": "RestaurantSubscription",
+      "description": "Authoritative subscription record per restaurant assigned and managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "restaurantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "planNameHi": { "type": "string", "maxLength": 80 },
+        "planTier": { "type": "string", "enum": ["trial", "basic", "standard", "premium", "custom"] },
+        "status": { "type": "string", "enum": ["active", "expired", "deactivated", "cancelled"] },
+        "startAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "durationDays": { "type": "integer" },
+        "allowedSlots": { "type": "integer" },
+        "isTrial": { "type": "boolean" },
+        "freeTrialUsed": { "type": "boolean" },
+        "freeTrialUsedAt": { "type": "string", "format": "date-time" },
+        "paymentAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Other", "Free Trial"] },
+        "transactionId": { "type": "string", "maxLength": 100 },
+        "adminNotes": { "type": "string", "maxLength": 300 },
+        "assignedByUid": { "type": "string", "maxLength": 128 },
+        "assignedByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "restaurantId",
+        "restaurantName",
+        "planName",
+        "planTier",
+        "status",
+        "startAt",
+        "expiresAt",
+        "durationDays",
+        "allowedSlots",
+        "isTrial",
+        "freeTrialUsed",
+        "paymentAmount",
+        "paymentMethod",
+        "assignedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubscriptionHistory": {
+      "title": "SubscriptionHistory",
+      "description": "Immutable subscription assignment, renewal, payment, and cancellation audit ledger.",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "restaurantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": {
+          "type": "string",
+          "enum": ["assigned", "trial_activated", "renewed", "upgraded", "downgraded", "extended", "deactivated", "reactivated", "cancelled"]
+        },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "planTier": { "type": "string", "enum": ["trial", "basic", "standard", "premium", "custom"] },
+        "isTrial": { "type": "boolean" },
+        "durationDays": { "type": "integer" },
+        "allowedSlots": { "type": "integer" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "paymentAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Other", "Free Trial"] },
+        "transactionId": { "type": "string", "maxLength": 100 },
+        "adminNotes": { "type": "string", "maxLength": 300 },
+        "performedByUid": { "type": "string", "maxLength": 128 },
+        "performedByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "historyId",
+        "restaurantId",
+        "restaurantName",
+        "action",
+        "planName",
+        "planTier",
+        "isTrial",
+        "durationDays",
+        "allowedSlots",
+        "startAt",
+        "expiresAt",
+        "paymentAmount",
+        "paymentMethod",
+        "performedByUid",
+        "createdAt"
       ]
     },
     "SponsoredAdBilling": {
@@ -1265,6 +1388,14 @@
     "/offerRedemptions/{redemptionId}": {
       "schema": { "$ref": "#/entities/OfferRedemption" },
       "description": "Individual offer redemption records."
+    },
+    "/restaurantSubscriptions/{restaurantId}": {
+      "schema": { "$ref": "#/entities/RestaurantSubscription" },
+      "description": "Private per-restaurant subscription state managed exclusively by Super Admin and readable by Super Admin and the owning restaurant."
+    },
+    "/subscriptionHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/SubscriptionHistory" },
+      "description": "Immutable subscription payment and assignment history ledger readable by Super Admin and owning restaurant."
     }
   }
 }

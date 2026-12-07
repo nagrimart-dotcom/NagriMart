@@ -12,6 +12,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -25,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { useAuth } from './AuthContext';
+import { SubscriptionPlanTier, useStoreConfig } from './StoreConfigContext';
 
 export type AdPlacement =
   | 'featured_products'
@@ -57,12 +59,43 @@ export type EffectiveOfferStatus =
   | 'exhausted'
   | 'inactive';
 
+export type SubscriptionStatus = 'active' | 'expired' | 'deactivated' | 'cancelled';
+export type EffectiveSubscriptionStatus =
+  | 'active'
+  | 'expired'
+  | 'deactivated'
+  | 'cancelled'
+  | 'none';
+
+export type SubscriptionPaymentMethod =
+  | 'Cash'
+  | 'UPI'
+  | 'Bank Transfer'
+  | 'Other'
+  | 'Free Trial';
+
+export type SubscriptionHistoryAction =
+  | 'assigned'
+  | 'trial_activated'
+  | 'renewed'
+  | 'upgraded'
+  | 'downgraded'
+  | 'extended'
+  | 'deactivated'
+  | 'reactivated'
+  | 'cancelled';
+
 export interface AdPricingPlan {
   planId: string;
+  planTier: SubscriptionPlanTier;
   durationDays: number;
+  productSlots: number;
   label: string;
   labelHi?: string;
+  description?: string;
+  descriptionHi?: string;
   price: number;
+  isTrial: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -89,6 +122,8 @@ export interface SponsoredAd {
   showInFeaturedRestaurant?: boolean;
   showInHomepageBanner?: boolean;
   planId?: string;
+  slotIndex?: number;
+  source?: 'subscription_slot' | 'manual_ad' | 'request_ad';
   durationDays: number;
   approvalStatus: AdApprovalStatus;
   isActive: boolean;
@@ -98,6 +133,53 @@ export interface SponsoredAd {
   requestedByEmail?: string;
   rejectionReason?: string;
   createdByRole: 'super_admin' | 'restaurant';
+  createdAtMs: number;
+}
+
+export interface RestaurantSubscription {
+  restaurantId: string;
+  restaurantName: string;
+  planId?: string;
+  planName: string;
+  planNameHi?: string;
+  planTier: SubscriptionPlanTier;
+  status: SubscriptionStatus;
+  startAtMs: number;
+  expiresAtMs: number;
+  durationDays: number;
+  allowedSlots: number;
+  isTrial: boolean;
+  freeTrialUsed: boolean;
+  freeTrialUsedAtMs?: number;
+  paymentAmount: number;
+  paymentMethod: SubscriptionPaymentMethod;
+  transactionId?: string;
+  adminNotes?: string;
+  assignedByUid: string;
+  assignedByEmail?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SubscriptionHistoryEntry {
+  historyId: string;
+  restaurantId: string;
+  restaurantName: string;
+  action: SubscriptionHistoryAction;
+  planId?: string;
+  planName: string;
+  planTier: SubscriptionPlanTier;
+  isTrial: boolean;
+  durationDays: number;
+  allowedSlots: number;
+  startAtMs: number;
+  expiresAtMs: number;
+  paymentAmount: number;
+  paymentMethod: SubscriptionPaymentMethod;
+  transactionId?: string;
+  adminNotes?: string;
+  performedByUid: string;
+  performedByEmail?: string;
   createdAtMs: number;
 }
 
@@ -159,11 +241,62 @@ export interface OfferEligibilityResult {
 }
 
 export const DEFAULT_AD_PRICING_PLANS: AdPricingPlan[] = [
-  { planId: 'plan_1d', durationDays: 1, label: '1 Day', labelHi: '1 दिन', price: 49, isActive: true, sortOrder: 1 },
-  { planId: 'plan_3d', durationDays: 3, label: '3 Days', labelHi: '3 दिन', price: 99, isActive: true, sortOrder: 2 },
-  { planId: 'plan_7d', durationDays: 7, label: '7 Days', labelHi: '7 दिन', price: 199, isActive: true, sortOrder: 3 },
-  { planId: 'plan_15d', durationDays: 15, label: '15 Days', labelHi: '15 दिन', price: 349, isActive: true, sortOrder: 4 },
-  { planId: 'plan_30d', durationDays: 30, label: '30 Days', labelHi: '30 दिन', price: 599, isActive: true, sortOrder: 5 },
+  {
+    planId: 'plan_trial',
+    planTier: 'trial',
+    durationDays: 7,
+    productSlots: 1,
+    label: 'Free Trial',
+    labelHi: 'फ्री ट्रायल',
+    description: '1 sponsored product slot for 7 days (once per restaurant).',
+    descriptionHi: '7 दिनों के लिए 1 प्रायोजित उत्पाद स्लॉट (प्रति रेस्टोरेंट केवल एक बार)।',
+    price: 0,
+    isTrial: true,
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    planId: 'plan_basic',
+    planTier: 'basic',
+    durationDays: 7,
+    productSlots: 1,
+    label: 'Basic Plan',
+    labelHi: 'बेसिक प्लान',
+    description: '1 sponsored product slot for 7 days.',
+    descriptionHi: '7 दिनों के लिए 1 प्रायोजित उत्पाद स्लॉट।',
+    price: 199,
+    isTrial: false,
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    planId: 'plan_standard',
+    planTier: 'standard',
+    durationDays: 7,
+    productSlots: 3,
+    label: 'Standard Plan',
+    labelHi: 'स्टैंडर्ड प्लान',
+    description: '3 sponsored product slots for 7 days.',
+    descriptionHi: '7 दिनों के लिए 3 प्रायोजित उत्पाद स्लॉट।',
+    price: 349,
+    isTrial: false,
+    isActive: true,
+    sortOrder: 3,
+  },
+  {
+    planId: 'plan_premium',
+    planTier: 'premium',
+    durationDays: 7,
+    productSlots: 5,
+    label: 'Premium Plan',
+    labelHi: 'प्रीमियम प्लान',
+    description: '5 sponsored product slots for 7 days.',
+    descriptionHi: '7 दिनों के लिए 5 प्रायोजित उत्पाद स्लॉट।',
+    price: 599,
+    isTrial: false,
+    isActive: true,
+    sortOrder: 4,
+  },
 ];
 
 export function adHasPlacement(ad: SponsoredAd, placement: AdPlacement): boolean {
@@ -195,6 +328,44 @@ export function getEffectiveOfferStatus(
   return 'active';
 }
 
+export function getEffectiveSubscriptionStatus(
+  sub: RestaurantSubscription | null | undefined,
+  nowMs = Date.now()
+): EffectiveSubscriptionStatus {
+  if (!sub) return 'none';
+  if (sub.status === 'cancelled') return 'cancelled';
+  if (sub.status === 'deactivated') return 'deactivated';
+  if (sub.status === 'expired' || nowMs >= sub.expiresAtMs) return 'expired';
+  return 'active';
+}
+
+export function getSubscriptionRemainingDays(
+  sub: RestaurantSubscription | null | undefined,
+  nowMs = Date.now()
+): number {
+  if (!sub || getEffectiveSubscriptionStatus(sub, nowMs) !== 'active') return 0;
+  return Math.max(0, Math.ceil((sub.expiresAtMs - nowMs) / 86_400_000));
+}
+
+export function getUsedSlotsForRestaurant(
+  ads: SponsoredAd[],
+  sub: RestaurantSubscription | null | undefined,
+  nowMs = Date.now()
+): SponsoredAd[] {
+  if (!sub || getEffectiveSubscriptionStatus(sub, nowMs) !== 'active') return [];
+  return ads.filter(
+    (ad) =>
+      ad.restaurantId === sub.restaurantId &&
+      ad.source === 'subscription_slot' &&
+      typeof ad.slotIndex === 'number' &&
+      ad.slotIndex >= 1 &&
+      ad.slotIndex <= sub.allowedSlots &&
+      ad.approvalStatus === 'approved' &&
+      ad.isActive &&
+      nowMs < ad.expiresAtMs
+  );
+}
+
 function toMs(val: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
   if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
@@ -206,6 +377,22 @@ function toMs(val: unknown): number {
 function makeCleanId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function inferTier(raw: unknown, isTrial: boolean, slots: number, price: number): SubscriptionPlanTier {
+  if (
+    raw === 'trial' ||
+    raw === 'basic' ||
+    raw === 'standard' ||
+    raw === 'premium' ||
+    raw === 'custom'
+  ) {
+    return raw;
+  }
+  if (isTrial || price === 0) return 'trial';
+  if (slots >= 5) return 'premium';
+  if (slots >= 3) return 'standard';
+  return 'basic';
 }
 
 function mapAdDoc(id: string, d: Record<string, unknown>): SponsoredAd {
@@ -220,6 +407,12 @@ function mapAdDoc(id: string, d: Record<string, unknown>): SponsoredAd {
   const approvalRaw = String(d.approvalStatus || 'pending');
   const approvalStatus: AdApprovalStatus =
     approvalRaw === 'approved' || approvalRaw === 'rejected' ? approvalRaw : 'pending';
+
+  const sourceRaw = String(d.source || '');
+  const source: SponsoredAd['source'] =
+    sourceRaw === 'subscription_slot' || sourceRaw === 'manual_ad' || sourceRaw === 'request_ad'
+      ? sourceRaw
+      : undefined;
 
   return {
     adId: String(d.adId || id),
@@ -243,6 +436,8 @@ function mapAdDoc(id: string, d: Record<string, unknown>): SponsoredAd {
     showInFeaturedRestaurant: Boolean(d.showInFeaturedRestaurant),
     showInHomepageBanner: Boolean(d.showInHomepageBanner),
     planId: typeof d.planId === 'string' ? d.planId : undefined,
+    slotIndex: typeof d.slotIndex === 'number' ? d.slotIndex : undefined,
+    source,
     durationDays: Number(d.durationDays || 1),
     approvalStatus,
     isActive: Boolean(d.isActive),
@@ -252,6 +447,104 @@ function mapAdDoc(id: string, d: Record<string, unknown>): SponsoredAd {
     requestedByEmail: typeof d.requestedByEmail === 'string' ? d.requestedByEmail : undefined,
     rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
     createdByRole: d.createdByRole === 'restaurant' ? 'restaurant' : 'super_admin',
+    createdAtMs: toMs(d.createdAt),
+  };
+}
+
+function mapSubscriptionDoc(id: string, d: Record<string, unknown>): RestaurantSubscription {
+  const statusRaw = String(d.status || 'active');
+  const status: SubscriptionStatus =
+    statusRaw === 'expired' || statusRaw === 'deactivated' || statusRaw === 'cancelled'
+      ? statusRaw
+      : 'active';
+
+  const methodRaw = String(d.paymentMethod || 'UPI');
+  const paymentMethod: SubscriptionPaymentMethod =
+    methodRaw === 'Cash' ||
+    methodRaw === 'UPI' ||
+    methodRaw === 'Bank Transfer' ||
+    methodRaw === 'Other' ||
+    methodRaw === 'Free Trial'
+      ? methodRaw
+      : 'Other';
+
+  const isTrial = Boolean(d.isTrial);
+  const allowedSlots = Math.max(1, Math.min(50, Math.round(Number(d.allowedSlots || 1))));
+  const paymentAmount = Math.max(0, Number(d.paymentAmount || 0));
+
+  return {
+    restaurantId: String(d.restaurantId || id),
+    restaurantName: String(d.restaurantName || id),
+    planId: typeof d.planId === 'string' ? d.planId : undefined,
+    planName: String(d.planName || 'Subscription'),
+    planNameHi: typeof d.planNameHi === 'string' ? d.planNameHi : undefined,
+    planTier: inferTier(d.planTier, isTrial, allowedSlots, paymentAmount),
+    status,
+    startAtMs: toMs(d.startAt),
+    expiresAtMs: toMs(d.expiresAt),
+    durationDays: Math.max(1, Math.round(Number(d.durationDays || 7))),
+    allowedSlots,
+    isTrial,
+    freeTrialUsed: Boolean(d.freeTrialUsed),
+    freeTrialUsedAtMs: d.freeTrialUsedAt ? toMs(d.freeTrialUsedAt) : undefined,
+    paymentAmount,
+    paymentMethod,
+    transactionId: typeof d.transactionId === 'string' ? d.transactionId : undefined,
+    adminNotes: typeof d.adminNotes === 'string' ? d.adminNotes : undefined,
+    assignedByUid: String(d.assignedByUid || ''),
+    assignedByEmail: typeof d.assignedByEmail === 'string' ? d.assignedByEmail : undefined,
+    createdAtMs: toMs(d.createdAt),
+    updatedAtMs: toMs(d.updatedAt),
+  };
+}
+
+function mapSubscriptionHistoryDoc(id: string, d: Record<string, unknown>): SubscriptionHistoryEntry {
+  const actionRaw = String(d.action || 'assigned');
+  const action: SubscriptionHistoryAction =
+    actionRaw === 'trial_activated' ||
+    actionRaw === 'renewed' ||
+    actionRaw === 'upgraded' ||
+    actionRaw === 'downgraded' ||
+    actionRaw === 'extended' ||
+    actionRaw === 'deactivated' ||
+    actionRaw === 'reactivated' ||
+    actionRaw === 'cancelled'
+      ? actionRaw
+      : 'assigned';
+
+  const methodRaw = String(d.paymentMethod || 'UPI');
+  const paymentMethod: SubscriptionPaymentMethod =
+    methodRaw === 'Cash' ||
+    methodRaw === 'UPI' ||
+    methodRaw === 'Bank Transfer' ||
+    methodRaw === 'Other' ||
+    methodRaw === 'Free Trial'
+      ? methodRaw
+      : 'Other';
+
+  const isTrial = Boolean(d.isTrial);
+  const allowedSlots = Math.max(1, Math.min(50, Math.round(Number(d.allowedSlots || 1))));
+  const paymentAmount = Math.max(0, Number(d.paymentAmount || 0));
+
+  return {
+    historyId: String(d.historyId || id),
+    restaurantId: String(d.restaurantId || ''),
+    restaurantName: String(d.restaurantName || ''),
+    action,
+    planId: typeof d.planId === 'string' ? d.planId : undefined,
+    planName: String(d.planName || 'Subscription'),
+    planTier: inferTier(d.planTier, isTrial, allowedSlots, paymentAmount),
+    isTrial,
+    durationDays: Math.max(1, Math.round(Number(d.durationDays || 7))),
+    allowedSlots,
+    startAtMs: toMs(d.startAt),
+    expiresAtMs: toMs(d.expiresAt),
+    paymentAmount,
+    paymentMethod,
+    transactionId: typeof d.transactionId === 'string' ? d.transactionId : undefined,
+    adminNotes: typeof d.adminNotes === 'string' ? d.adminNotes : undefined,
+    performedByUid: String(d.performedByUid || ''),
+    performedByEmail: typeof d.performedByEmail === 'string' ? d.performedByEmail : undefined,
     createdAtMs: toMs(d.createdAt),
   };
 }
@@ -284,7 +577,10 @@ function mapOfferDoc(id: string, d: Record<string, unknown>): PromotionalOffer {
     applicableProductKeys: Array.isArray(d.applicableProductKeys)
       ? d.applicableProductKeys.map((x) => String(x))
       : [],
-    couponCode: typeof d.couponCode === 'string' && d.couponCode.trim() ? d.couponCode.trim().toUpperCase() : undefined,
+    couponCode:
+      typeof d.couponCode === 'string' && d.couponCode.trim()
+        ? d.couponCode.trim().toUpperCase()
+        : undefined,
     maxUsageLimit: Number(d.maxUsageLimit || 0),
     perCustomerLimit: Number(d.perCustomerLimit || 0),
     usedCount: Number(d.usedCount || 0),
@@ -292,6 +588,24 @@ function mapOfferDoc(id: string, d: Record<string, unknown>): PromotionalOffer {
     expiresAtMs: toMs(d.expiresAt),
     isActive: Boolean(d.isActive),
   };
+}
+
+export interface AssignSubscriptionPayload {
+  restaurantId: string;
+  mode: SubscriptionHistoryAction;
+  plan?: AdPricingPlan | null;
+  customPlanName?: string;
+  customPlanNameHi?: string;
+  customPlanTier?: SubscriptionPlanTier;
+  durationDays?: number;
+  allowedSlots?: number;
+  startAtMs?: number;
+  expiresAtMs?: number;
+  paymentAmount?: number;
+  paymentMethod?: SubscriptionPaymentMethod;
+  transactionId?: string;
+  adminNotes?: string;
+  allowTrialOverride?: boolean;
 }
 
 interface MarketingContextValue {
@@ -303,23 +617,55 @@ interface MarketingContextValue {
   myRestaurantAds: SponsoredAd[];
   adBillingMap: Record<string, SponsoredAdBilling>;
   adMetricsMap: Record<string, AdMetrics>;
+  allSubscriptionsMap: Record<string, RestaurantSubscription>;
+  myRestaurantSubscription: RestaurantSubscription | null;
+  subscriptionHistory: SubscriptionHistoryEntry[];
   allOffers: PromotionalOffer[];
   activeCustomerOffers: PromotionalOffer[];
   myOfferUsageCounts: Record<string, number>;
   nowMs: number;
-  // Pricing plans mutations (Super Admin)
+  // Pricing & Subscription Plans mutations (Super Admin)
   initializeDefaultAdPricingPlans: () => Promise<void>;
   saveAdPricingPlan: (plan: {
     planId?: string;
+    planTier?: SubscriptionPlanTier;
     durationDays: number;
+    productSlots?: number;
     label: string;
     labelHi?: string;
+    description?: string;
+    descriptionHi?: string;
     price: number;
+    isTrial?: boolean;
     isActive: boolean;
     sortOrder?: number;
   }) => Promise<void>;
   deleteAdPricingPlan: (planId: string) => Promise<void>;
-  // Restaurant Sponsorship Request & Withdraw
+  // Super Admin Manual Subscription Management
+  assignOrUpdateSubscription: (payload: AssignSubscriptionPayload) => Promise<void>;
+  // Restaurant Owner Sponsored Product Slot Management
+  saveRestaurantSponsoredSlot: (payload: {
+    restaurantId: string;
+    slotIndex: number;
+    foodDocId: string;
+    itemId: string;
+    itemName: string;
+    itemNameHi?: string;
+    itemPrice?: number;
+    itemHalfPrice?: number;
+    itemDiscountPrice?: number;
+    itemImageUrl?: string;
+    showInFeaturedProducts?: boolean;
+    showInTopFood?: boolean;
+    bannerHeadline?: string;
+    bannerSubcopy?: string;
+  }) => Promise<string>;
+  toggleRestaurantSponsoredSlotActive: (
+    restaurantId: string,
+    slotIndex: number,
+    isActive: boolean
+  ) => Promise<void>;
+  // Legacy / Request Sponsorship Support
   submitRestaurantSponsorshipRequest: (payload: {
     restaurantId: string;
     restaurantName: string;
@@ -343,7 +689,7 @@ interface MarketingContextValue {
     plan: AdPricingPlan;
   }) => Promise<string>;
   cancelPendingRestaurantAd: (adId: string) => Promise<void>;
-  // Super Admin Sponsorship CRUD
+  // Super Admin Manual Sponsorship CRUD
   createManualSponsoredAd: (payload: {
     restaurantId: string;
     restaurantName: string;
@@ -439,6 +785,7 @@ const MarketingContext = createContext<MarketingContextValue | null>(null);
 
 export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const { user, isSuperAdmin, isRestaurantAdmin, adminRestaurantId, authReady } = useAuth();
+  const { allRestaurants } = useStoreConfig();
 
   const [adPricingPlans, setAdPricingPlans] = useState<AdPricingPlan[]>([]);
   const [publicApprovedAds, setPublicApprovedAds] = useState<SponsoredAd[]>([]);
@@ -446,13 +793,19 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const [myRestaurantAds, setMyRestaurantAds] = useState<SponsoredAd[]>([]);
   const [adBillingMap, setAdBillingMap] = useState<Record<string, SponsoredAdBilling>>({});
   const [adMetricsMap, setAdMetricsMap] = useState<Record<string, AdMetrics>>({});
+  const [allSubscriptionsMap, setAllSubscriptionsMap] = useState<
+    Record<string, RestaurantSubscription>
+  >({});
+  const [myRestaurantSubscription, setMyRestaurantSubscription] =
+    useState<RestaurantSubscription | null>(null);
+  const [subscriptionHistory, setSubscriptionHistory] = useState<SubscriptionHistoryEntry[]>([]);
   const [allOffers, setAllOffers] = useState<PromotionalOffer[]>([]);
   const [myOfferUsageCounts, setMyOfferUsageCounts] = useState<Record<string, number>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const impressedSessionRef = useRef<Set<string>>(new Set());
 
-  // Refresh clock every 60 seconds so expired ads & offers vanish automatically without page reload
+  // Refresh clock every 60 seconds so expired subscriptions, ads & offers vanish automatically
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
     const onFocus = () => setNowMs(Date.now());
@@ -463,7 +816,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // 1. Dynamic Advertising Pricing Plans (public read)
+  // 1. Dynamic Subscription & Ad Pricing Plans (public read)
   useEffect(() => {
     const q = query(collection(db, 'adPricingPlans'), limit(50));
     const unsub = onSnapshot(
@@ -472,17 +825,33 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         const list: AdPricingPlan[] = snap.docs
           .map((d) => {
             const data = d.data();
+            const price = Number(data.price || 0);
+            const productSlots =
+              typeof data.productSlots === 'number' && data.productSlots >= 1
+                ? Math.round(data.productSlots)
+                : price >= 500
+                ? 5
+                : price >= 300
+                ? 3
+                : 1;
+            const isTrial = Boolean(data.isTrial || data.planTier === 'trial');
             return {
               planId: String(data.planId || d.id),
-              durationDays: Number(data.durationDays || 1),
+              planTier: inferTier(data.planTier, isTrial, productSlots, price),
+              durationDays: Math.max(1, Math.round(Number(data.durationDays || 7))),
+              productSlots,
               label: String(data.label || ''),
               labelHi: typeof data.labelHi === 'string' ? data.labelHi : undefined,
-              price: Number(data.price || 0),
+              description: typeof data.description === 'string' ? data.description : undefined,
+              descriptionHi:
+                typeof data.descriptionHi === 'string' ? data.descriptionHi : undefined,
+              price,
+              isTrial,
               isActive: Boolean(data.isActive),
               sortOrder: Number(data.sortOrder ?? 10),
             };
           })
-          .sort((a, b) => a.sortOrder - b.sortOrder || a.durationDays - b.durationDays);
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.price - b.price || a.durationDays - b.durationDays);
         setAdPricingPlans(list);
       },
       (err) => {
@@ -498,7 +867,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       collection(db, 'sponsoredAds'),
       where('approvalStatus', '==', 'approved'),
       where('isActive', '==', true),
-      limit(100)
+      limit(150)
     );
     const unsub = onSnapshot(
       q,
@@ -514,13 +883,13 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, []);
 
-  // 3. Super Admin Full Sponsored Ads + Billing + Metrics
+  // 3. Super Admin Full Sponsored Ads
   useEffect(() => {
     if (!authReady || !user || !isSuperAdmin) {
       setAdminSponsoredAds([]);
       return;
     }
-    const q = query(collection(db, 'sponsoredAds'), limit(200));
+    const q = query(collection(db, 'sponsoredAds'), limit(250));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -550,7 +919,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       q,
       (snap) => {
         const list = snap.docs.map((d) => mapAdDoc(d.id, d.data() as Record<string, unknown>));
-        list.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        list.sort((a, b) => (a.slotIndex ?? 99) - (b.slotIndex ?? 99) || b.createdAtMs - a.createdAtMs);
         setMyRestaurantAds(list);
       },
       (err) => {
@@ -640,6 +1009,98 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, user, isSuperAdmin, isRestaurantAdmin, adminRestaurantId]);
 
+  // 5B. Restaurant Subscriptions & History (Strictly Super Admin or Own Restaurant Partner)
+  useEffect(() => {
+    if (!authReady || !user || (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId))) {
+      setAllSubscriptionsMap({});
+      setMyRestaurantSubscription(null);
+      setSubscriptionHistory([]);
+      return;
+    }
+
+    if (isSuperAdmin) {
+      const unsubSubs = onSnapshot(
+        query(collection(db, 'restaurantSubscriptions'), limit(150)),
+        (snap) => {
+          const next: Record<string, RestaurantSubscription> = {};
+          snap.docs.forEach((d) => {
+            next[d.id] = mapSubscriptionDoc(d.id, d.data() as Record<string, unknown>);
+          });
+          setAllSubscriptionsMap(next);
+          if (adminRestaurantId && next[adminRestaurantId]) {
+            setMyRestaurantSubscription(next[adminRestaurantId]);
+          } else {
+            setMyRestaurantSubscription(null);
+          }
+        },
+        (err) => {
+          console.warn('Failed to listen restaurantSubscriptions:', err);
+        }
+      );
+
+      const unsubHistory = onSnapshot(
+        query(collection(db, 'subscriptionHistory'), limit(300)),
+        (snap) => {
+          const list = snap.docs.map((d) =>
+            mapSubscriptionHistoryDoc(d.id, d.data() as Record<string, unknown>)
+          );
+          list.sort((a, b) => b.createdAtMs - a.createdAtMs);
+          setSubscriptionHistory(list);
+        },
+        (err) => {
+          console.warn('Failed to listen subscriptionHistory:', err);
+        }
+      );
+
+      return () => {
+        unsubSubs();
+        unsubHistory();
+      };
+    }
+
+    // Restaurant Owner: strictly scoped to own restaurantId doc & history
+    const restId = adminRestaurantId!;
+    const unsubMySub = onSnapshot(
+      doc(db, 'restaurantSubscriptions', restId),
+      (snap) => {
+        if (!snap.exists()) {
+          setMyRestaurantSubscription(null);
+          setAllSubscriptionsMap({});
+          return;
+        }
+        const mapped = mapSubscriptionDoc(snap.id, snap.data() as Record<string, unknown>);
+        setMyRestaurantSubscription(mapped);
+        setAllSubscriptionsMap({ [restId]: mapped });
+      },
+      (err) => {
+        console.warn('Failed to listen own restaurantSubscription:', err);
+      }
+    );
+
+    const unsubMyHist = onSnapshot(
+      query(
+        collection(db, 'subscriptionHistory'),
+        where('restaurantId', '==', restId),
+        limit(100)
+      ),
+      (snap) => {
+        const list = snap.docs.map((d) =>
+          mapSubscriptionHistoryDoc(d.id, d.data() as Record<string, unknown>)
+        );
+        list.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setSubscriptionHistory(list);
+      },
+      (err) => {
+        console.warn('Failed to listen own subscriptionHistory:', err);
+      }
+    );
+
+    return () => {
+      unsubMySub();
+      unsubMyHist();
+    };
+  }, [authReady, user, isSuperAdmin, isRestaurantAdmin, adminRestaurantId]);
+
   // 6. Promotional Offers
   useEffect(() => {
     const q = query(collection(db, 'offers'), limit(100));
@@ -690,28 +1151,65 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     [adPricingPlans]
   );
 
-  const liveSponsoredAds = useMemo(
-    () =>
-      publicApprovedAds.filter((ad) => getEffectiveAdStatus(ad, nowMs) === 'active'),
-    [publicApprovedAds, nowMs]
-  );
+  // Storefront live sponsored ads gated by both ad dates AND restaurant subscription state
+  const liveSponsoredAds = useMemo(() => {
+    return publicApprovedAds.filter((ad) => {
+      if (getEffectiveAdStatus(ad, nowMs) !== 'active') return false;
+      const rest = allRestaurants.find((r) => r.id === ad.restaurantId);
+      if (!rest || !rest.enabled || rest.deleted) return false;
+
+      const subStatus = rest.subscriptionStatus;
+      const subExpMs = rest.subscriptionExpiresAtMs ?? 0;
+      const allowedSlots = rest.subscriptionAllowedSlots ?? 0;
+      const isSubSlot = ad.source === 'subscription_slot' || ad.slotIndex !== undefined;
+
+      if (
+        subStatus === 'deactivated' ||
+        subStatus === 'cancelled' ||
+        subStatus === 'expired'
+      ) {
+        return false;
+      }
+
+      if (subStatus === 'active') {
+        if (subExpMs > 0 && nowMs >= subExpMs) return false;
+        if (
+          isSubSlot &&
+          ad.slotIndex !== undefined &&
+          allowedSlots > 0 &&
+          ad.slotIndex > allowedSlots
+        ) {
+          return false;
+        }
+        return true;
+      }
+
+      if (isSubSlot) return false;
+      return true;
+    });
+  }, [publicApprovedAds, nowMs, allRestaurants]);
 
   const activeCustomerOffers = useMemo(
     () => allOffers.filter((offer) => getEffectiveOfferStatus(offer, nowMs) === 'active'),
     [allOffers, nowMs]
   );
 
-  // Mutations: Pricing Plans
+  // Mutations: Subscription & Pricing Plans
   const initializeDefaultAdPricingPlans = async () => {
     if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
     const batch = writeBatch(db);
     for (const plan of DEFAULT_AD_PRICING_PLANS) {
       batch.set(doc(db, 'adPricingPlans', plan.planId), {
         planId: plan.planId,
+        planTier: plan.planTier,
         durationDays: plan.durationDays,
+        productSlots: plan.productSlots,
         label: plan.label,
         labelHi: plan.labelHi || plan.label,
+        description: plan.description || '',
+        descriptionHi: plan.descriptionHi || '',
         price: plan.price,
+        isTrial: plan.isTrial,
         isActive: plan.isActive,
         sortOrder: plan.sortOrder,
         updatedByUid: user.uid,
@@ -727,21 +1225,38 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
 
   const saveAdPricingPlan = async (plan: {
     planId?: string;
+    planTier?: SubscriptionPlanTier;
     durationDays: number;
+    productSlots?: number;
     label: string;
     labelHi?: string;
+    description?: string;
+    descriptionHi?: string;
     price: number;
+    isTrial?: boolean;
     isActive: boolean;
     sortOrder?: number;
   }) => {
     if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
     const planId = plan.planId ? plan.planId.trim() : makeCleanId(`plan_${plan.durationDays}d`);
-    const payload = {
+    const cleanSlots = Math.min(50, Math.max(1, Math.round(plan.productSlots ?? 1)));
+    const cleanPrice = Math.min(100000, Math.max(0, Number(plan.price) || 0));
+    const isTrial = Boolean(plan.isTrial || plan.planTier === 'trial');
+    const cleanTier = inferTier(plan.planTier, isTrial, cleanSlots, cleanPrice);
+
+    const payload: Record<string, unknown> = {
       planId,
+      planTier: cleanTier,
       durationDays: Math.min(365, Math.max(1, Math.round(plan.durationDays))),
+      productSlots: cleanSlots,
       label: plan.label.trim().slice(0, 60) || `${plan.durationDays} Days`,
       ...(plan.labelHi?.trim() ? { labelHi: plan.labelHi.trim().slice(0, 60) } : {}),
-      price: Math.min(100000, Math.max(0, Number(plan.price) || 0)),
+      ...(plan.description?.trim() ? { description: plan.description.trim().slice(0, 200) } : {}),
+      ...(plan.descriptionHi?.trim()
+        ? { descriptionHi: plan.descriptionHi.trim().slice(0, 200) }
+        : {}),
+      price: cleanPrice,
+      isTrial,
       isActive: Boolean(plan.isActive),
       sortOrder: Math.min(100, Math.max(0, Math.round(plan.sortOrder ?? 10))),
       updatedByUid: user.uid,
@@ -763,7 +1278,422 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Restaurant Partner Request
+  // Super Admin Manual Subscription Assignment, Renewal, Upgrade, Trial & Cancellation
+  const assignOrUpdateSubscription = async (payload: AssignSubscriptionPayload) => {
+    if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    const rest = allRestaurants.find((r) => r.id === payload.restaurantId);
+    if (!rest) throw new Error('Restaurant not found.');
+
+    const subRef = doc(db, 'restaurantSubscriptions', rest.id);
+    const restRef = doc(db, 'restaurants', rest.id);
+    const existingSubSnap = await getDoc(subRef);
+    const existingSub = existingSubSnap.exists()
+      ? mapSubscriptionDoc(existingSubSnap.id, existingSubSnap.data() as Record<string, unknown>)
+      : null;
+
+    const alreadyUsedTrial = Boolean(existingSub?.freeTrialUsed || rest.freeTrialUsed);
+    const requestedTrial = Boolean(
+      payload.mode === 'trial_activated' ||
+        payload.plan?.isTrial ||
+        payload.customPlanTier === 'trial'
+    );
+
+    if (requestedTrial && alreadyUsedTrial && !payload.allowTrialOverride) {
+      throw new Error('This restaurant has already used its one-time Free Trial.');
+    }
+
+    const now = Date.now();
+    let nextStatus: SubscriptionStatus = 'active';
+    if (payload.mode === 'deactivated') nextStatus = 'deactivated';
+    if (payload.mode === 'cancelled') nextStatus = 'cancelled';
+
+    const plan = payload.plan || null;
+    const nextDuration = Math.min(
+      365,
+      Math.max(1, Math.round(payload.durationDays ?? plan?.durationDays ?? existingSub?.durationDays ?? 7))
+    );
+    const nextSlots = Math.min(
+      50,
+      Math.max(1, Math.round(payload.allowedSlots ?? plan?.productSlots ?? existingSub?.allowedSlots ?? 1))
+    );
+    const nextIsTrial =
+      payload.mode === 'deactivated' ||
+      payload.mode === 'reactivated' ||
+      payload.mode === 'cancelled' ||
+      payload.mode === 'extended'
+        ? Boolean(existingSub?.isTrial && !plan)
+        : requestedTrial;
+
+    const nextPlanName = (
+      payload.customPlanName?.trim() ||
+      plan?.label ||
+      existingSub?.planName ||
+      'Custom Plan'
+    ).slice(0, 80);
+    const nextPlanNameHi = (
+      payload.customPlanNameHi?.trim() ||
+      plan?.labelHi ||
+      existingSub?.planNameHi ||
+      ''
+    ).slice(0, 80);
+
+    const nextAmount =
+      payload.paymentAmount !== undefined
+        ? Math.min(1000000, Math.max(0, Number(payload.paymentAmount) || 0))
+        : payload.mode === 'deactivated' ||
+          payload.mode === 'reactivated' ||
+          payload.mode === 'cancelled'
+        ? 0
+        : plan
+        ? plan.price
+        : existingSub?.paymentAmount ?? 0;
+
+    const nextTier = inferTier(
+      payload.customPlanTier ?? plan?.planTier ?? (payload.plan ? undefined : existingSub?.planTier),
+      nextIsTrial,
+      nextSlots,
+      nextAmount
+    );
+
+    const nextStartMs =
+      payload.startAtMs !== undefined
+        ? payload.startAtMs
+        : payload.mode === 'deactivated' ||
+          payload.mode === 'reactivated' ||
+          payload.mode === 'cancelled' ||
+          payload.mode === 'extended'
+        ? existingSub?.startAtMs || now
+        : now;
+
+    let nextExpiresMs =
+      payload.expiresAtMs !== undefined
+        ? payload.expiresAtMs
+        : nextStartMs + nextDuration * 86_400_000;
+
+    if (
+      (payload.mode === 'deactivated' ||
+        payload.mode === 'reactivated' ||
+        payload.mode === 'cancelled') &&
+      payload.expiresAtMs === undefined &&
+      existingSub
+    ) {
+      nextExpiresMs = existingSub.expiresAtMs;
+    }
+
+    if (nextExpiresMs <= nextStartMs) {
+      nextExpiresMs = nextStartMs + Math.max(1, nextDuration) * 86_400_000;
+    }
+
+    const effectiveDuration = Math.min(
+      365,
+      Math.max(1, Math.round((nextExpiresMs - nextStartMs) / 86_400_000))
+    );
+
+    const nextPaymentMethod: SubscriptionPaymentMethod = nextIsTrial
+      ? 'Free Trial'
+      : payload.paymentMethod || existingSub?.paymentMethod || 'UPI';
+
+    const finalFreeTrialUsed = alreadyUsedTrial || nextIsTrial;
+    const startTs = Timestamp.fromMillis(nextStartMs);
+    const expiresTs = Timestamp.fromMillis(nextExpiresMs);
+
+    const subDoc: Record<string, unknown> = {
+      restaurantId: rest.id,
+      restaurantName: rest.name.slice(0, 100),
+      ...(plan?.planId || existingSub?.planId ? { planId: plan?.planId || existingSub?.planId } : {}),
+      planName: nextPlanName,
+      ...(nextPlanNameHi ? { planNameHi: nextPlanNameHi } : {}),
+      planTier: nextTier,
+      status: nextStatus,
+      startAt: startTs,
+      expiresAt: expiresTs,
+      durationDays: effectiveDuration,
+      allowedSlots: nextSlots,
+      isTrial: nextIsTrial,
+      freeTrialUsed: finalFreeTrialUsed,
+      ...(nextIsTrial && !existingSub?.freeTrialUsedAtMs
+        ? { freeTrialUsedAt: serverTimestamp() }
+        : existingSub?.freeTrialUsedAtMs
+        ? { freeTrialUsedAt: Timestamp.fromMillis(existingSub.freeTrialUsedAtMs) }
+        : {}),
+      paymentAmount: nextAmount,
+      paymentMethod: nextPaymentMethod,
+      ...(payload.transactionId?.trim()
+        ? { transactionId: payload.transactionId.trim().slice(0, 100) }
+        : {}),
+      ...(payload.adminNotes?.trim()
+        ? { adminNotes: payload.adminNotes.trim().slice(0, 300) }
+        : {}),
+      assignedByUid: user.uid,
+      assignedByEmail: (user.email || '').toLowerCase().slice(0, 160),
+      createdAt: existingSubSnap.exists()
+        ? existingSubSnap.data().createdAt || serverTimestamp()
+        : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    const historyId = makeCleanId('subh');
+    const historyDoc: Record<string, unknown> = {
+      historyId,
+      restaurantId: rest.id,
+      restaurantName: rest.name.slice(0, 100),
+      action: payload.mode,
+      ...(plan?.planId || existingSub?.planId ? { planId: plan?.planId || existingSub?.planId } : {}),
+      planName: nextPlanName,
+      planTier: nextTier,
+      isTrial: nextIsTrial,
+      durationDays: effectiveDuration,
+      allowedSlots: nextSlots,
+      startAt: startTs,
+      expiresAt: expiresTs,
+      paymentAmount: nextAmount,
+      paymentMethod: nextPaymentMethod,
+      ...(payload.transactionId?.trim()
+        ? { transactionId: payload.transactionId.trim().slice(0, 100) }
+        : {}),
+      ...(payload.adminNotes?.trim()
+        ? { adminNotes: payload.adminNotes.trim().slice(0, 300) }
+        : {}),
+      performedByUid: user.uid,
+      performedByEmail: (user.email || '').toLowerCase().slice(0, 160),
+      createdAt: serverTimestamp(),
+    };
+
+    const batch = writeBatch(db);
+    batch.set(subRef, subDoc);
+    batch.set(doc(db, 'subscriptionHistory', historyId), historyDoc);
+
+    // Sync public non-PII subscription display gate on /restaurants/{restaurantId}
+    const existingRestSnap = await getDoc(restRef);
+    const gateFields = {
+      subscriptionStatus: nextStatus,
+      subscriptionExpiresAt: expiresTs,
+      subscriptionPlanTier: nextTier,
+      subscriptionAllowedSlots: nextSlots,
+      freeTrialUsed: finalFreeTrialUsed,
+      updatedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    };
+    if (existingRestSnap.exists()) {
+      batch.update(restRef, gateFields);
+    } else {
+      batch.set(restRef, {
+        restaurantId: rest.id,
+        name: rest.name.slice(0, 100),
+        ...(rest.nameHi ? { nameHi: rest.nameHi.slice(0, 100) } : {}),
+        ...(rest.description ? { description: rest.description.slice(0, 300) } : {}),
+        ...(rest.phone ? { phone: rest.phone.slice(0, 25) } : {}),
+        ...(rest.address ? { address: rest.address.slice(0, 200) } : {}),
+        isOpen: rest.isOpen,
+        enabled: rest.enabled,
+        deleted: false,
+        isCustom: rest.isCustom,
+        sortOrder: rest.sortOrder,
+        ...(rest.ownerEmail ? { ownerEmail: rest.ownerEmail } : {}),
+        ...(rest.ownerUserId ? { ownerUserId: rest.ownerUserId } : {}),
+        ...gateFields,
+      });
+    }
+
+    // Keep existing subscription_slot docs aligned without deleting history
+    try {
+      const slotAdsSnap = await getDocs(
+        query(collection(db, 'sponsoredAds'), where('restaurantId', '==', rest.id), limit(60))
+      );
+      slotAdsSnap.docs.forEach((slotDoc) => {
+        const sd = slotDoc.data();
+        if (sd.source !== 'subscription_slot') return;
+        const slotIdx = typeof sd.slotIndex === 'number' ? sd.slotIndex : 99;
+        if (nextStatus !== 'active' || slotIdx > nextSlots) {
+          batch.update(slotDoc.ref, {
+            isActive: false,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(slotDoc.ref, {
+            expiresAt: expiresTs,
+            durationDays: effectiveDuration,
+            ...(payload.mode === 'reactivated' ? { isActive: true } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+    } catch {
+      // Non-blocking fallback; liveSponsoredAds also gates directly via restaurant subscription status
+    }
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `restaurantSubscriptions/${rest.id}`);
+    }
+  };
+
+  // Restaurant Owner (and Super Admin) Sponsored Product Slot Management
+  const saveRestaurantSponsoredSlot = async (payload: {
+    restaurantId: string;
+    slotIndex: number;
+    foodDocId: string;
+    itemId: string;
+    itemName: string;
+    itemNameHi?: string;
+    itemPrice?: number;
+    itemHalfPrice?: number;
+    itemDiscountPrice?: number;
+    itemImageUrl?: string;
+    showInFeaturedProducts?: boolean;
+    showInTopFood?: boolean;
+    bannerHeadline?: string;
+    bannerSubcopy?: string;
+  }): Promise<string> => {
+    if (!user) throw new Error('Please sign in first.');
+    const canAct =
+      isSuperAdmin || (isRestaurantAdmin && adminRestaurantId === payload.restaurantId);
+    if (!canAct) {
+      throw new Error('Unauthorized: You can only manage your own restaurant slots.');
+    }
+
+    const rest = allRestaurants.find((r) => r.id === payload.restaurantId);
+    if (!rest) throw new Error('Restaurant not found.');
+
+    const subSnap = await getDoc(doc(db, 'restaurantSubscriptions', payload.restaurantId));
+    if (!subSnap.exists()) {
+      throw new Error('No active subscription assigned. Please contact NagriMart Super Admin.');
+    }
+    const sub = mapSubscriptionDoc(subSnap.id, subSnap.data() as Record<string, unknown>);
+    if (getEffectiveSubscriptionStatus(sub, Date.now()) !== 'active') {
+      throw new Error('Your subscription is expired or deactivated. Contact NagriMart to renew.');
+    }
+
+    const slotIdx = Math.round(payload.slotIndex);
+    if (slotIdx < 1 || slotIdx > sub.allowedSlots) {
+      throw new Error(
+        `Slot ${slotIdx} exceeds your plan limit (${sub.allowedSlots} sponsored product slots).`
+      );
+    }
+
+    if (!payload.foodDocId.startsWith(`${payload.restaurantId}_`)) {
+      throw new Error('You can only sponsor dishes from your own restaurant menu.');
+    }
+
+    const adId = `sub_${payload.restaurantId}_slot_${slotIdx}`;
+    const adRef = doc(db, 'sponsoredAds', adId);
+    const existingAdSnap = await getDoc(adRef);
+    const metricsRef = doc(db, 'adMetrics', adId);
+    const existingMetricsSnap = await getDoc(metricsRef);
+
+    // Crucial: keep subscription expiry date unchanged when swapping or adding dishes!
+    const exactExpiresTs = subSnap.data().expiresAt as Timestamp;
+    const startTs = existingAdSnap.exists()
+      ? (existingAdSnap.data().startAt as Timestamp) || Timestamp.fromMillis(sub.startAtMs)
+      : Timestamp.fromMillis(Math.min(Date.now(), sub.expiresAtMs - 60_000));
+
+    const showFP = payload.showInFeaturedProducts !== false;
+    const showTF = payload.showInTopFood !== false;
+
+    const adDoc: Record<string, unknown> = {
+      adId,
+      restaurantId: rest.id,
+      restaurantName: rest.name.trim().slice(0, 100),
+      ...(rest.nameHi?.trim() ? { restaurantNameHi: rest.nameHi.trim().slice(0, 100) } : {}),
+      foodDocId: payload.foodDocId,
+      itemId: String(payload.itemId),
+      itemName: payload.itemName.trim().slice(0, 120),
+      ...(payload.itemNameHi?.trim() ? { itemNameHi: payload.itemNameHi.trim().slice(0, 120) } : {}),
+      ...(payload.itemPrice !== undefined ? { itemPrice: Number(payload.itemPrice) } : {}),
+      ...(payload.itemHalfPrice !== undefined ? { itemHalfPrice: Number(payload.itemHalfPrice) } : {}),
+      ...(payload.itemDiscountPrice !== undefined
+        ? { itemDiscountPrice: Number(payload.itemDiscountPrice) }
+        : {}),
+      ...(payload.itemImageUrl?.trim()
+        ? { itemImageUrl: payload.itemImageUrl.trim().slice(0, 1000) }
+        : {}),
+      ...(payload.bannerHeadline?.trim()
+        ? { bannerHeadline: payload.bannerHeadline.trim().slice(0, 120) }
+        : {}),
+      ...(payload.bannerSubcopy?.trim()
+        ? { bannerSubcopy: payload.bannerSubcopy.trim().slice(0, 200) }
+        : {}),
+      placement: showFP ? 'featured_products' : 'top_food',
+      showInFeaturedProducts: showFP,
+      showInTopFood: showTF,
+      showInFeaturedRestaurant: false,
+      showInHomepageBanner: false,
+      ...(sub.planId ? { planId: sub.planId } : {}),
+      slotIndex: slotIdx,
+      source: 'subscription_slot',
+      durationDays: sub.durationDays,
+      approvalStatus: 'approved',
+      isActive: true,
+      startAt: startTs,
+      expiresAt: exactExpiresTs,
+      requestedByUid: user.uid,
+      requestedByEmail: (user.email || '').toLowerCase().slice(0, 160),
+      createdByRole: existingAdSnap.exists()
+        ? existingAdSnap.data().createdByRole || 'restaurant'
+        : isSuperAdmin
+        ? 'super_admin'
+        : 'restaurant',
+      createdAt: existingAdSnap.exists()
+        ? existingAdSnap.data().createdAt || serverTimestamp()
+        : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    const batch = writeBatch(db);
+    batch.set(adRef, adDoc);
+    if (!existingMetricsSnap.exists()) {
+      batch.set(metricsRef, {
+        adId,
+        restaurantId: rest.id,
+        impressions: 0,
+        clicks: 0,
+        ordersCount: 0,
+        attributedRevenue: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+      return adId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `sponsoredAds/${adId}`);
+    }
+  };
+
+  const toggleRestaurantSponsoredSlotActive = async (
+    restaurantId: string,
+    slotIndex: number,
+    isActive: boolean
+  ) => {
+    if (!user) throw new Error('Please sign in first.');
+    const canAct = isSuperAdmin || (isRestaurantAdmin && adminRestaurantId === restaurantId);
+    if (!canAct) throw new Error('Unauthorized.');
+
+    const adId = `sub_${restaurantId}_slot_${slotIndex}`;
+    const adRef = doc(db, 'sponsoredAds', adId);
+    const subSnap = await getDoc(doc(db, 'restaurantSubscriptions', restaurantId));
+    const existingAdSnap = await getDoc(adRef);
+    if (!existingAdSnap.exists() || !subSnap.exists()) return;
+
+    const sub = mapSubscriptionDoc(subSnap.id, subSnap.data() as Record<string, unknown>);
+    if (!isSuperAdmin && getEffectiveSubscriptionStatus(sub, Date.now()) !== 'active') {
+      throw new Error('Subscription is not active.');
+    }
+
+    try {
+      await updateDoc(adRef, {
+        isActive: Boolean(isActive),
+        expiresAt: subSnap.data().expiresAt,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `sponsoredAds/${adId}`);
+    }
+  };
+
+  // Legacy / Request-based Restaurant Partner Request
   const submitRestaurantSponsorshipRequest = async (payload: {
     restaurantId: string;
     restaurantName: string;
@@ -827,6 +1757,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       showInHomepageBanner:
         Boolean(payload.showInHomepageBanner) || payload.placement === 'homepage_banner',
       planId: payload.plan.planId,
+      source: 'request_ad',
       durationDays: payload.plan.durationDays,
       approvalStatus: 'pending',
       isActive: false,
@@ -955,6 +1886,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         Boolean(payload.showInFeaturedRestaurant) || payload.placement === 'featured_restaurant',
       showInHomepageBanner:
         Boolean(payload.showInHomepageBanner) || payload.placement === 'homepage_banner',
+      source: 'manual_ad',
       durationDays: Math.min(365, Math.max(1, Math.round(payload.durationDays))),
       approvalStatus: 'approved',
       isActive: Boolean(payload.isActive),
@@ -1064,18 +1996,22 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       batch.update(doc(db, 'sponsoredAds', payload.adId), adPatch);
 
       if (hasBillingPatch) {
-        const billingPatch: Record<string, unknown> = {
-          updatedByUid: user.uid,
-          updatedAt: serverTimestamp(),
-        };
-        if (payload.price !== undefined)
-          billingPatch.price = Math.min(100000, Math.max(0, Number(payload.price) || 0));
-        if (payload.paymentStatus !== undefined)
-          billingPatch.paymentStatus = payload.paymentStatus;
-        if (payload.paymentNote !== undefined)
-          billingPatch.paymentNote = payload.paymentNote.trim().slice(0, 200);
-        if (adPatch.durationDays !== undefined) billingPatch.durationDays = adPatch.durationDays;
-        batch.update(doc(db, 'sponsoredAdBilling', payload.adId), billingPatch);
+        const billingRef = doc(db, 'sponsoredAdBilling', payload.adId);
+        const billingSnap = await getDoc(billingRef);
+        if (billingSnap.exists()) {
+          const billingPatch: Record<string, unknown> = {
+            updatedByUid: user.uid,
+            updatedAt: serverTimestamp(),
+          };
+          if (payload.price !== undefined)
+            billingPatch.price = Math.min(100000, Math.max(0, Number(payload.price) || 0));
+          if (payload.paymentStatus !== undefined)
+            billingPatch.paymentStatus = payload.paymentStatus;
+          if (payload.paymentNote !== undefined)
+            billingPatch.paymentNote = payload.paymentNote.trim().slice(0, 200);
+          if (adPatch.durationDays !== undefined) billingPatch.durationDays = adPatch.durationDays;
+          batch.update(billingRef, billingPatch);
+        }
       }
 
       await batch.commit();
@@ -1451,6 +2387,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         myRestaurantAds,
         adBillingMap,
         adMetricsMap,
+        allSubscriptionsMap,
+        myRestaurantSubscription,
+        subscriptionHistory,
         allOffers,
         activeCustomerOffers,
         myOfferUsageCounts,
@@ -1458,6 +2397,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         initializeDefaultAdPricingPlans,
         saveAdPricingPlan,
         deleteAdPricingPlan,
+        assignOrUpdateSubscription,
+        saveRestaurantSponsoredSlot,
+        toggleRestaurantSponsoredSlotActive,
         submitRestaurantSponsorshipRequest,
         cancelPendingRestaurantAd,
         createManualSponsoredAd,

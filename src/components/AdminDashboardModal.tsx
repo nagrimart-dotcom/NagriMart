@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Boxes,
   ClipboardList,
+  Crown,
   FolderTree,
   LayoutDashboard,
   Lock,
@@ -43,6 +44,7 @@ import { LangCode, useAuth } from '../contexts/AuthContext';
 import {
   getEffectiveAdStatus,
   getEffectiveOfferStatus,
+  getEffectiveSubscriptionStatus,
   useMarketing,
 } from '../contexts/MarketingContext';
 import { useStoreConfig } from '../contexts/StoreConfigContext';
@@ -61,6 +63,7 @@ import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 import { AdminRestaurantOwnersManager } from './admin/AdminRestaurantOwnersManager';
+import { AdminSubscriptionsManager } from './admin/AdminSubscriptionsManager';
 import { RestaurantPartnerPortal } from './admin/RestaurantPartnerPortal';
 
 interface AdminEntry {
@@ -82,6 +85,7 @@ type AdminTab =
   | 'loose_grocery'
   | 'restaurants'
   | 'owners'
+  | 'subscriptions'
   | 'foods'
   | 'ads'
   | 'offers'
@@ -100,7 +104,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allCategories,
     storeSettings,
   } = useStoreConfig();
-  const { adminSponsoredAds, allOffers, nowMs } = useMarketing();
+  const { adminSponsoredAds, allOffers, allSubscriptionsMap, nowMs } = useMarketing();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [foodInitRestId, setFoodInitRestId] = useState<string | undefined>(undefined);
@@ -217,8 +221,16 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     const activeOffers = allOffers.filter(
       (o) => getEffectiveOfferStatus(o, nowMs) === 'active'
     ).length;
-    return { pendingAds, activeAds, activeOffers };
-  }, [adminSponsoredAds, allOffers, nowMs]);
+    let activeSubs = 0;
+    let expiredSubs = 0;
+    allRestaurants.forEach((r) => {
+      const sub = allSubscriptionsMap[r.id];
+      const eff = getEffectiveSubscriptionStatus(sub, nowMs);
+      if (eff === 'active') activeSubs += 1;
+      else if (eff === 'expired') expiredSubs += 1;
+    });
+    return { pendingAds, activeAds, activeOffers, activeSubs, expiredSubs };
+  }, [adminSponsoredAds, allOffers, allRestaurants, allSubscriptionsMap, nowMs]);
 
   if (!user || !isAdmin) {
     return null;
@@ -413,6 +425,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelHi: 'रेस्टोरेंट ओनर',
       icon: <Users className="w-4 h-4 shrink-0" />,
       badge: adminList.filter((a) => isRestaurantOwnerRole(a.role)).length || undefined,
+      superAdminOnly: true,
+    },
+    {
+      id: 'subscriptions',
+      labelEn: 'Subscriptions',
+      labelHi: 'सदस्यता प्रबंधन',
+      icon: <Crown className="w-4 h-4 shrink-0" />,
+      badge: marketingKpis.activeSubs || undefined,
       superAdminOnly: true,
     },
     {
@@ -818,6 +838,29 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         {lang === 'hi' ? 'ओनर अकाउंट व आमंत्रण →' : 'Manage owners & invites →'}
                       </div>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('subscriptions')}
+                      className="bg-white border border-[#FFD9AE] hover:border-[#FF8500] rounded-2xl p-4 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-[#092C68] flex items-center gap-1">
+                        <Crown className="w-3.5 h-3.5 text-[#FF8500]" />
+                        <span>{lang === 'hi' ? 'सक्रिय सदस्यताएँ' : 'Active Subscriptions'}</span>
+                      </div>
+                      <div className="font-display font-extrabold text-2xl sm:text-3xl text-emerald-700 tabular-nums mt-1">
+                        {marketingKpis.activeSubs}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#FF8500] mt-1 tabular-nums">
+                        {marketingKpis.expiredSubs > 0
+                          ? lang === 'hi'
+                            ? `${marketingKpis.expiredSubs} समाप्त · प्लान प्रबंधित करें →`
+                            : `${marketingKpis.expiredSubs} expired · Manage plans →`
+                          : lang === 'hi'
+                          ? 'सदस्यता व स्लॉट प्रबंधित करें →'
+                          : 'Assign plans & slots →'}
+                      </div>
+                    </button>
                   </>
                 )}
               </div>
@@ -928,6 +971,11 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
           {/* 3B. RESTAURANT OWNER MANAGEMENT */}
           {activeTab === 'owners' && isSuperAdmin && (
             <AdminRestaurantOwnersManager lang={lang} />
+          )}
+
+          {/* 3C. SUBSCRIPTIONS & SPONSORED ACCESS */}
+          {activeTab === 'subscriptions' && isSuperAdmin && (
+            <AdminSubscriptionsManager lang={lang} />
           )}
 
           {/* 4. RESTAURANT FOOD MANAGEMENT */}
