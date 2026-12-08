@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  Clock,
   Copy,
   Heart,
   Home,
@@ -323,7 +324,13 @@ export function MobileProductCard({
 
         {!isAvailable ? (
           <div className="w-full py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold text-center">
-            {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
+            {isShopClosed
+              ? lang === 'hi'
+                ? 'रेस्टोरेंट बंद है'
+                : 'Restaurant Closed'
+              : lang === 'hi'
+              ? 'उपलब्ध नहीं'
+              : 'Unavailable'}
           </div>
         ) : item.h ? (
           <div className="grid grid-cols-2 gap-1.5">
@@ -452,17 +459,17 @@ export function MobileRestaurantGrid({
                 )}
 
                 <span
-                  className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold shadow-sm ${
-                    r.isOpen ? 'bg-[#218838] text-white' : 'bg-red-700 text-white'
+                  className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-extrabold shadow-sm ${
+                    r.isOpen ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
                   }`}
                 >
                   {r.isOpen
                     ? lang === 'hi'
-                      ? 'खुला है'
-                      : 'Open'
+                      ? 'खुला है (OPEN)'
+                      : 'OPEN'
                     : lang === 'hi'
-                    ? 'बंद है'
-                    : 'Closed'}
+                    ? 'बंद है (CLOSED)'
+                    : 'CLOSED'}
                 </span>
 
                 {isSponsored && (
@@ -478,6 +485,18 @@ export function MobileRestaurantGrid({
                 </h3>
                 <div className="text-[11px] font-semibold text-[#777777] tabular-nums">
                   {cuisineLabel}
+                </div>
+                <div className="text-[10px] font-bold text-[#092C68] inline-flex items-center gap-1 tabular-nums leading-tight">
+                  <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
+                  <span className="truncate">
+                    {r.isOpen
+                      ? lang === 'hi'
+                        ? r.scheduleStatus.scheduleLabelHi
+                        : r.scheduleStatus.scheduleLabelEn
+                      : lang === 'hi'
+                      ? r.scheduleStatus.nextOpenTimeTextHi
+                      : r.scheduleStatus.nextOpenTimeTextEn}
+                  </span>
                 </div>
                 {r.description && (
                   <p className="text-[11px] text-[#777777] line-clamp-2 leading-snug">

@@ -65,6 +65,7 @@ export function AdminFoodManager({
   } = useStoreConfig();
 
   const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageFoods);
+  const canAddOrDelete = isSuperAdmin;
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(
     lockedRestaurantId || initialRestaurantId || allRestaurants[0]?.id || 'ALL'
   );
@@ -144,6 +145,7 @@ export function AdminFoodManager({
   }, [allFoods, selectedRestaurantId, categoryFilter, statusFilter, searchQuery]);
 
   const openAddForm = () => {
+    if (!canAddOrDelete) return;
     const defaultRestId =
       lockedRestaurantId ||
       (selectedRestaurantId !== 'ALL'
@@ -296,7 +298,7 @@ export function AdminFoodManager({
   };
 
   const handleToggleEnabled = async (item: LiveRestaurantFood) => {
-    if (!canManage) return;
+    if (!isSuperAdmin) return;
     if (lockedRestaurantId && item.restaurantId !== lockedRestaurantId) return;
     setBusyId(item.foodDocId);
     setFeedback(null);
@@ -331,7 +333,7 @@ export function AdminFoodManager({
   };
 
   const handleDelete = async () => {
-    if (!confirmDelete || !canManage) return;
+    if (!confirmDelete || !isSuperAdmin) return;
     if (lockedRestaurantId && confirmDelete.restaurantId !== lockedRestaurantId) return;
     setBusyId(confirmDelete.foodDocId);
     setFeedback(null);
@@ -399,7 +401,7 @@ export function AdminFoodManager({
           </div>
         )}
 
-        {canManage && (
+        {canAddOrDelete && (
           <button
             type="button"
             onClick={openAddForm}
@@ -412,7 +414,7 @@ export function AdminFoodManager({
       </div>
 
       {/* Add / Edit Food Form */}
-      {formState && canManage && (
+      {formState && canManage && (Boolean(formState.foodDocId) || canAddOrDelete) && (
         <form
           onSubmit={handleSave}
           className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-4 shadow-md"
@@ -459,23 +461,34 @@ export function AdminFoodManager({
 
             <div>
               <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'कैटेगरी *' : 'Category *'}
+                {lang === 'hi' ? 'कैटेगरी' : 'Category'} {isSuperAdmin ? '*' : ''}
               </label>
-              <input
-                type="text"
-                required
-                list="nm-rest-cats"
-                maxLength={80}
-                value={formState.category}
-                onChange={(e) => setFormState({ ...formState, category: e.target.value })}
-                placeholder="e.g., Pizza, Chinese, Main Course"
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-              />
-              <datalist id="nm-rest-cats">
-                {categoryOptionsForForm.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
+              {isSuperAdmin ? (
+                <>
+                  <input
+                    type="text"
+                    required
+                    list="nm-rest-cats"
+                    maxLength={80}
+                    value={formState.category}
+                    onChange={(e) => setFormState({ ...formState, category: e.target.value })}
+                    placeholder="e.g., Pizza, Chinese, Main Course"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                  />
+                  <datalist id="nm-rest-cats">
+                    {categoryOptionsForForm.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </>
+              ) : (
+                <div className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-slate-50 text-sm font-semibold text-[#092C68] flex items-center justify-between gap-2">
+                  <span className="truncate">{lang === 'hi' ? CAT_HI[formState.category] || formState.category : formState.category}</span>
+                  <span className="text-[10px] font-bold text-[#666666] shrink-0">
+                    {lang === 'hi' ? 'केवल सुपर एडमिन' : 'Super Admin Only'}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div>
@@ -557,27 +570,52 @@ export function AdminFoodManager({
 
             <div>
               <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'मात्रा / स्टॉक (वैकल्पिक)' : 'Unit / Stock Qty (Optional)'}
+                {isSuperAdmin
+                  ? lang === 'hi'
+                    ? 'मात्रा / स्टॉक (वैकल्पिक)'
+                    : 'Unit / Stock Qty (Optional)'
+                  : lang === 'hi'
+                  ? 'स्टॉक मात्रा (वैकल्पिक)'
+                  : 'Stock Quantity (Optional)'}
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={formState.unit}
-                  onChange={(e) => setFormState({ ...formState, unit: e.target.value })}
-                  placeholder="6 pcs / Plate"
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={100000}
-                  value={formState.stockQty}
-                  onChange={(e) => setFormState({ ...formState, stockQty: e.target.value })}
-                  placeholder="Qty"
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-                />
-              </div>
+              {isSuperAdmin ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={formState.unit}
+                    onChange={(e) => setFormState({ ...formState, unit: e.target.value })}
+                    placeholder="6 pcs / Plate"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={formState.stockQty}
+                    onChange={(e) => setFormState({ ...formState, stockQty: e.target.value })}
+                    placeholder="Qty"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={formState.stockQty}
+                    onChange={(e) => setFormState({ ...formState, stockQty: e.target.value })}
+                    placeholder={lang === 'hi' ? 'स्टॉक संख्या (Qty)' : 'Stock Qty'}
+                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                  />
+                  {formState.unit && (
+                    <span className="px-2.5 py-2 rounded-xl border border-[#EADFCB] bg-slate-50 text-xs font-semibold text-[#666666] shrink-0">
+                      {formState.unit}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -595,16 +633,43 @@ export function AdminFoodManager({
             />
           </div>
 
-          <ImageUploadField
-            lang={lang}
-            label={lang === 'hi' ? 'डिश इमेज' : 'Food Item Image'}
-            folder="foods"
-            entityKey={`${formState.restaurantId}_${formState.itemId || formState.name || 'food'}`}
-            value={formState.imageUrl}
-            onChange={(url) =>
-              setFormState({ ...formState, imageUrl: url, imageChanged: true })
-            }
-          />
+          {isSuperAdmin ? (
+            <ImageUploadField
+              lang={lang}
+              label={lang === 'hi' ? 'डिश इमेज' : 'Food Item Image'}
+              folder="foods"
+              entityKey={`${formState.restaurantId}_${formState.itemId || formState.name || 'food'}`}
+              value={formState.imageUrl}
+              onChange={(url) =>
+                setFormState({ ...formState, imageUrl: url, imageChanged: true })
+              }
+            />
+          ) : (
+            <div className="rounded-xl border border-[#EADFCB] bg-[#FFF7E9]/70 p-3 flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-white border border-[#EADFCB] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                {formState.imageUrl ? (
+                  <img
+                    src={formState.imageUrl}
+                    alt={formState.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <span className="text-lg">🍽️</span>
+                )}
+              </div>
+              <div className="text-xs text-[#666666]">
+                <div className="font-bold text-[#092C68]">
+                  {lang === 'hi' ? 'डिश इमेज (केवल देखने के लिए)' : 'Product Image (View Only)'}
+                </div>
+                <div>
+                  {lang === 'hi'
+                    ? 'उत्पाद की फोटो केवल नागरी मार्ट सुपर एडमिन द्वारा बदली या अपलोड की जा सकती है।'
+                    : 'Product images can only be uploaded or changed by Nagri Mart Super Admin.'}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-4">
             <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
@@ -614,17 +679,19 @@ export function AdminFoodManager({
                 onChange={(e) => setFormState({ ...formState, available: e.target.checked })}
                 className="w-4 h-4 accent-[#092C68]"
               />
-              <span>{lang === 'hi' ? 'उपलब्ध (Available)' : 'Available'}</span>
+              <span>{lang === 'hi' ? 'उपलब्ध (In Stock)' : 'Available (In Stock)'}</span>
             </label>
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formState.enabled}
-                onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
-                className="w-4 h-4 accent-[#092C68]"
-              />
-              <span>{lang === 'hi' ? 'मेनू पर दिखाएँ (Enabled)' : 'Enabled on Menu'}</span>
-            </label>
+            {isSuperAdmin && (
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formState.enabled}
+                  onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
+                  className="w-4 h-4 accent-[#092C68]"
+                />
+                <span>{lang === 'hi' ? 'मेनू पर दिखाएँ (Enabled)' : 'Enabled on Menu'}</span>
+              </label>
+            )}
           </div>
 
           <div className="flex justify-end gap-2">
@@ -703,7 +770,7 @@ export function AdminFoodManager({
         )}
       </div>
 
-      {confirmDelete && (
+      {isSuperAdmin && confirmDelete && (
         <div className="bg-red-50 border-2 border-red-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs sm:text-sm text-red-900">
             <span className="font-bold">
@@ -796,6 +863,11 @@ export function AdminFoodManager({
                           · {item.f !== null && item.f !== undefined ? `₹${item.regularPrice}` : 'Price TBD'}
                         </span>
                       )}
+                      {item.stockQty !== undefined && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#FFF7E9] border border-[#EADFCB] text-[10px] font-bold text-[#092C68] tabular-nums">
+                          {lang === 'hi' ? 'स्टॉक:' : 'Qty:'} {item.stockQty}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -819,38 +891,42 @@ export function AdminFoodManager({
                     <span>{item.available ? 'In Stock' : 'Out'}</span>
                   </button>
 
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleToggleEnabled(item)}
+                      title={item.enabled ? 'Disable (hide)' : 'Enable (show)'}
+                      className={`p-1.5 rounded-xl border text-xs cursor-pointer ${
+                        item.enabled
+                          ? 'border-[#EADFCB] bg-white text-[#092C68]'
+                          : 'border-amber-300 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {item.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                  )}
+
                   {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleToggleEnabled(item)}
-                        title={item.enabled ? 'Disable (hide)' : 'Enable (show)'}
-                        className={`p-1.5 rounded-xl border text-xs cursor-pointer ${
-                          item.enabled
-                            ? 'border-[#EADFCB] bg-white text-[#092C68]'
-                            : 'border-amber-300 bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {item.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(item)}
-                        title="Edit food item"
-                        className="p-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] cursor-pointer"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(item)}
-                        title="Delete food item"
-                        className="p-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => openEditForm(item)}
+                      title="Edit food item"
+                      className="p-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(item)}
+                      title="Delete food item"
+                      className="p-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
               </div>

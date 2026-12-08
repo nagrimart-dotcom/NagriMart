@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
+  Clock,
   Globe,
   Heart,
   HelpCircle,
@@ -57,6 +58,10 @@ import {
   isLooseUnit,
   LooseUnit,
 } from '../data/looseGroceryData';
+import {
+  resolveRestaurantScheduleStatus,
+  RestaurantScheduleResolution,
+} from '../utils/businessHours';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { LooseGroceryCard } from './LooseGroceryCard';
@@ -94,6 +99,7 @@ interface LiveShopView {
   phone?: string;
   address?: string;
   isOpen: boolean;
+  scheduleStatus?: RestaurantScheduleResolution;
   menu: Array<GroceryCatalogItem | LiveRestaurantFood | MenuItem>;
   photos: Record<string, string>;
   catImg?: Record<string, string>;
@@ -231,6 +237,7 @@ export function Storefront({
   const [saveDetailsToAccount, setSaveDetailsToAccount] = useState(true);
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
+  const [orderErrorNotice, setOrderErrorNotice] = useState('');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [wishlistKeys, setWishlistKeys] = useState<string[]>(() => {
     try {
@@ -425,6 +432,7 @@ export function Storefront({
         phone: r.phone,
         address: r.address,
         isOpen: r.isOpen,
+        scheduleStatus: r.scheduleStatus,
         menu: r.menu,
         photos: r.photos,
         catImg: r.catImg,
@@ -494,7 +502,15 @@ export function Storefront({
       }
     } else {
       const rest = liveShops[sid];
-      if (!rest || !rest.isOpen) return;
+      const liveRestRecord = allRestaurants.find((r) => r.id === sid);
+      if (!rest || !rest.isOpen || !liveRestRecord || !liveRestRecord.enabled) return;
+      const instantStatus = resolveRestaurantScheduleStatus({
+        openTime: liveRestRecord.openTime,
+        closeTime: liveRestRecord.closeTime,
+        manualOverride: liveRestRecord.manualOverride,
+        nowMs: Date.now(),
+      });
+      if (!instantStatus.isOpen) return;
       const foodState = getFoodItemState(sid, id);
       if (foodState && (!foodState.available || !foodState.enabled)) return;
     }
@@ -557,6 +573,7 @@ export function Storefront({
           nameHi: fallbackRest.nameHi,
           logo: fallbackRest.logo,
           isOpen: fallbackRest.isOpen,
+          scheduleStatus: fallbackRest.scheduleStatus,
           menu: fallbackRest.menu,
           photos: fallbackRest.photos,
           catImg: fallbackRest.catImg,
@@ -882,6 +899,9 @@ export function Storefront({
   };
 
   const handleWhatsAppCheckout = async () => {
+    setOrderNotice('');
+    setOrderErrorNotice('');
+
     if (
       !storeSettings.orderingEnabled ||
       unavailableCartKeys.length > 0 ||
@@ -889,6 +909,55 @@ export function Storefront({
     ) {
       return;
     }
+
+    // Fresh live IST validation right at checkout click time so a restaurant closing mid-session is blocked immediately
+    const checkoutNowMs = Date.now();
+    const cartRestaurantIds = Array.from(
+      new Set(
+        Object.keys(cart)
+          .filter((k) => (cart[k] || 0) > 0)
+          .map((k) => k.split('|')[0])
+          .filter(
+            (sid) =>
+              Boolean(sid) &&
+              sid !== 'grocery' &&
+              sid !== 'loose_grocery' &&
+              sid !== 'custom'
+          )
+      )
+    );
+
+    for (const rid of cartRestaurantIds) {
+      const rest = allRestaurants.find((r) => r.id === rid);
+      if (!rest || !rest.enabled) {
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? 'आपके कार्ट का एक रेस्टोरेंट अभी उपलब्ध नहीं है।'
+            : 'A restaurant in your cart is currently unavailable.'
+        );
+        return;
+      }
+      const liveStatusNow = resolveRestaurantScheduleStatus({
+        openTime: rest.openTime,
+        closeTime: rest.closeTime,
+        manualOverride: rest.manualOverride,
+        nowMs: checkoutNowMs,
+      });
+      if (!liveStatusNow.isOpen) {
+        const restLabel = shopName(rest);
+        const reopenText =
+          lang === 'hi'
+            ? liveStatusNow.nextOpenTimeTextHi
+            : liveStatusNow.nextOpenTimeTextEn;
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? `${restLabel} अभी बंद है (${reopenText})। ऑर्डर करने के लिए कृपया इसके आइटम हटाएँ।`
+            : `${restLabel} is currently CLOSED (${reopenText}). Please remove its items to place an order.`
+        );
+        return;
+      }
+    }
+
     const {
       url,
       summary,
@@ -897,7 +966,6 @@ export function Storefront({
       trimmedPhone,
       combinedLocation,
     } = buildWhatsAppPayload();
-    setOrderNotice('');
 
     if (user && summary) {
       setSendingOrder(true);
@@ -964,11 +1032,13 @@ export function Storefront({
         );
       } catch (err) {
         console.error('Failed to save order in Firestore:', err);
-        setOrderNotice(
+        setOrderErrorNotice(
           lang === 'hi'
-            ? 'WhatsApp खुल रहा है...'
-            : 'Opening WhatsApp...'
+            ? 'ऑर्डर पूरा नहीं हो सका। कृपया जांचें कि कार्ट में मौजूद रेस्टोरेंट अभी खुले हैं और सभी आइटम उपलब्ध हैं।'
+            : 'Order could not be placed. One or more restaurants in your cart may now be CLOSED under IST operating hours or an item is unavailable.'
         );
+        setSendingOrder(false);
+        return;
       } finally {
         setSendingOrder(false);
       }
@@ -2403,20 +2473,45 @@ export function Storefront({
                               {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
                             </span>
                           )}
-                          {!r.isOpen && (
-                            <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[11px] font-bold">
-                              {lang === 'hi' ? 'अभी बंद है' : 'Closed'}
-                            </span>
-                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${
+                              r.isOpen
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-red-100 text-red-700 border-red-300'
+                            }`}
+                          >
+                            {r.isOpen
+                              ? lang === 'hi'
+                                ? 'खुला है (OPEN)'
+                                : 'OPEN'
+                              : lang === 'hi'
+                              ? 'बंद है (CLOSED)'
+                              : 'CLOSED'}
+                          </span>
                         </div>
                         {r.description && (
                           <p className="text-xs text-[#666666] truncate mt-0.5">
                             {r.description}
                           </p>
                         )}
-                        <div className="text-sm text-[#666666] mt-0.5 tabular-nums">
-                          {r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}
+                        <div className="text-xs sm:text-sm text-[#666666] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                          <span>{r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#092C68]">
+                            <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
+                            <span>
+                              {lang === 'hi'
+                                ? r.scheduleStatus.scheduleLabelHi
+                                : r.scheduleStatus.scheduleLabelEn}
+                            </span>
+                          </span>
                         </div>
+                        {!r.isOpen && (
+                          <div className="text-xs font-bold text-red-700 mt-0.5 tabular-nums">
+                            {lang === 'hi'
+                              ? r.scheduleStatus.nextOpenTimeTextHi
+                              : r.scheduleStatus.nextOpenTimeTextEn}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <span
@@ -2534,13 +2629,94 @@ export function Storefront({
 
         {/* CLOSED RESTAURANT NOTICE BANNER */}
         {view.v === 'shop' && currentShop && currentShop.id !== 'grocery' && !currentShop.isOpen && (
-          <div className="mb-4 rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900 flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
-            <span className="font-semibold">
-              {lang === 'hi'
-                ? `${shopName(currentShop)} अभी अस्थायी रूप से बंद है और ऑर्डर स्वीकार नहीं कर रहा है।`
-                : `${shopName(currentShop)} is currently closed and not accepting orders right now.`}
-            </span>
+          <div className="mb-4 rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-bold">
+                {lang === 'hi'
+                  ? `${shopName(currentShop)} अभी बंद है (CLOSED) और ऑर्डर स्वीकार नहीं कर रहा है।`
+                  : `${shopName(currentShop)} is currently CLOSED and not accepting orders right now.`}
+              </div>
+              {currentShop.scheduleStatus && (
+                <div className="text-xs font-semibold text-red-800 tabular-nums">
+                  {lang === 'hi'
+                    ? `${currentShop.scheduleStatus.nextOpenTimeTextHi} · नियमित समय: ${currentShop.scheduleStatus.scheduleLabelHi}`
+                    : `${currentShop.scheduleStatus.nextOpenTimeTextEn} · Regular Hours: ${currentShop.scheduleStatus.scheduleLabelEn}`}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* DESKTOP RESTAURANT HEADER STATUS BAR */}
+        {view.v === 'shop' && currentShop && currentShop.id !== 'grocery' && (
+          <div className="hidden md:flex items-center justify-between gap-4 bg-white border border-[#EADFCB] rounded-2xl p-4 mb-5 shadow-sm">
+            <div className="flex items-center gap-3.5 min-w-0">
+              {currentShop.logo && !brokenImages[`dlogo_${currentShop.id}`] ? (
+                <img
+                  src={currentShop.logo}
+                  alt={shopName(currentShop)}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setBrokenImages((p) => ({ ...p, [`dlogo_${currentShop.id}`]: true }))
+                  }
+                  className="w-12 h-12 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] flex items-center justify-center shrink-0">
+                  <Utensils className="w-6 h-6" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="font-display font-extrabold text-xl text-[#092C68] truncate">
+                    {shopName(currentShop)}
+                  </h1>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
+                      currentShop.isOpen
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-red-100 text-red-700 border-red-300'
+                    }`}
+                  >
+                    {currentShop.isOpen
+                      ? lang === 'hi'
+                        ? 'खुला है (OPEN)'
+                        : 'OPEN'
+                      : lang === 'hi'
+                      ? 'बंद है (CLOSED)'
+                      : 'CLOSED'}
+                  </span>
+                </div>
+                {currentShop.description && (
+                  <p className="text-xs text-[#666666] truncate mt-0.5">
+                    {currentShop.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {currentShop.scheduleStatus && (
+              <div className="text-right shrink-0 space-y-0.5">
+                <div className="text-xs font-bold text-[#092C68] inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
+                  <span>
+                    {lang === 'hi'
+                      ? currentShop.scheduleStatus.scheduleLabelHi
+                      : currentShop.scheduleStatus.scheduleLabelEn}
+                  </span>
+                </div>
+                <div
+                  className={`text-[11px] font-semibold tabular-nums ${
+                    currentShop.isOpen ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  {lang === 'hi'
+                    ? currentShop.scheduleStatus.nextActionHi
+                    : currentShop.scheduleStatus.nextActionEn}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2600,21 +2776,31 @@ export function Storefront({
                         {shopName(currentShop)}
                       </h1>
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
                           currentShop.isOpen
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-red-100 text-red-700'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-red-100 text-red-700 border-red-300'
                         }`}
                       >
                         {currentShop.isOpen
                           ? lang === 'hi'
-                            ? 'खुला है'
-                            : 'Open'
+                            ? 'खुला है (OPEN)'
+                            : 'OPEN'
                           : lang === 'hi'
-                          ? 'बंद है'
-                          : 'Closed'}
+                          ? 'बंद है (CLOSED)'
+                          : 'CLOSED'}
                       </span>
                     </div>
+                    {currentShop.scheduleStatus && (
+                      <p className="text-[11px] font-bold text-[#092C68] mt-0.5 inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
+                        <span>
+                          {lang === 'hi'
+                            ? currentShop.scheduleStatus.scheduleLabelHi
+                            : currentShop.scheduleStatus.scheduleLabelEn}
+                        </span>
+                      </p>
+                    )}
                     {(currentShop.description || currentShop.address) && (
                       <p className="text-xs text-[#777777] truncate mt-0.5">
                         {currentShop.description || currentShop.address}
@@ -3902,22 +4088,38 @@ export function Storefront({
               <p className="mt-2 text-xs font-semibold text-[#3d7a3a]">{orderNotice}</p>
             )}
 
-            {unavailableCartKeys.length > 0 && (
-              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-2">
-                <p className="font-semibold">
-                  {lang === 'hi'
-                    ? 'आपके कार्ट में कुछ आइटम अभी आउट ऑफ स्टॉक हैं। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
-                    : 'Some items in your cart just went out of stock. Please remove them to continue.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={removeUnavailableFromCart}
-                  className="px-3 py-1.5 rounded-lg bg-red-700 text-white font-bold text-xs cursor-pointer"
-                >
-                  {lang === 'hi' ? 'आउट ऑफ स्टॉक आइटम हटाएँ' : 'Remove unavailable items'}
-                </button>
+            {orderErrorNotice && (
+              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-semibold text-red-800">
+                {orderErrorNotice}
               </div>
             )}
+
+            {unavailableCartKeys.length > 0 && (() => {
+              const hasClosedRestaurantItem = unavailableCartKeys.some((k) => {
+                const info = getItemInfo(k);
+                return info.shop.id !== 'grocery' && !info.shop.isOpen;
+              });
+              return (
+                <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-2">
+                  <p className="font-semibold">
+                    {hasClosedRestaurantItem
+                      ? lang === 'hi'
+                        ? 'आपके कार्ट में किसी ऐसे रेस्टोरेंट के आइटम हैं जो अभी बंद (CLOSED) है। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
+                        : 'Some items in your cart belong to a restaurant that is currently CLOSED. Please remove them to continue.'
+                      : lang === 'hi'
+                      ? 'आपके कार्ट में कुछ आइटम अभी आउट ऑफ स्टॉक हैं। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
+                      : 'Some items in your cart just went out of stock. Please remove them to continue.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={removeUnavailableFromCart}
+                    className="px-3 py-1.5 rounded-lg bg-red-700 text-white font-bold text-xs cursor-pointer"
+                  >
+                    {lang === 'hi' ? 'अनुपलब्ध आइटम हटाएँ' : 'Remove unavailable items'}
+                  </button>
+                </div>
+              );
+            })()}
 
             {!storeSettings.orderingEnabled && (
               <div className="mt-3 p-3 rounded-xl bg-[#FFF3E0] border border-[#FF8500] text-xs text-[#092C68]">

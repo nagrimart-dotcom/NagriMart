@@ -35,6 +35,19 @@ import {
   LooseUnit,
 } from '../data/looseGroceryData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  DEFAULT_RESTAURANT_CLOSE_MINUTES,
+  DEFAULT_RESTAURANT_CLOSE_TIME,
+  DEFAULT_RESTAURANT_OPEN_MINUTES,
+  DEFAULT_RESTAURANT_OPEN_TIME,
+  ManualOverrideMode,
+  normalizeHHMM,
+  normalizeManualOverride,
+  parseTimeToMinutes,
+  resolveRestaurantScheduleStatus,
+  RestaurantScheduleResolution,
+  validateRestaurantSchedule,
+} from '../utils/businessHours';
 import { useAuth } from './AuthContext';
 
 export interface AreaDeliveryRule {
@@ -157,6 +170,12 @@ export interface RestaurantDoc {
   phone?: string;
   address?: string;
   isOpen: boolean;
+  openTime?: string;
+  closeTime?: string;
+  openMinutes?: number;
+  closeMinutes?: number;
+  manualOverride?: ManualOverrideMode;
+  scheduleUpdatedAtMs?: number;
   enabled: boolean;
   deleted?: boolean;
   isCustom?: boolean;
@@ -219,6 +238,12 @@ export interface LiveRestaurant {
   phone?: string;
   address?: string;
   isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+  openMinutes: number;
+  closeMinutes: number;
+  manualOverride: ManualOverrideMode;
+  scheduleStatus: RestaurantScheduleResolution;
   enabled: boolean;
   deleted: boolean;
   isCustom: boolean;
@@ -551,9 +576,14 @@ interface StoreConfigContextValue {
   ) => Promise<void>;
   deleteLooseGroceryProduct: (productId: string, isCustom: boolean) => Promise<void>;
   resetLooseGroceryProduct: (productId: string) => Promise<void>;
-  // Restaurant CRUD
+  // Restaurant CRUD & Scheduling
   upsertRestaurant: (payload: UpsertRestaurantPayload) => Promise<string>;
   toggleRestaurantOpen: (restaurantId: string, isOpen: boolean) => Promise<void>;
+  setRestaurantManualOverride: (restaurantId: string, mode: ManualOverrideMode) => Promise<void>;
+  updateRestaurantSchedule: (
+    restaurantId: string,
+    payload: { openTime: string; closeTime: string }
+  ) => Promise<RestaurantScheduleResolution>;
   deleteRestaurant: (restaurantId: string, isCustom: boolean) => Promise<void>;
   // Restaurant Food CRUD
   upsertRestaurantFood: (payload: UpsertRestaurantFoodPayload) => Promise<string>;
@@ -592,6 +622,25 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [storeSettings, setStoreSettings] =
     useState<StoreSettingsState>(DEFAULT_STORE_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [istNowMs, setIstNowMs] = useState<number>(() => Date.now());
+
+  // Keep IST schedule clock synced continuously (15s interval + window focus/visibility)
+  useEffect(() => {
+    const syncClock = () => setIstNowMs(Date.now());
+    const timer = window.setInterval(syncClock, 15000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    window.addEventListener('focus', syncClock);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncClock);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const unsubProducts = onSnapshot(
@@ -712,6 +761,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               d.subscriptionExpiresAt && typeof d.subscriptionExpiresAt.toMillis === 'function'
                 ? d.subscriptionExpiresAt.toMillis()
                 : undefined;
+            const scheduleUpdatedAtMs =
+              d.scheduleUpdatedAt && typeof d.scheduleUpdatedAt.toMillis === 'function'
+                ? d.scheduleUpdatedAt.toMillis()
+                : undefined;
             next[docSnap.id] = {
               restaurantId: docSnap.id,
               name: d.name,
@@ -722,6 +775,29 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               phone: typeof d.phone === 'string' ? d.phone : undefined,
               address: typeof d.address === 'string' ? d.address : undefined,
               isOpen: d.isOpen,
+              openTime:
+                typeof d.openTime === 'string'
+                  ? normalizeHHMM(d.openTime, DEFAULT_RESTAURANT_OPEN_TIME)
+                  : undefined,
+              closeTime:
+                typeof d.closeTime === 'string'
+                  ? normalizeHHMM(d.closeTime, DEFAULT_RESTAURANT_CLOSE_TIME)
+                  : undefined,
+              openMinutes:
+                typeof d.openMinutes === 'number' && Number.isFinite(d.openMinutes)
+                  ? d.openMinutes
+                  : undefined,
+              closeMinutes:
+                typeof d.closeMinutes === 'number' && Number.isFinite(d.closeMinutes)
+                  ? d.closeMinutes
+                  : undefined,
+              manualOverride:
+                d.manualOverride === 'auto' ||
+                d.manualOverride === 'open' ||
+                d.manualOverride === 'closed'
+                  ? d.manualOverride
+                  : undefined,
+              scheduleUpdatedAtMs,
               enabled: d.enabled,
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
@@ -1338,6 +1414,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         base.photos,
         base.catImg
       );
+      const scheduleStatus = resolveRestaurantScheduleStatus({
+        openTime: ov?.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: ov?.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+        manualOverride: ov?.manualOverride || 'auto',
+        nowMs: istNowMs,
+      });
 
       results.push({
         id: base.id,
@@ -1351,7 +1433,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         coverImageUrl: ov?.coverImageUrl,
         phone: ov?.phone,
         address: ov?.address,
-        isOpen: ov ? ov.isOpen : true,
+        isOpen: scheduleStatus.isOpen,
+        openTime: scheduleStatus.openTime,
+        closeTime: scheduleStatus.closeTime,
+        openMinutes: scheduleStatus.openMinutes,
+        closeMinutes: scheduleStatus.closeMinutes,
+        manualOverride: scheduleStatus.manualOverride,
+        scheduleStatus,
         enabled: ov ? ov.enabled : true,
         deleted: false,
         isCustom: false,
@@ -1370,6 +1458,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     for (const ov of Object.values(restaurantDocs)) {
       if (seenRestIds.has(ov.restaurantId) || ov.deleted) continue;
       const built = buildMenuForRestaurant(ov.restaurantId, [], {}, {});
+      const scheduleStatus = resolveRestaurantScheduleStatus({
+        openTime: ov.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: ov.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+        manualOverride: ov.manualOverride || 'auto',
+        nowMs: istNowMs,
+      });
+
       results.push({
         id: ov.restaurantId,
         name: ov.name,
@@ -1379,7 +1474,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         coverImageUrl: ov.coverImageUrl,
         phone: ov.phone,
         address: ov.address,
-        isOpen: ov.isOpen,
+        isOpen: scheduleStatus.isOpen,
+        openTime: scheduleStatus.openTime,
+        closeTime: scheduleStatus.closeTime,
+        openMinutes: scheduleStatus.openMinutes,
+        closeMinutes: scheduleStatus.closeMinutes,
+        manualOverride: scheduleStatus.manualOverride,
+        scheduleStatus,
         enabled: ov.enabled,
         deleted: false,
         isCustom: true,
@@ -1397,7 +1498,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     results.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     return results;
-  }, [restaurantDocs, foodDocs, categoryDocs]);
+  }, [restaurantDocs, foodDocs, categoryDocs, istNowMs]);
 
   const liveRestaurants = useMemo<LiveRestaurant[]>(() => {
     return allRestaurants.filter((r) => r.enabled);
@@ -1857,6 +1958,17 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const existingOv = restaurantDocs[cleanId];
     const existingLive = allRestaurants.find((r) => r.id === cleanId);
     const docPath = `restaurants/${cleanId}`;
+    const preservedOpenTime = existingOv?.openTime || existingLive?.openTime || DEFAULT_RESTAURANT_OPEN_TIME;
+    const preservedCloseTime = existingOv?.closeTime || existingLive?.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME;
+    const preservedOpenMin =
+      existingOv?.openMinutes ?? existingLive?.openMinutes ?? parseTimeToMinutes(preservedOpenTime, DEFAULT_RESTAURANT_OPEN_MINUTES);
+    const preservedCloseMin =
+      existingOv?.closeMinutes ?? existingLive?.closeMinutes ?? parseTimeToMinutes(preservedCloseTime, DEFAULT_RESTAURANT_CLOSE_MINUTES);
+    const autoCheck = resolveRestaurantScheduleStatus({
+      openTime: preservedOpenTime,
+      closeTime: preservedCloseTime,
+      manualOverride: 'auto',
+    });
 
     if (!isSuperAdmin) {
       try {
@@ -1871,7 +1983,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             updatedAt: serverTimestamp(),
           };
           if (ownerCanToggleOpen) {
-            ownerPatch.isOpen = Boolean(payload.isOpen);
+            const desiredOpen = Boolean(payload.isOpen);
+            ownerPatch.isOpen = desiredOpen;
+            ownerPatch.manualOverride =
+              desiredOpen === autoCheck.withinOperatingHours
+                ? 'auto'
+                : desiredOpen
+                ? 'open'
+                : 'closed';
           }
           if (payload.hasExplicitLogoUrl) {
             ownerPatch.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
@@ -1881,6 +2000,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           }
           await updateDoc(doc(db, 'restaurants', cleanId), ownerPatch);
         } else {
+          const desiredOpen = ownerCanToggleOpen
+            ? Boolean(payload.isOpen)
+            : autoCheck.withinOperatingHours;
           const ownerCreateRecord: Record<string, unknown> = {
             restaurantId: cleanId,
             name: payload.name.trim().slice(0, 100) || existingLive?.name || 'Restaurant',
@@ -1888,9 +2010,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             description: (payload.description || '').trim().slice(0, 300),
             phone: (payload.phone || '').trim().slice(0, 25),
             address: (payload.address || '').trim().slice(0, 200),
-            isOpen: ownerCanToggleOpen
-              ? Boolean(payload.isOpen)
-              : existingLive?.isOpen ?? true,
+            isOpen: desiredOpen,
+            openTime: preservedOpenTime,
+            closeTime: preservedCloseTime,
+            openMinutes: preservedOpenMin,
+            closeMinutes: preservedCloseMin,
+            manualOverride: ownerCanToggleOpen
+              ? desiredOpen === autoCheck.withinOperatingHours
+                ? 'auto'
+                : desiredOpen
+                ? 'open'
+                : 'closed'
+              : 'auto',
             enabled: existingLive?.enabled ?? true,
             deleted: false,
             isCustom: existingLive?.isCustom ?? false,
@@ -1912,6 +2043,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       }
     }
 
+    const desiredOpen = Boolean(payload.isOpen);
+    const nextOverride: ManualOverrideMode =
+      existingOv?.manualOverride === undefined && desiredOpen === existingLive?.isOpen
+        ? 'auto'
+        : desiredOpen === autoCheck.withinOperatingHours
+        ? 'auto'
+        : desiredOpen
+        ? 'open'
+        : 'closed';
+
     const record: Record<string, unknown> = {
       restaurantId: cleanId,
       name: payload.name.trim().slice(0, 100) || 'Restaurant',
@@ -1919,7 +2060,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       description: (payload.description || '').trim().slice(0, 300),
       phone: (payload.phone || '').trim().slice(0, 25),
       address: (payload.address || '').trim().slice(0, 200),
-      isOpen: Boolean(payload.isOpen),
+      isOpen: desiredOpen,
+      openTime: preservedOpenTime,
+      closeTime: preservedCloseTime,
+      openMinutes: preservedOpenMin,
+      closeMinutes: preservedCloseMin,
+      manualOverride: isNew ? (desiredOpen ? 'auto' : 'closed') : nextOverride,
       enabled: Boolean(payload.enabled),
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
@@ -1963,29 +2109,52 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const toggleRestaurantOpen = async (restaurantId: string, isOpen: boolean) => {
+  const setRestaurantManualOverride = async (
+    restaurantId: string,
+    mode: ManualOverrideMode
+  ) => {
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
     requireRestaurantToggleAccess(cleanId);
     const existing = allRestaurants.find((r) => r.id === cleanId);
     if (!existing) throw new Error('Restaurant not found.');
-    const docPath = `restaurants/${cleanId}`;
+    const existingOv = restaurantDocs[cleanId];
+    const cleanMode = normalizeManualOverride(mode);
+    const openTime = existingOv?.openTime || existing.openTime || DEFAULT_RESTAURANT_OPEN_TIME;
+    const closeTime = existingOv?.closeTime || existing.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME;
+    const openMinutes =
+      existingOv?.openMinutes ?? existing.openMinutes ?? DEFAULT_RESTAURANT_OPEN_MINUTES;
+    const closeMinutes =
+      existingOv?.closeMinutes ?? existing.closeMinutes ?? DEFAULT_RESTAURANT_CLOSE_MINUTES;
 
+    const now = Date.now();
+    const resolved = resolveRestaurantScheduleStatus({
+      openTime,
+      closeTime,
+      manualOverride: cleanMode,
+      nowMs: now,
+    });
+    setIstNowMs(now);
+
+    const docPath = `restaurants/${cleanId}`;
     try {
-      if (restaurantDocs[cleanId]) {
+      if (existingOv) {
         await updateDoc(doc(db, 'restaurants', cleanId), {
-          isOpen: Boolean(isOpen),
+          isOpen: resolved.isOpen,
+          manualOverride: cleanMode,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
       } else {
-        if (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId === cleanId)) {
-          requireSuperAdmin();
-        }
         await setDoc(doc(db, 'restaurants', cleanId), {
           restaurantId: cleanId,
           name: existing.name.slice(0, 100),
           nameHi: (existing.nameHi || '').slice(0, 100),
-          isOpen: Boolean(isOpen),
+          isOpen: resolved.isOpen,
+          openTime,
+          closeTime,
+          openMinutes,
+          closeMinutes,
+          manualOverride: cleanMode,
           enabled: existing.enabled,
           deleted: false,
           isCustom: existing.isCustom,
@@ -1996,6 +2165,92 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
+    }
+  };
+
+  const toggleRestaurantOpen = async (restaurantId: string, isOpen: boolean) => {
+    const cleanId = sanitizeFirestoreId(restaurantId, 64);
+    requireRestaurantToggleAccess(cleanId);
+    const existing = allRestaurants.find((r) => r.id === cleanId);
+    if (!existing) throw new Error('Restaurant not found.');
+
+    const autoCheck = resolveRestaurantScheduleStatus({
+      openTime: existing.openTime,
+      closeTime: existing.closeTime,
+      manualOverride: 'auto',
+      nowMs: Date.now(),
+    });
+    const nextMode: ManualOverrideMode =
+      Boolean(isOpen) === autoCheck.withinOperatingHours
+        ? 'auto'
+        : isOpen
+        ? 'open'
+        : 'closed';
+    await setRestaurantManualOverride(cleanId, nextMode);
+  };
+
+  const updateRestaurantSchedule = async (
+    restaurantId: string,
+    payload: { openTime: string; closeTime: string }
+  ): Promise<RestaurantScheduleResolution> => {
+    const cleanId = sanitizeFirestoreId(restaurantId, 64);
+    requireRestaurantManageAccess(cleanId);
+    const existing = allRestaurants.find((r) => r.id === cleanId);
+    if (!existing) throw new Error('Restaurant not found.');
+
+    const validation = validateRestaurantSchedule(payload.openTime, payload.closeTime);
+    if (!validation.valid) {
+      throw new Error(validation.errorEn || 'Closing time must be later than opening time.');
+    }
+
+    const now = Date.now();
+    // Recalculate OPEN/CLOSED immediately against IST schedule (clears stale override)
+    const resolved = resolveRestaurantScheduleStatus({
+      openTime: validation.openTime,
+      closeTime: validation.closeTime,
+      manualOverride: 'auto',
+      nowMs: now,
+    });
+    setIstNowMs(now);
+
+    const docPath = `restaurants/${cleanId}`;
+    try {
+      if (restaurantDocs[cleanId]) {
+        await updateDoc(doc(db, 'restaurants', cleanId), {
+          openTime: validation.openTime,
+          closeTime: validation.closeTime,
+          openMinutes: validation.openMinutes,
+          closeMinutes: validation.closeMinutes,
+          manualOverride: 'auto',
+          isOpen: resolved.isOpen,
+          scheduleUpdatedAt: serverTimestamp(),
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'restaurants', cleanId), {
+          restaurantId: cleanId,
+          name: existing.name.slice(0, 100),
+          nameHi: (existing.nameHi || '').slice(0, 100),
+          isOpen: resolved.isOpen,
+          openTime: validation.openTime,
+          closeTime: validation.closeTime,
+          openMinutes: validation.openMinutes,
+          closeMinutes: validation.closeMinutes,
+          manualOverride: 'auto',
+          scheduleUpdatedAt: serverTimestamp(),
+          enabled: existing.enabled,
+          deleted: false,
+          isCustom: existing.isCustom,
+          sortOrder: existing.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return resolved;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+      throw err;
     }
   };
 
@@ -2031,6 +2286,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     if (!user) throw new Error('Unauthorized: Sign-in required.');
     const cleanRestId = sanitizeFirestoreId(payload.restaurantId, 64);
     requireRestaurantManageAccess(cleanRestId);
+
     const cleanItemId = payload.itemId
       ? sanitizeFirestoreId(payload.itemId, 64)
       : `d_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -2039,6 +2295,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       : sanitizeFirestoreId(`${cleanRestId}_${cleanItemId}`, 80);
 
     const existingOv = foodDocs[cleanDocId];
+    if (!isSuperAdmin && (!payload.foodDocId || !payload.itemId || (!existingOv && payload.isCustom))) {
+      throw new Error('Unauthorized: Only Super Admin can add new products.');
+    }
     if (existingOv && existingOv.restaurantId !== cleanRestId) {
       throw new Error('Unauthorized: Food item belongs to another restaurant.');
     }
@@ -2057,6 +2316,62 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       payload.halfPrice > 0
         ? Math.round(Number(payload.halfPrice) * 100) / 100
         : 0;
+    const cleanQty =
+      payload.stockQty !== undefined && Number.isFinite(payload.stockQty)
+        ? Math.max(0, Math.min(100000, Math.round(payload.stockQty)))
+        : undefined;
+
+    if (!isSuperAdmin) {
+      try {
+        if (existingOv) {
+          await updateDoc(doc(db, 'restaurantFoods', cleanDocId), {
+            name: payload.name.trim().slice(0, 120) || existingOv.name,
+            nameHi: (payload.nameHi || '').trim().slice(0, 120),
+            description: (payload.description || '').trim().slice(0, 300),
+            price: cleanPrice,
+            halfPrice: cleanHalf,
+            discountPrice: cleanDiscount,
+            available: Boolean(payload.available),
+            ...(cleanQty !== undefined ? { stockQty: cleanQty } : {}),
+            updatedByUid: user.uid,
+            updatedAt: serverTimestamp(),
+          });
+          return cleanDocId;
+        }
+
+        // First-time edit on a built-in seed menu dish (never creates custom products or images)
+        const seedItem = getFoodItemState(cleanRestId, cleanItemId);
+        if (!seedItem || seedItem.isCustom || !['fv', 'sw'].includes(cleanRestId)) {
+          throw new Error('Unauthorized: Only Super Admin can add new products.');
+        }
+
+        await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
+          foodDocId: cleanDocId,
+          restaurantId: cleanRestId,
+          itemId: String(seedItem.id),
+          name: payload.name.trim().slice(0, 120) || seedItem.n.slice(0, 120),
+          nameHi: (payload.nameHi || '').trim().slice(0, 120),
+          description: (payload.description || '').trim().slice(0, 300),
+          category: seedItem.rawCategory.slice(0, 80) || 'Specials',
+          price: cleanPrice,
+          halfPrice: cleanHalf,
+          discountPrice: cleanDiscount,
+          ...(seedItem.u ? { unit: seedItem.u.slice(0, 40) } : {}),
+          available: Boolean(payload.available),
+          ...(cleanQty !== undefined ? { stockQty: cleanQty } : {}),
+          enabled: true,
+          deleted: false,
+          needsPriceReview: Boolean(seedItem.needsPriceReview),
+          ...(seedItem.priceNote ? { priceNote: seedItem.priceNote.slice(0, 160) } : {}),
+          isCustom: false,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+        return cleanDocId;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, docPath);
+      }
+    }
 
     const record: Record<string, unknown> = {
       foodDocId: cleanDocId,
@@ -2080,8 +2395,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       updatedAt: serverTimestamp(),
     };
 
-    if (payload.stockQty !== undefined && Number.isFinite(payload.stockQty)) {
-      record.stockQty = Math.max(0, Math.min(100000, Math.round(payload.stockQty)));
+    if (cleanQty !== undefined) {
+      record.stockQty = cleanQty;
     }
     if (payload.hasExplicitImageUrl) {
       record.imageUrl = (payload.imageUrl || '').trim().slice(0, 1000);
@@ -2125,6 +2440,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         if (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId === item.restaurantId)) {
           requireSuperAdmin();
         }
+        if (!isSuperAdmin && (item.isCustom || !['fv', 'sw'].includes(item.restaurantId))) {
+          throw new Error('Unauthorized: Only Super Admin can initialize custom dish records.');
+        }
         await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
           foodDocId: cleanDocId,
           restaurantId: item.restaurantId,
@@ -2139,11 +2457,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ...(stockQty !== undefined && Number.isFinite(stockQty)
             ? { stockQty: Math.max(0, Math.min(100000, Math.round(stockQty))) }
             : {}),
-          enabled: item.enabled,
+          enabled: isSuperAdmin ? item.enabled : true,
           deleted: false,
           needsPriceReview: Boolean(item.needsPriceReview),
           priceNote: (item.priceNote || '').slice(0, 160),
-          isCustom: item.isCustom,
+          isCustom: isSuperAdmin ? item.isCustom : false,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
@@ -2154,17 +2472,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const deleteRestaurantFood = async (foodDocId: string, isCustom: boolean) => {
-    if (!user) throw new Error('Unauthorized: Sign-in required.');
+    requireSuperAdmin();
     const cleanDocId = sanitizeFirestoreId(foodDocId, 80);
     const rest = allRestaurants.find((r) => r.allMenu.some((m) => m.foodDocId === cleanDocId));
     const item = rest?.allMenu.find((m) => m.foodDocId === cleanDocId);
     const resolvedRestId = foodDocs[cleanDocId]?.restaurantId || item?.restaurantId || cleanDocId.split('_')[0] || '';
-    if (!isSuperAdmin) {
-      if (!resolvedRestId) {
-        throw new Error('Unauthorized: Invalid restaurant food reference.');
-      }
-      requireRestaurantManageAccess(resolvedRestId);
-    }
     const docPath = `restaurantFoods/${cleanDocId}`;
     try {
       if (isCustom) {
@@ -2181,7 +2493,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           enabled: false,
           deleted: true,
           isCustom: false,
-          updatedByUid: user.uid,
+          updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
       }
@@ -2190,19 +2502,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  // Category CRUD
+  // Category CRUD (Strictly Super Admin only)
   const upsertCategory = async (payload: UpsertCategoryPayload): Promise<string> => {
-    if (!user) throw new Error('Unauthorized: Sign-in required.');
+    requireSuperAdmin();
     const source = payload.sourceName.trim().slice(0, 80);
     const cleanRestId = payload.restaurantId
       ? sanitizeFirestoreId(payload.restaurantId, 64)
       : undefined;
-    if (!isSuperAdmin) {
-      if (payload.scope !== 'restaurant' || !cleanRestId) {
-        throw new Error('Unauthorized: Restaurant owners can only manage their own restaurant categories.');
-      }
-      requireRestaurantManageAccess(cleanRestId);
-    }
     const cleanCatId = payload.categoryId
       ? sanitizeFirestoreId(payload.categoryId, 80)
       : makeCategoryDocId(payload.scope, cleanRestId, source || payload.name);
@@ -2219,7 +2525,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       enabled: Boolean(payload.enabled),
       deleted: false,
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 50))),
-      updatedByUid: user.uid,
+      updatedByUid: user!.uid,
       updatedAt: serverTimestamp(),
     };
 
@@ -2238,13 +2544,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const deleteCategory = async (category: LiveCategoryItem) => {
-    if (!user) throw new Error('Unauthorized: Sign-in required.');
-    if (!isSuperAdmin) {
-      if (category.scope !== 'restaurant' || !category.restaurantId) {
-        throw new Error('Unauthorized: Restaurant owners can only delete their own restaurant categories.');
-      }
-      requireRestaurantManageAccess(category.restaurantId);
-    }
+    requireSuperAdmin();
     const cleanCatId = sanitizeFirestoreId(category.categoryId, 80);
     const docPath = `categories/${cleanCatId}`;
     try {
@@ -2259,7 +2559,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           name: category.name.slice(0, 80),
           enabled: false,
           deleted: true,
-          updatedByUid: user.uid,
+          updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
       }
@@ -2430,6 +2730,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         resetLooseGroceryProduct,
         upsertRestaurant,
         toggleRestaurantOpen,
+        setRestaurantManualOverride,
+        updateRestaurantSchedule,
         deleteRestaurant,
         upsertRestaurantFood,
         toggleFoodStock,

@@ -97,6 +97,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
   const [editBannerImage, setEditBannerImage] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
   const [editApprovalStatus, setEditApprovalStatus] = useState<AdApprovalStatus>('approved');
+  const [editSlotIndex, setEditSlotIndex] = useState<string>('');
+  const [editSource, setEditSource] = useState<'subscription_slot' | 'manual_ad' | 'request_ad'>('manual_ad');
 
   // Create Manual Ad Form state
   const [manualRestId, setManualRestId] = useState<string>(() => allRestaurants[0]?.id || '');
@@ -106,6 +108,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
   const [manualShowTF, setManualShowTF] = useState(false);
   const [manualShowFR, setManualShowFR] = useState(false);
   const [manualShowHB, setManualShowHB] = useState(false);
+  const [manualSlotIndex, setManualSlotIndex] = useState<string>('');
+  const [manualSource, setManualSource] = useState<'subscription_slot' | 'manual_ad'>('manual_ad');
   const [manualHeadline, setManualHeadline] = useState('');
   const [manualSubcopy, setManualSubcopy] = useState('');
   const [manualBannerUrl, setManualBannerUrl] = useState('');
@@ -332,6 +336,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
     setEditBannerImage(ad.bannerImageUrl || '');
     setEditIsActive(ad.isActive);
     setEditApprovalStatus(ad.approvalStatus);
+    setEditSlotIndex(ad.slotIndex ? String(ad.slotIndex) : '');
+    setEditSource(ad.source || 'manual_ad');
   };
 
   const handleSaveEditModal = async (e: React.FormEvent) => {
@@ -345,6 +351,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
         startMs + 3600_000,
         fromLocalDateTimeInput(editEndStr, editingAd.expiresAtMs || startMs + 86_400_000)
       );
+      const parsedSlot = editSlotIndex ? Math.max(1, Math.min(50, Math.round(Number(editSlotIndex)))) : null;
       await updateSponsoredAdAdmin({
         adId: editingAd.adId,
         placement: editPlacement,
@@ -353,6 +360,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
         showInFeaturedRestaurant:
           editShowFeaturedRestaurant || editPlacement === 'featured_restaurant',
         showInHomepageBanner: editShowHomepageBanner || editPlacement === 'homepage_banner',
+        slotIndex: parsedSlot,
+        source: editSource,
         approvalStatus: editApprovalStatus,
         isActive: editIsActive,
         startAtMs: startMs,
@@ -406,6 +415,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       );
       const days = Math.max(1, Math.round((endMs - startMs) / 86_400_000));
 
+      const parsedManualSlot = manualSlotIndex
+        ? Math.max(1, Math.min(50, Math.round(Number(manualSlotIndex))))
+        : undefined;
+
       await createManualSponsoredAd({
         restaurantId: selectedManualRestaurant.id,
         restaurantName: selectedManualRestaurant.name,
@@ -430,6 +443,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
         showInTopFood: manualShowTF || manualPlacement === 'top_food',
         showInFeaturedRestaurant: manualShowFR || manualPlacement === 'featured_restaurant',
         showInHomepageBanner: manualShowHB || manualPlacement === 'homepage_banner',
+        slotIndex: parsedManualSlot,
+        source: manualSource === 'subscription_slot' && parsedManualSlot ? 'subscription_slot' : 'manual_ad',
         durationDays: days,
         price: Number(manualPrice) || 0,
         paymentStatus: manualPaymentStatus,
@@ -447,6 +462,8 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       setManualSubcopy('');
       setManualBannerUrl('');
       setManualPaymentNote('');
+      setManualSlotIndex('');
+      setManualSource('manual_ad');
       setSubTab('ads');
     } catch {
       setFeedback({
@@ -669,6 +686,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                                 ? 'एडमिन विज्ञापन'
                                 : 'Admin Created'}
                             </span>
+                            {ad.source !== 'subscription_slot' && typeof ad.slotIndex === 'number' && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-white text-[10px] font-extrabold tabular-nums">
+                                {lang === 'hi' ? `स्लॉट #${ad.slotIndex}` : `Slot #${ad.slotIndex}`}
+                              </span>
+                            )}
                             {billing && (
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
@@ -990,6 +1012,52 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   <option key={String(item.id)} value={String(item.id)}>
                     {lang === 'hi' ? item.nh || item.n : item.n} (₹
                     {item.h ? `${item.h}/${item.f}` : item.f ?? '--'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Slot / Position Assignment (Super Admin Exclusive) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'प्रायोजन प्रकार' : 'Sponsorship Mode'}
+              </label>
+              <select
+                value={manualSource}
+                onChange={(e) => {
+                  const nextSrc = e.target.value as 'subscription_slot' | 'manual_ad';
+                  setManualSource(nextSrc);
+                  if (nextSrc === 'subscription_slot' && !manualSlotIndex) {
+                    setManualSlotIndex('1');
+                  }
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+              >
+                <option value="manual_ad">
+                  {lang === 'hi' ? 'मैन्युअल प्रायोजित उत्पाद' : 'Manual Sponsored Placement'}
+                </option>
+                <option value="subscription_slot">
+                  {lang === 'hi' ? 'रेस्टोरेंट सदस्यता स्लॉट असाइन करें' : 'Assign Restaurant Subscription Slot'}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#092C68] mb-1">
+                {lang === 'hi' ? 'स्लॉट / पोजीशन (वैकल्पिक)' : 'Slot / Position'}
+              </label>
+              <select
+                value={manualSlotIndex}
+                onChange={(e) => setManualSlotIndex(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+              >
+                {manualSource !== 'subscription_slot' && (
+                  <option value="">{lang === 'hi' ? '-- कोई स्लॉट नंबर नहीं --' : '-- No Specific Slot --'}</option>
+                )}
+                {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => (
+                  <option key={n} value={String(n)}>
+                    {lang === 'hi' ? `स्लॉट #${n}` : `Slot #${n}`}
                   </option>
                 ))}
               </select>
@@ -1532,7 +1600,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#092C68] mb-1">
                   {lang === 'hi' ? 'स्वीकृति स्थिति' : 'Approval Status'}
@@ -1545,6 +1613,41 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   <option value="pending">Pending</option>
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'स्लॉट / पोजीशन' : 'Slot / Position'}
+                </label>
+                <select
+                  value={editSlotIndex}
+                  onChange={(e) => setEditSlotIndex(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                >
+                  <option value="">{lang === 'hi' ? 'कोई स्लॉट नहीं' : 'Unassigned'}</option>
+                  {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => (
+                    <option key={n} value={String(n)}>
+                      Slot #{n}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  {lang === 'hi' ? 'स्रोत प्रकार' : 'Ad Source'}
+                </label>
+                <select
+                  value={editSource}
+                  onChange={(e) =>
+                    setEditSource(
+                      e.target.value as 'subscription_slot' | 'manual_ad' | 'request_ad'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                >
+                  <option value="manual_ad">Manual Ad</option>
+                  <option value="subscription_slot">Subscription Slot</option>
+                  <option value="request_ad">Request Ad</option>
                 </select>
               </div>
               <div className="flex items-end pb-2">

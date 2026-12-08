@@ -1,0 +1,23 @@
+{
+  "name": "Nagri Mart",
+  "short_name": "Nagri Mart",
+  "description": "Nagri Mart – Order food from local restaurants and groceries directly on WhatsApp.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF7E9",
+  "theme_color": "#FF8500",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

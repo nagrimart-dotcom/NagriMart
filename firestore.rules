@@ -102,6 +102,67 @@ service cloud.firestore {
         && adminDocData().canViewOrders == true;
     }
 
+    function istNow() {
+      return request.time + duration.value(330, 'm');
+    }
+
+    function istMinutesNow() {
+      return istNow().hours() * 60 + istNow().minutes();
+    }
+
+    function isValidScheduleTimePair(data) {
+      return (!('openTime' in data) || (data.openTime is string && data.openTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('closeTime' in data) || (data.closeTime is string && data.closeTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('openMinutes' in data) || (data.openMinutes is int && data.openMinutes >= 0 && data.openMinutes <= 1438))
+        && (!('closeMinutes' in data) || (data.closeMinutes is int && data.closeMinutes >= 1 && data.closeMinutes <= 1439))
+        && (!('openMinutes' in data) || !('closeMinutes' in data) || data.closeMinutes > data.openMinutes)
+        && ('openMinutes' in data) == ('closeMinutes' in data)
+        && ('openTime' in data) == ('closeTime' in data)
+        && (!('manualOverride' in data) || data.manualOverride in ['auto', 'open', 'closed'])
+        && (!('scheduleUpdatedAt' in data) || data.scheduleUpdatedAt is timestamp);
+    }
+
+    function restaurantDocData(restId) {
+      return get(/databases/$(database)/documents/restaurants/$(restId)).data;
+    }
+
+    function isRestaurantScheduleOpenNow(data) {
+      return (!('enabled' in data) || data.enabled == true)
+        && (!('deleted' in data) || data.deleted != true)
+        && (
+          (('manualOverride' in data) && data.manualOverride == 'open')
+          || (
+            (!('manualOverride' in data) || data.manualOverride == 'auto')
+            && (
+              ('openMinutes' in data && 'closeMinutes' in data && data.openMinutes is int && data.closeMinutes is int)
+                ? (istMinutesNow() >= data.openMinutes && istMinutesNow() < data.closeMinutes)
+                : (istMinutesNow() >= 720 && istMinutesNow() < 1320)
+            )
+          )
+        );
+    }
+
+    function isRestaurantServerOpen(restId) {
+      return isValidId(restId)
+        && (
+          !exists(/databases/$(database)/documents/restaurants/$(restId))
+            ? (istMinutesNow() >= 720 && istMinutesNow() < 1320)
+            : isRestaurantScheduleOpenNow(restaurantDocData(restId))
+        );
+    }
+
+    function allOrderRestaurantsOpen(data) {
+      return !('restaurantIds' in data)
+        || data.restaurantIds.size() == 0
+        || (
+          data.restaurantIds.size() <= 4
+          && (data.restaurantIds.size() < 1 || isRestaurantServerOpen(data.restaurantIds[0]))
+          && (data.restaurantIds.size() < 2 || isRestaurantServerOpen(data.restaurantIds[1]))
+          && (data.restaurantIds.size() < 3 || isRestaurantServerOpen(data.restaurantIds[2]))
+          && (data.restaurantIds.size() < 4 || isRestaurantServerOpen(data.restaurantIds[3]))
+        );
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredLang', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -348,7 +409,9 @@ service cloud.firestore {
       return data.keys().hasAll(['restaurantId', 'name', 'isOpen', 'enabled', 'updatedByUid', 'updatedAt'])
         && data.keys().hasOnly([
           'restaurantId', 'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
-          'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
+          'closeMinutes', 'manualOverride', 'scheduleUpdatedAt',
+          'enabled', 'deleted', 'isCustom', 'sortOrder',
           'ownerEmail', 'ownerUserId',
           'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
           'subscriptionAllowedSlots', 'freeTrialUsed',
@@ -368,6 +431,7 @@ service cloud.firestore {
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
         && (!('address' in data) || (data.address is string && data.address.size() <= 200))
         && data.isOpen is bool
+        && isValidScheduleTimePair(data)
         && data.enabled is bool
         && (!('deleted' in data) || data.deleted is bool)
         && (!('isCustom' in data) || data.isCustom is bool)
@@ -981,7 +1045,8 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().status == 'sent_to_whatsapp'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && allOrderRestaurantsOpen(incoming());
       allow update: if isValidId(orderId)
         && isSignedIn()
         && isValidOrder(incoming())
@@ -1104,6 +1169,7 @@ service cloud.firestore {
             isRestaurantPartner(restaurantId)
             && incoming().enabled == true
             && (!('deleted' in incoming()) || incoming().deleted == false)
+            && (canOwnerToggleOpen(restaurantId) || !('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
             && !('ownerEmail' in incoming())
             && !('ownerUserId' in incoming())
             && !('subscriptionStatus' in incoming())
@@ -1120,22 +1186,32 @@ service cloud.firestore {
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
-            'phone', 'address', 'isOpen', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+            'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
+            'closeMinutes', 'manualOverride', 'scheduleUpdatedAt',
+            'enabled', 'deleted', 'isCustom', 'sortOrder',
             'ownerEmail', 'ownerUserId',
             'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
             'subscriptionAllowedSlots', 'freeTrialUsed',
             'updatedByUid', 'updatedAt'
           ]))
-          || (isRestaurantPartner(restaurantId) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
-            'phone', 'address', 'updatedByUid', 'updatedAt'
-          ]))
-          || (canOwnerToggleOpen(restaurantId) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
-            'phone', 'address', 'isOpen', 'updatedByUid', 'updatedAt'
-          ]))
+          || (
+            isRestaurantPartner(restaurantId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
+              'phone', 'address', 'openTime', 'closeTime', 'openMinutes',
+              'closeMinutes', 'manualOverride', 'isOpen', 'scheduleUpdatedAt',
+              'updatedByUid', 'updatedAt'
+            ])
+            && (
+              canOwnerToggleOpen(restaurantId)
+              || (
+                (!('manualOverride' in incoming().diff(existing()).affectedKeys()) || incoming().manualOverride == 'auto')
+                && (!('isOpen' in incoming().diff(existing()).affectedKeys()) || ('openTime' in incoming().diff(existing()).affectedKeys()))
+              )
+            )
+          )
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'isOpen', 'updatedByUid', 'updatedAt'
+            'isOpen', 'manualOverride', 'updatedByUid', 'updatedAt'
           ]))
         );
       allow delete: if isValidId(restaurantId) && isSuperAdmin();
@@ -1150,8 +1226,17 @@ service cloud.firestore {
           isSuperAdmin()
           || (
             isRestaurantPartner(incoming().restaurantId)
+            && incoming().restaurantId in ['fv', 'sw']
+            && (!('isCustom' in incoming()) || incoming().isCustom == false)
             && (!('deleted' in incoming()) || incoming().deleted == false)
-            && foodDocId.matches('^' + incoming().restaurantId + '_.*')
+            && incoming().enabled == true
+            && !('imageUrl' in incoming())
+            && incoming().itemId.matches('^[1-9][0-9]{0,2}$')
+            && foodDocId == incoming().restaurantId + '_' + incoming().itemId
+            && (
+              (incoming().restaurantId == 'fv' && int(incoming().itemId) <= 152)
+              || (incoming().restaurantId == 'sw' && int(incoming().itemId) <= 115)
+            )
           )
         );
       allow update: if isValidId(foodDocId)
@@ -1169,82 +1254,34 @@ service cloud.firestore {
           || (isRestaurantPartner(existing().restaurantId)
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
-              'discountPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
-              'priceNote', 'updatedByUid', 'updatedAt'
+              'name', 'nameHi', 'description', 'price', 'halfPrice',
+              'discountPrice', 'available', 'stockQty', 'updatedByUid', 'updatedAt'
             ])
-          )
-          || (isRestaurantPartner(existing().restaurantId)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'available', 'enabled', 'deleted', 'updatedByUid', 'updatedAt'
-            ])
-            && incoming().available == false
-            && incoming().enabled == false
-            && incoming().deleted == true
           )
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'updatedByUid', 'updatedAt'
           ]))
         );
-      allow delete: if isValidId(foodDocId)
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(existing().restaurantId)
-            && ('isCustom' in existing())
-            && existing().isCustom == true
-          )
-        );
+      allow delete: if isValidId(foodDocId) && isSuperAdmin();
     }
 
     match /categories/{categoryId} {
       allow get, list: if true;
       allow create: if isValidId(categoryId)
+        && isSuperAdmin()
         && isValidCategoryConfig(incoming(), categoryId)
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            incoming().scope == 'restaurant'
-            && ('restaurantId' in incoming())
-            && isRestaurantPartner(incoming().restaurantId)
-            && (!('deleted' in incoming()) || incoming().deleted == false)
-          )
-        );
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(categoryId)
+        && isSuperAdmin()
         && isValidCategoryConfig(incoming(), categoryId)
         && incoming().categoryId == existing().categoryId
         && incoming().scope == existing().scope
         && incoming().updatedAt == request.time
-        && (
-          (
-            isSuperAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'restaurantId', 'sourceName', 'name', 'nameHi', 'imageUrl',
-              'enabled', 'deleted', 'sortOrder', 'updatedByUid', 'updatedAt'
-            ])
-          )
-          || (
-            existing().scope == 'restaurant'
-            && ('restaurantId' in existing())
-            && isRestaurantPartner(existing().restaurantId)
-            && ('restaurantId' in incoming())
-            && incoming().restaurantId == existing().restaurantId
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'sourceName', 'name', 'nameHi', 'imageUrl',
-              'enabled', 'deleted', 'sortOrder', 'updatedByUid', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isValidId(categoryId)
-        && (
-          isSuperAdmin()
-          || (
-            existing().scope == 'restaurant'
-            && ('restaurantId' in existing())
-            && isRestaurantPartner(existing().restaurantId)
-          )
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'restaurantId', 'sourceName', 'name', 'nameHi', 'imageUrl',
+          'enabled', 'deleted', 'sortOrder', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
     }
 
     match /storeSettings/{settingId} {
@@ -1287,97 +1324,25 @@ service cloud.firestore {
     match /sponsoredAds/{adId} {
       allow get: if isSuperAdmin()
         || (resource != null && resource.data.approvalStatus == 'approved' && resource.data.isActive == true)
-        || (resource != null && isRestaurantPartner(resource.data.restaurantId))
-        || (
-          resource == null
-          && isSignedIn()
-          && hasAdminDoc()
-          && isActiveAdminDoc()
-          && ('role' in adminDocData())
-          && adminDocData().role in ['restaurant', 'restaurant_owner']
-          && ('restaurantId' in adminDocData())
-          && isValidId(adminDocData().restaurantId)
-          && adId.matches('^sub_' + adminDocData().restaurantId + '_slot_[0-9]+$')
-        );
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId));
       allow list: if isSuperAdmin()
         || (resource.data.approvalStatus == 'approved' && resource.data.isActive == true)
         || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
+        && isSuperAdmin()
         && isValidSponsoredAd(incoming(), adId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (
-          (isSuperAdmin() && incoming().createdByRole == 'super_admin')
-          || (
-            isRestaurantPartner(incoming().restaurantId)
-            && incoming().createdByRole == 'restaurant'
-            && ('source' in incoming())
-            && incoming().source == 'subscription_slot'
-            && ('slotIndex' in incoming())
-            && incoming().slotIndex is int
-            && incoming().slotIndex >= 1
-            && adId == 'sub_' + incoming().restaurantId + '_slot_' + string(incoming().slotIndex)
-            && hasActiveRestaurantSubscription(incoming().restaurantId)
-            && incoming().slotIndex <= activeSubDoc(incoming().restaurantId).data.allowedSlots
-            && incoming().approvalStatus == 'approved'
-            && incoming().expiresAt == activeSubDoc(incoming().restaurantId).data.expiresAt
-            && ('foodDocId' in incoming())
-            && ('itemId' in incoming())
-            && incoming().foodDocId.matches('^' + incoming().restaurantId + '_.*')
-          )
-          || (
-            isRestaurantPartner(incoming().restaurantId)
-            && incoming().createdByRole == 'restaurant'
-            && (!('source' in incoming()) || incoming().source == 'request_ad')
-            && !('slotIndex' in incoming())
-            && incoming().approvalStatus == 'pending'
-            && incoming().isActive == false
-            && ('requestedByUid' in incoming())
-            && incoming().requestedByUid == request.auth.uid
-            && !('rejectionReason' in incoming())
-            && ('planId' in incoming())
-            && exists(/databases/$(database)/documents/adPricingPlans/$(incoming().planId))
-          )
-        );
+        && incoming().createdByRole == 'super_admin';
       allow update: if isValidId(adId)
+        && isSuperAdmin()
         && isValidSponsoredAd(incoming(), adId)
         && incoming().adId == existing().adId
         && incoming().restaurantId == existing().restaurantId
         && incoming().createdByRole == existing().createdByRole
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(existing().restaurantId)
-            && ('source' in existing())
-            && existing().source == 'subscription_slot'
-            && ('source' in incoming())
-            && incoming().source == 'subscription_slot'
-            && ('slotIndex' in existing())
-            && ('slotIndex' in incoming())
-            && incoming().slotIndex == existing().slotIndex
-            && adId == 'sub_' + existing().restaurantId + '_slot_' + string(incoming().slotIndex)
-            && hasActiveRestaurantSubscription(existing().restaurantId)
-            && incoming().slotIndex <= activeSubDoc(existing().restaurantId).data.allowedSlots
-            && incoming().approvalStatus == 'approved'
-            && incoming().expiresAt == activeSubDoc(existing().restaurantId).data.expiresAt
-            && ('foodDocId' in incoming())
-            && ('itemId' in incoming())
-            && incoming().foodDocId.matches('^' + existing().restaurantId + '_.*')
-          )
-          || (
-            isRestaurantPartner(existing().restaurantId)
-            && existing().approvalStatus == 'pending'
-            && incoming().approvalStatus == 'pending'
-            && incoming().isActive == false
-          )
-        );
-      allow delete: if isValidId(adId)
-        && (
-          isSuperAdmin()
-          || (isRestaurantPartner(existing().restaurantId) && existing().approvalStatus == 'pending')
-        );
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(adId) && isSuperAdmin();
     }
 
     match /sponsoredAdBilling/{adId} {
@@ -1385,22 +1350,11 @@ service cloud.firestore {
         || (resource != null && isRestaurantPartner(resource.data.restaurantId));
       allow list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
+        && isSuperAdmin()
         && isValidSponsoredAdBilling(incoming(), adId)
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(incoming().restaurantId)
-            && incoming().paymentStatus == 'pending'
-            && ('planId' in incoming())
-            && exists(/databases/$(database)/documents/adPricingPlans/$(incoming().planId))
-            && get(/databases/$(database)/documents/adPricingPlans/$(incoming().planId)).data.isActive == true
-            && incoming().price == get(/databases/$(database)/documents/adPricingPlans/$(incoming().planId)).data.price
-            && incoming().durationDays == get(/databases/$(database)/documents/adPricingPlans/$(incoming().planId)).data.durationDays
-          )
-        );
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(adId)
         && isSuperAdmin()
         && isValidSponsoredAdBilling(incoming(), adId)
@@ -1409,45 +1363,17 @@ service cloud.firestore {
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
-      allow delete: if isValidId(adId)
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(existing().restaurantId)
-            && exists(/databases/$(database)/documents/sponsoredAds/$(adId))
-            && get(/databases/$(database)/documents/sponsoredAds/$(adId)).data.approvalStatus == 'pending'
-          )
-        );
+      allow delete: if isValidId(adId) && isSuperAdmin();
     }
 
     match /adMetrics/{adId} {
       allow get: if isSuperAdmin()
-        || (resource != null && isRestaurantPartner(resource.data.restaurantId))
-        || (
-          resource == null
-          && isSignedIn()
-          && hasAdminDoc()
-          && isActiveAdminDoc()
-          && ('role' in adminDocData())
-          && adminDocData().role in ['restaurant', 'restaurant_owner']
-          && ('restaurantId' in adminDocData())
-          && isValidId(adminDocData().restaurantId)
-          && adId.matches('^sub_' + adminDocData().restaurantId + '_slot_[0-9]+$')
-        );
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId));
       allow list: if isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId);
       allow create: if isValidId(adId)
+        && isSuperAdmin()
         && isValidAdMetrics(incoming(), adId)
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(incoming().restaurantId)
-            && incoming().impressions == 0
-            && incoming().clicks == 0
-            && incoming().ordersCount == 0
-            && incoming().attributedRevenue == 0
-          )
-        );
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(adId)
         && isValidAdMetrics(incoming(), adId)
         && incoming().adId == existing().adId

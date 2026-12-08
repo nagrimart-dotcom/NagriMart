@@ -51,7 +51,7 @@ export function CategoriesPanel({
   lang,
   isSuperAdmin,
   lockedRestaurantId,
-  canManageCategories = false,
+  canManageCategories: _canManageCategories = false,
 }: {
   lang: LangCode;
   isSuperAdmin: boolean;
@@ -59,7 +59,7 @@ export function CategoriesPanel({
   canManageCategories?: boolean;
 }) {
   const { allCategories, allRestaurants, upsertCategory, deleteCategory } = useStoreConfig();
-  const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageCategories);
+  const canManage = isSuperAdmin;
   const [scopeTab, setScopeTab] = useState<'grocery' | 'restaurant'>(
     lockedRestaurantId ? 'restaurant' : 'grocery'
   );

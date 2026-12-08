@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowRight, HelpCircle, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
+import { ArrowRight, Clock, HelpCircle, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant } from '../contexts/StoreConfigContext';
@@ -422,6 +422,13 @@ export function HomeSection({
                       >
                         {restTitle}
                       </button>
+                      {liveRest && !liveRest.isOpen && (
+                        <div className="text-[10px] font-semibold text-red-700 truncate tabular-nums">
+                          {lang === 'hi'
+                            ? liveRest.scheduleStatus.nextOpenTimeTextHi
+                            : liveRest.scheduleStatus.nextOpenTimeTextEn}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -547,9 +554,28 @@ export function HomeSection({
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase mb-1">
-                      {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase">
+                        {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                      </span>
+                      {liveRest && (
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
+                            liveRest.isOpen
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-red-100 text-red-700 border-red-300'
+                          }`}
+                        >
+                          {liveRest.isOpen
+                            ? lang === 'hi'
+                              ? 'खुला (OPEN)'
+                              : 'OPEN'
+                            : lang === 'hi'
+                            ? 'बंद (CLOSED)'
+                            : 'CLOSED'}
+                        </span>
+                      )}
+                    </div>
                     <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68] truncate">
                       {title}
                     </div>
@@ -558,6 +584,20 @@ export function HomeSection({
                         liveRest?.description ||
                         (lang === 'hi' ? 'मेनू देखें और ऑर्डर करें' : 'Tap to explore full menu')}
                     </div>
+                    {liveRest && (
+                      <div className="text-[11px] font-semibold text-[#092C68] mt-1 inline-flex items-center gap-1 truncate tabular-nums">
+                        <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
+                        <span>
+                          {liveRest.isOpen
+                            ? lang === 'hi'
+                              ? liveRest.scheduleStatus.scheduleLabelHi
+                              : liveRest.scheduleStatus.scheduleLabelEn
+                            : lang === 'hi'
+                            ? liveRest.scheduleStatus.nextOpenTimeTextHi
+                            : liveRest.scheduleStatus.nextOpenTimeTextEn}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <ArrowRight className="w-4 h-4 text-[#FF8500] shrink-0" />
                 </button>

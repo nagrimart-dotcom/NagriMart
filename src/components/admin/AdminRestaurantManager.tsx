@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Clock,
   Edit3,
   Eye,
   EyeOff,
@@ -15,6 +16,7 @@ import {
 import type { LangCode } from '../../contexts/AuthContext';
 import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
 import { ImageUploadField } from './ImageUploadField';
+import { RestaurantTimingsSection } from './RestaurantTimingsSection';
 
 interface AdminRestaurantManagerProps {
   lang: LangCode;
@@ -236,6 +238,15 @@ export function AdminRestaurantManager({
           </button>
         )}
       </div>
+
+      {isSuperAdmin && (
+        <RestaurantTimingsSection
+          lang={lang}
+          mode="super_admin"
+          restaurants={allRestaurants}
+          canManualOverride={true}
+        />
+      )}
 
       {feedback && (
         <p
@@ -506,11 +517,26 @@ export function AdminRestaurantManager({
                       <div className="font-display font-extrabold text-base text-[#092C68] truncate">
                         {lang === 'hi' ? r.nameHi || r.name : r.name}
                       </div>
-                      <div className="text-xs text-[#666666] mt-0.5 tabular-nums">
-                        {r.allMenu.length} {lang === 'hi' ? 'डिशेज़' : 'food items'}
+                      <div className="text-xs text-[#666666] mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
+                        <span>
+                          {r.allMenu.length} {lang === 'hi' ? 'डिशेज़' : 'food items'}
+                        </span>
                         {!r.enabled && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold text-[10px]">
                             Disabled
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#092C68] mt-1 inline-flex items-center gap-1 flex-wrap tabular-nums">
+                        <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
+                        <span>
+                          {lang === 'hi'
+                            ? r.scheduleStatus.scheduleLabelHi
+                            : r.scheduleStatus.scheduleLabelEn}
+                        </span>
+                        {r.scheduleStatus.isManualOverride && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[9px] uppercase">
+                            {lang === 'hi' ? 'मैनुअल' : 'Override'}
                           </span>
                         )}
                       </div>
@@ -521,10 +547,15 @@ export function AdminRestaurantManager({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleToggleOpen(r)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
+                    title={
+                      lang === 'hi'
+                        ? r.scheduleStatus.nextActionHi
+                        : r.scheduleStatus.nextActionEn
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
                       r.isOpen
                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'bg-red-600 hover:bg-red-700 text-white'
                     }`}
                   >
                     {r.isOpen ? (
@@ -532,7 +563,7 @@ export function AdminRestaurantManager({
                     ) : (
                       <XCircle className="w-3.5 h-3.5" />
                     )}
-                    <span>{r.isOpen ? (lang === 'hi' ? 'खुला' : 'Open') : (lang === 'hi' ? 'बंद' : 'Closed')}</span>
+                    <span>{r.isOpen ? (lang === 'hi' ? 'खुला (OPEN)' : 'OPEN') : (lang === 'hi' ? 'बंद (CLOSED)' : 'CLOSED')}</span>
                   </button>
                 </div>
 

@@ -652,6 +652,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
+                      onClick={() => setActiveTab('restaurants')}
+                      className="px-3.5 py-2 rounded-xl border border-[#FFD9AE] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-[#092C68] text-xs font-bold cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'रेस्टोरेंट समय (Timings)' : 'Restaurant Timings'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setActiveTab('delivery')}
                       className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-[#092C68] text-xs font-bold cursor-pointer"
                     >

@@ -550,7 +550,35 @@
         },
         "isOpen": {
           "type": "boolean",
-          "description": "Whether restaurant is currently open/accepting orders."
+          "description": "Resolved or overridden open/closed status."
+        },
+        "openTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Scheduled opening time in IST (24h HH:mm, default 12:00)."
+        },
+        "closeTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Scheduled closing time in IST (24h HH:mm, default 22:00)."
+        },
+        "openMinutes": {
+          "type": "integer",
+          "description": "Opening time in minutes since midnight IST [0..1438], default 720."
+        },
+        "closeMinutes": {
+          "type": "integer",
+          "description": "Closing time in minutes since midnight IST [1..1439], strictly greater than openMinutes, default 1320."
+        },
+        "manualOverride": {
+          "type": "string",
+          "enum": ["auto", "open", "closed"],
+          "description": "Schedule mode: auto follows IST open/close schedule; open/closed are manual overrides."
+        },
+        "scheduleUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when opening/closing timings were last updated."
         },
         "enabled": {
           "type": "boolean",
@@ -1045,7 +1073,7 @@
     },
     "SponsoredAd": {
       "title": "SponsoredAd",
-      "description": "Public storefront display and approval metadata for sponsored restaurant dishes, banners, and featured restaurants.",
+      "description": "Sponsored restaurant dishes, banners, and featured restaurants managed exclusively by Super Admin.",
       "type": "object",
       "properties": {
         "adId": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -1351,11 +1379,11 @@
     },
     "/restaurantFoods/{foodDocId}": {
       "schema": { "$ref": "#/entities/RestaurantFood" },
-      "description": "Public real-time restaurant dishes and price/availability overrides managed by Super Admin."
+      "description": "Public real-time restaurant dishes and price/stock overrides (creation, deletion, categories, and images restricted to Super Admin; name, description, price, and stock editable by owning restaurant)."
     },
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/CategoryConfig" },
-      "description": "Public real-time grocery and restaurant category settings and images managed by Super Admin."
+      "description": "Public real-time grocery and restaurant category settings and images managed exclusively by Super Admin."
     },
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
@@ -1367,7 +1395,7 @@
     },
     "/sponsoredAds/{adId}": {
       "schema": { "$ref": "#/entities/SponsoredAd" },
-      "description": "Sponsored placements visible to customers when approved+active, or to owning restaurant & Super Admin."
+      "description": "Sponsored placements managed exclusively by Super Admin; readable by customers when approved+active or by owning restaurant."
     },
     "/sponsoredAdBilling/{adId}": {
       "schema": { "$ref": "#/entities/SponsoredAdBilling" },

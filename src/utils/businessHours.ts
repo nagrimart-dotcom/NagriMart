@@ -1,19 +1,20 @@
 import type { LangCode } from '../contexts/AuthContext';
 
 export const IST_TIMEZONE = 'Asia/Kolkata';
-export const DEFAULT_OPEN_TIME = '07:00'; // 7:00 AM IST
+
+// Global storefront fallback defaults
+export const DEFAULT_OPEN_TIME = '12:00'; // 12:00 PM IST
 export const DEFAULT_CLOSE_TIME = '22:00'; // 10:00 PM IST
-export const DEFAULT_OPEN_MINUTES = 7 * 60; // 420
+export const DEFAULT_OPEN_MINUTES = 12 * 60; // 720
 export const DEFAULT_CLOSE_MINUTES = 22 * 60; // 1320
 
-export const CLOSED_HEADING_EN = 'Nagri Mart is Currently Closed!';
-export const CLOSED_HEADING_HI = 'नागरी मार्ट अभी बंद है!';
+// Dedicated restaurant schedule defaults (12:00 PM Noon – 10:00 PM Night IST)
+export const DEFAULT_RESTAURANT_OPEN_TIME = '12:00';
+export const DEFAULT_RESTAURANT_CLOSE_TIME = '22:00';
+export const DEFAULT_RESTAURANT_OPEN_MINUTES = 12 * 60; // 720
+export const DEFAULT_RESTAURANT_CLOSE_MINUTES = 22 * 60; // 1320
 
-export const CLOSED_BODY_EN =
-  'Our ordering hours are 7:00 AM to 10:00 PM. You can still browse our products and add items to your cart. Please come back during our operating hours to place your order. Thank you for choosing Nagri Mart!';
-
-export const CLOSED_BODY_HI =
-  'हमारे ऑर्डर लेने का समय सुबह 7:00 बजे से रात 10:00 बजे तक है। आप अभी भी हमारे प्रोडक्ट देख सकते हैं और कार्ट में आइटम जोड़ सकते हैं। कृपया ऑर्डर करने के लिए हमारे खुलने के समय पर वापस आएँ। नागरी मार्ट चुनने के लिए धन्यवाद!';
+export type ManualOverrideMode = 'auto' | 'open' | 'closed';
 
 export type BusinessCloseReason =
   | 'open'
@@ -21,19 +22,38 @@ export type BusinessCloseReason =
   | 'manual_closed'
   | 'outside_hours';
 
-export interface BusinessStatusResult {
+export interface RestaurantScheduleResolution {
   isOpen: boolean;
-  manualClosed: boolean;
   withinOperatingHours: boolean;
+  manualOverride: ManualOverrideMode;
+  isManualOverride: boolean;
   openTime: string;
   closeTime: string;
   openMinutes: number;
   closeMinutes: number;
-  reason: BusinessCloseReason;
-  nextOpenTimeTextEn: string;
-  nextOpenTimeTextHi: string;
   scheduleLabelEn: string;
   scheduleLabelHi: string;
+  nextActionEn: string;
+  nextActionHi: string;
+  nextOpenTimeTextEn: string;
+  nextOpenTimeTextHi: string;
+  istClockText: string;
+}
+
+export interface ScheduleValidationResult {
+  valid: boolean;
+  openTime: string;
+  closeTime: string;
+  openMinutes: number;
+  closeMinutes: number;
+  errorEn?: string;
+  errorHi?: string;
+}
+
+export interface Time12hParts {
+  hour12: number; // 1..12
+  minute: number; // 0..59
+  period: 'AM' | 'PM';
 }
 
 /**
@@ -50,6 +70,14 @@ export function normalizeHHMM(raw: unknown, fallback: string): string {
 }
 
 /**
+ * Checks whether a string is strictly valid "HH:mm" 24-hour format.
+ */
+export function isValidHHMM(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  return /^([01]\d|2[0-3]):([0-5]\d)$/.test(raw.trim());
+}
+
+/**
  * Converts "HH:mm" into minutes since midnight [0..1439].
  */
 export function parseTimeToMinutes(raw: unknown, fallbackMinutes: number): number {
@@ -61,6 +89,91 @@ export function parseTimeToMinutes(raw: unknown, fallbackMinutes: number): numbe
   const total = hh * 60 + mm;
   if (!Number.isFinite(total) || total < 0 || total > 1439) return fallbackMinutes;
   return total;
+}
+
+export function minutesToHHMM(totalMinutes: number): string {
+  const safe = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const hh = Math.floor(safe / 60);
+  const mm = safe % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function hhmmTo12hParts(hhmm: string, fallback = DEFAULT_RESTAURANT_OPEN_TIME): Time12hParts {
+  const clean = normalizeHHMM(hhmm, fallback);
+  const mins = parseTimeToMinutes(clean, DEFAULT_RESTAURANT_OPEN_MINUTES);
+  const h24 = Math.floor(mins / 60);
+  const minute = mins % 60;
+  const period: 'AM' | 'PM' = h24 < 12 ? 'AM' : 'PM';
+  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { hour12, minute, period };
+}
+
+export function parts12hToHHMM(hour12: number, minute: number, period: 'AM' | 'PM'): string {
+  const cleanH12 = Math.max(1, Math.min(12, Math.round(hour12)));
+  const cleanMin = Math.max(0, Math.min(59, Math.round(minute)));
+  let h24 = cleanH12 % 12;
+  if (period === 'PM') {
+    h24 += 12;
+  }
+  return `${String(h24).padStart(2, '0')}:${String(cleanMin).padStart(2, '0')}`;
+}
+
+/**
+ * Validates that opening & closing times are valid HH:mm strings and
+ * closing time is strictly later than opening time on the same day.
+ */
+export function validateRestaurantSchedule(
+  rawOpenTime: unknown,
+  rawCloseTime: unknown
+): ScheduleValidationResult {
+  const openTime = normalizeHHMM(rawOpenTime, '');
+  const closeTime = normalizeHHMM(rawCloseTime, '');
+
+  if (!openTime || !closeTime) {
+    return {
+      valid: false,
+      openTime: DEFAULT_RESTAURANT_OPEN_TIME,
+      closeTime: DEFAULT_RESTAURANT_CLOSE_TIME,
+      openMinutes: DEFAULT_RESTAURANT_OPEN_MINUTES,
+      closeMinutes: DEFAULT_RESTAURANT_CLOSE_MINUTES,
+      errorEn: 'Please choose valid opening and closing times.',
+      errorHi: 'कृपया खुलने और बंद होने का सही समय चुनें।',
+    };
+  }
+
+  const openMinutes = parseTimeToMinutes(openTime, -1);
+  const closeMinutes = parseTimeToMinutes(closeTime, -1);
+  if (openMinutes < 0 || closeMinutes < 0 || openMinutes > 1439 || closeMinutes > 1439) {
+    return {
+      valid: false,
+      openTime,
+      closeTime,
+      openMinutes: DEFAULT_RESTAURANT_OPEN_MINUTES,
+      closeMinutes: DEFAULT_RESTAURANT_CLOSE_MINUTES,
+      errorEn: 'Invalid time selected.',
+      errorHi: 'अमान्य समय चुना गया है।',
+    };
+  }
+
+  if (closeMinutes <= openMinutes) {
+    return {
+      valid: false,
+      openTime,
+      closeTime,
+      openMinutes,
+      closeMinutes,
+      errorEn: 'Closing time must be strictly later than opening time (for example, 12:00 PM to 10:00 PM).',
+      errorHi: 'बंद होने का समय खुलने के समय के बाद का होना चाहिए (उदाहरण: दोपहर 12:00 से रात 10:00)।',
+    };
+  }
+
+  return {
+    valid: true,
+    openTime,
+    closeTime,
+    openMinutes,
+    closeMinutes,
+  };
 }
 
 /**
@@ -138,24 +251,22 @@ export function formatMinutes12h(totalMinutes: number, lang: LangCode = 'en'): s
 }
 
 export function formatHHMM12h(hhmm: string, lang: LangCode = 'en'): string {
-  const mins = parseTimeToMinutes(hhmm, DEFAULT_OPEN_MINUTES);
+  const mins = parseTimeToMinutes(hhmm, DEFAULT_RESTAURANT_OPEN_MINUTES);
   return formatMinutes12h(mins, lang);
 }
 
 /**
  * Checks whether current IST minute-of-day is inside [openMinutes, closeMinutes).
- * If openMinutes === closeMinutes, treats as open 24h for schedule.
- * Supports overnight schedules (e.g. 22:00 to 02:00).
  */
 export function isWithinScheduleMinutes(
   istMinutes: number,
   openMinutes: number,
   closeMinutes: number
 ): boolean {
-  if (openMinutes === closeMinutes) return true;
   if (openMinutes < closeMinutes) {
     return istMinutes >= openMinutes && istMinutes < closeMinutes;
   }
+  if (openMinutes === closeMinutes) return true;
   return istMinutes >= openMinutes || istMinutes < closeMinutes;
 }
 
@@ -171,64 +282,110 @@ export function getNextOpeningLabel(
     if (lang === 'hi') {
       return isToday ? `आज ${formatted} IST पर खुलेगा` : `कल ${formatted} IST पर खुलेगा`;
     }
-    return isToday ? `Today at ${formatted} IST` : `Tomorrow at ${formatted} IST`;
+    return isToday ? `Opens today at ${formatted} IST` : `Opens tomorrow at ${formatted} IST`;
   }
-  // Overnight window: closed only between closeMinutes and openMinutes (same day)
   if (lang === 'hi') {
     return `आज ${formatted} IST पर खुलेगा`;
   }
-  return `Today at ${formatted} IST`;
+  return `Opens today at ${formatted} IST`;
 }
 
-export function resolveBusinessStatus(params: {
-  globalOrderingEnabled: boolean;
-  manualClosed: boolean;
+export function getNextClosingLabel(
+  closeMinutes: number,
+  lang: LangCode
+): string {
+  const formatted = formatMinutes12h(closeMinutes, lang);
+  if (lang === 'hi') {
+    return `आज ${formatted} IST पर बंद होगा`;
+  }
+  return `Closes today at ${formatted} IST`;
+}
+
+export function normalizeManualOverride(raw: unknown): ManualOverrideMode {
+  if (raw === 'open' || raw === 'closed' || raw === 'auto') {
+    return raw;
+  }
+  return 'auto';
+}
+
+/**
+ * Resolves the authoritative restaurant open/closed status for a restaurant
+ * using India Standard Time (Asia/Kolkata) and optional manual override.
+ */
+export function resolveRestaurantScheduleStatus(params: {
   openTime?: string;
   closeTime?: string;
+  manualOverride?: ManualOverrideMode;
   nowMs?: number;
-}): BusinessStatusResult {
+}): RestaurantScheduleResolution {
   const {
-    globalOrderingEnabled,
-    manualClosed,
     openTime: rawOpenTime,
     closeTime: rawCloseTime,
+    manualOverride: rawOverride,
     nowMs = Date.now(),
   } = params;
 
-  const openTime = normalizeHHMM(rawOpenTime, DEFAULT_OPEN_TIME);
-  const closeTime = normalizeHHMM(rawCloseTime, DEFAULT_CLOSE_TIME);
-  const openMinutes = parseTimeToMinutes(openTime, DEFAULT_OPEN_MINUTES);
-  const closeMinutes = parseTimeToMinutes(closeTime, DEFAULT_CLOSE_MINUTES);
+  let openTime = normalizeHHMM(rawOpenTime, DEFAULT_RESTAURANT_OPEN_TIME);
+  let closeTime = normalizeHHMM(rawCloseTime, DEFAULT_RESTAURANT_CLOSE_TIME);
+  let openMinutes = parseTimeToMinutes(openTime, DEFAULT_RESTAURANT_OPEN_MINUTES);
+  let closeMinutes = parseTimeToMinutes(closeTime, DEFAULT_RESTAURANT_CLOSE_MINUTES);
 
-  const istMinutes = getIstMinutesNow(nowMs);
+  // Guard against corrupt saved pairs: fall back safely to 12:00 PM – 10:00 PM IST
+  if (closeMinutes <= openMinutes) {
+    openTime = DEFAULT_RESTAURANT_OPEN_TIME;
+    closeTime = DEFAULT_RESTAURANT_CLOSE_TIME;
+    openMinutes = DEFAULT_RESTAURANT_OPEN_MINUTES;
+    closeMinutes = DEFAULT_RESTAURANT_CLOSE_MINUTES;
+  }
+
+  const manualOverride = normalizeManualOverride(rawOverride);
+  const clock = getIstClockParts(nowMs);
   const withinOperatingHours = isWithinScheduleMinutes(
-    istMinutes,
+    clock.totalMinutes,
     openMinutes,
     closeMinutes
   );
 
-  let reason: BusinessCloseReason = 'open';
-  if (!globalOrderingEnabled) {
-    reason = 'global_paused';
-  } else if (manualClosed) {
-    reason = 'manual_closed';
-  } else if (!withinOperatingHours) {
-    reason = 'outside_hours';
-  }
+  const isOpen =
+    manualOverride === 'open'
+      ? true
+      : manualOverride === 'closed'
+      ? false
+      : withinOperatingHours;
 
-  const isOpen = globalOrderingEnabled && !manualClosed && withinOperatingHours;
+  const isManualOverride = manualOverride !== 'auto';
+  const nextOpenTimeTextEn = getNextOpeningLabel(clock.totalMinutes, openMinutes, closeMinutes, 'en');
+  const nextOpenTimeTextHi = getNextOpeningLabel(clock.totalMinutes, openMinutes, closeMinutes, 'hi');
+  const nextCloseTimeTextEn = getNextClosingLabel(closeMinutes, 'en');
+  const nextCloseTimeTextHi = getNextClosingLabel(closeMinutes, 'hi');
+
+  const nextActionEn =
+    manualOverride === 'open'
+      ? `Manual Override Active (Forced OPEN · Scheduled ${formatMinutes12h(openMinutes, 'en')} – ${formatMinutes12h(closeMinutes, 'en')} IST)`
+      : manualOverride === 'closed'
+      ? `Manual Override Active (Forced CLOSED · ${nextOpenTimeTextEn})`
+      : withinOperatingHours
+      ? nextCloseTimeTextEn
+      : nextOpenTimeTextEn;
+
+  const nextActionHi =
+    manualOverride === 'open'
+      ? `मैनुअल ओवरराइड सक्रिय (ज़बरदस्ती खुला · समय ${formatMinutes12h(openMinutes, 'hi')} – ${formatMinutes12h(closeMinutes, 'hi')} IST)`
+      : manualOverride === 'closed'
+      ? `मैनुअल ओवरराइड सक्रिय (ज़बरदस्ती बंद · ${nextOpenTimeTextHi})`
+      : withinOperatingHours
+      ? nextCloseTimeTextHi
+      : nextOpenTimeTextHi;
 
   return {
     isOpen,
-    manualClosed,
     withinOperatingHours,
+    manualOverride,
+    isManualOverride,
     openTime,
     closeTime,
     openMinutes,
     closeMinutes,
-    reason,
-    nextOpenTimeTextEn: getNextOpeningLabel(istMinutes, openMinutes, closeMinutes, 'en'),
-    nextOpenTimeTextHi: getNextOpeningLabel(istMinutes, openMinutes, closeMinutes, 'hi'),
     scheduleLabelEn: `${formatMinutes12h(openMinutes, 'en')} – ${formatMinutes12h(
       closeMinutes,
       'en'
@@ -237,5 +394,10 @@ export function resolveBusinessStatus(params: {
       closeMinutes,
       'hi'
     )} IST`,
+    nextActionEn,
+    nextActionHi,
+    nextOpenTimeTextEn,
+    nextOpenTimeTextHi,
+    istClockText: `${clock.formattedTime12h} IST`,
   };
 }

@@ -10,6 +10,7 @@ import React, {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -729,6 +730,8 @@ interface MarketingContextValue {
     showInTopFood?: boolean;
     showInFeaturedRestaurant?: boolean;
     showInHomepageBanner?: boolean;
+    slotIndex?: number;
+    source?: 'subscription_slot' | 'manual_ad';
     durationDays: number;
     price: number;
     paymentStatus: AdPaymentStatus;
@@ -744,6 +747,8 @@ interface MarketingContextValue {
     showInTopFood?: boolean;
     showInFeaturedRestaurant?: boolean;
     showInHomepageBanner?: boolean;
+    slotIndex?: number | null;
+    source?: 'subscription_slot' | 'manual_ad' | 'request_ad';
     approvalStatus?: AdApprovalStatus;
     isActive?: boolean;
     startAtMs?: number;
@@ -1608,7 +1613,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Restaurant Owner (and Super Admin) Sponsored Product Slot Management
+  // Super Admin Sponsored Product Slot Management
   const saveRestaurantSponsoredSlot = async (payload: {
     restaurantId: string;
     slotIndex: number;
@@ -1625,11 +1630,8 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     bannerHeadline?: string;
     bannerSubcopy?: string;
   }): Promise<string> => {
-    if (!user) throw new Error('Please sign in first.');
-    const canAct =
-      isSuperAdmin || (isRestaurantAdmin && adminRestaurantId === payload.restaurantId);
-    if (!canAct) {
-      throw new Error('Unauthorized: You can only manage your own restaurant slots.');
+    if (!user || !isSuperAdmin) {
+      throw new Error('Unauthorized: Only Nagri Mart Super Admin can manage sponsored products and slots.');
     }
 
     const rest = allRestaurants.find((r) => r.id === payload.restaurantId);
@@ -1637,17 +1639,17 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
 
     const subSnap = await getDoc(doc(db, 'restaurantSubscriptions', payload.restaurantId));
     if (!subSnap.exists()) {
-      throw new Error('No active subscription assigned. Please contact NagriMart Super Admin.');
+      throw new Error('No active subscription assigned for this restaurant.');
     }
     const sub = mapSubscriptionDoc(subSnap.id, subSnap.data() as Record<string, unknown>);
     if (getEffectiveSubscriptionStatus(sub, Date.now()) !== 'active') {
-      throw new Error('Your subscription is expired or deactivated. Contact NagriMart to renew.');
+      throw new Error('Restaurant subscription is expired or deactivated.');
     }
 
     const slotIdx = Math.round(payload.slotIndex);
     if (slotIdx < 1 || slotIdx > sub.allowedSlots) {
       throw new Error(
-        `Slot ${slotIdx} exceeds your plan limit (${sub.allowedSlots} sponsored product slots).`
+        `Slot ${slotIdx} exceeds the restaurant's plan limit (${sub.allowedSlots} sponsored product slots).`
       );
     }
 
@@ -1780,9 +1782,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     slotIndex: number,
     isActive: boolean
   ) => {
-    if (!user) throw new Error('Please sign in first.');
-    const canAct = isSuperAdmin || (isRestaurantAdmin && adminRestaurantId === restaurantId);
-    if (!canAct) throw new Error('Unauthorized.');
+    if (!user || !isSuperAdmin) {
+      throw new Error('Unauthorized: Only Nagri Mart Super Admin can manage sponsored products.');
+    }
 
     const adId = `sub_${restaurantId}_slot_${slotIndex}`;
     const adRef = doc(db, 'sponsoredAds', adId);
@@ -1798,14 +1800,6 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
     if (!existingAdSnap.exists() || !subSnap.exists()) return;
 
-    const sub = mapSubscriptionDoc(subSnap.id, subSnap.data() as Record<string, unknown>);
-    if (!isSuperAdmin && getEffectiveSubscriptionStatus(sub, Date.now()) !== 'active') {
-      throw new Error('Subscription is not active.');
-    }
-    if (!isSuperAdmin && (slotIndex < 1 || slotIndex > sub.allowedSlots)) {
-      throw new Error(`Slot ${slotIndex} exceeds your plan limit (${sub.allowedSlots} slots).`);
-    }
-
     try {
       await updateDoc(adRef, {
         isActive: Boolean(isActive),
@@ -1817,7 +1811,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Legacy / Request-based Restaurant Partner Request
+  // Super-Admin-only guard for legacy request creation
   const submitRestaurantSponsorshipRequest = async (payload: {
     restaurantId: string;
     restaurantName: string;
@@ -1840,7 +1834,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     showInHomepageBanner?: boolean;
     plan: AdPricingPlan;
   }): Promise<string> => {
-    if (!user) throw new Error('Please sign in first.');
+    if (!user || !isSuperAdmin) {
+      throw new Error('Unauthorized: Sponsored products are managed exclusively by Super Admin.');
+    }
     const adId = makeCleanId('ad');
     const now = Date.now();
     const startAt = Timestamp.fromMillis(now);
@@ -1932,6 +1928,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const cancelPendingRestaurantAd = async (adId: string) => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Unauthorized: Super Admin access required.');
+    }
     try {
       const batch = writeBatch(db);
       batch.delete(doc(db, 'sponsoredAdBilling', adId));
@@ -1963,6 +1962,8 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     showInTopFood?: boolean;
     showInFeaturedRestaurant?: boolean;
     showInHomepageBanner?: boolean;
+    slotIndex?: number;
+    source?: 'subscription_slot' | 'manual_ad';
     durationDays: number;
     price: number;
     paymentStatus: AdPaymentStatus;
@@ -1972,7 +1973,16 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     isActive: boolean;
   }): Promise<string> => {
     if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
-    const adId = makeCleanId('ad');
+    const cleanSlot =
+      payload.slotIndex !== undefined && Number.isFinite(payload.slotIndex) && payload.slotIndex >= 1
+        ? Math.min(50, Math.round(payload.slotIndex))
+        : undefined;
+    const adSource: 'subscription_slot' | 'manual_ad' =
+      payload.source === 'subscription_slot' && cleanSlot ? 'subscription_slot' : 'manual_ad';
+    const adId =
+      adSource === 'subscription_slot' && cleanSlot
+        ? `sub_${payload.restaurantId}_slot_${cleanSlot}`
+        : makeCleanId('ad');
     const safeStart = Math.max(0, payload.startAtMs);
     const safeExpires = Math.max(safeStart + 3600_000, payload.expiresAtMs);
 
@@ -2010,7 +2020,8 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         Boolean(payload.showInFeaturedRestaurant) || payload.placement === 'featured_restaurant',
       showInHomepageBanner:
         Boolean(payload.showInHomepageBanner) || payload.placement === 'homepage_banner',
-      source: 'manual_ad',
+      ...(cleanSlot ? { slotIndex: cleanSlot } : {}),
+      source: adSource,
       durationDays: Math.min(365, Math.max(1, Math.round(payload.durationDays))),
       approvalStatus: 'approved',
       isActive: Boolean(payload.isActive),
@@ -2069,6 +2080,8 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     showInTopFood?: boolean;
     showInFeaturedRestaurant?: boolean;
     showInHomepageBanner?: boolean;
+    slotIndex?: number | null;
+    source?: 'subscription_slot' | 'manual_ad' | 'request_ad';
     approvalStatus?: AdApprovalStatus;
     isActive?: boolean;
     startAtMs?: number;
@@ -2092,6 +2105,16 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       adPatch.showInFeaturedRestaurant = payload.showInFeaturedRestaurant;
     if (payload.showInHomepageBanner !== undefined)
       adPatch.showInHomepageBanner = payload.showInHomepageBanner;
+    if (payload.slotIndex === null) {
+      adPatch.slotIndex = deleteField();
+    } else if (
+      payload.slotIndex !== undefined &&
+      Number.isFinite(payload.slotIndex) &&
+      payload.slotIndex >= 1
+    ) {
+      adPatch.slotIndex = Math.min(50, Math.round(payload.slotIndex));
+    }
+    if (payload.source !== undefined) adPatch.source = payload.source;
     if (payload.approvalStatus !== undefined) adPatch.approvalStatus = payload.approvalStatus;
     if (payload.isActive !== undefined) adPatch.isActive = payload.isActive;
     if (payload.startAtMs !== undefined) adPatch.startAt = Timestamp.fromMillis(payload.startAtMs);
