@@ -26,6 +26,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  DEFAULT_RESTAURANT_CLOSE_MINUTES,
+  DEFAULT_RESTAURANT_CLOSE_TIME,
+  DEFAULT_RESTAURANT_OPEN_MINUTES,
+  DEFAULT_RESTAURANT_OPEN_TIME,
+  IST_TIMEZONE,
+} from '../utils/businessHours';
 import { useAuth } from './AuthContext';
 import { SubscriptionPlanTier, useStoreConfig } from './StoreConfigContext';
 
@@ -1569,6 +1576,13 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         ...(rest.phone ? { phone: rest.phone.slice(0, 25) } : {}),
         ...(rest.address ? { address: rest.address.slice(0, 200) } : {}),
         isOpen: rest.isOpen,
+        openTime: rest.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: rest.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+        openMinutes: rest.openMinutes ?? DEFAULT_RESTAURANT_OPEN_MINUTES,
+        closeMinutes: rest.closeMinutes ?? DEFAULT_RESTAURANT_CLOSE_MINUTES,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: true,
+        manualOverride: rest.manualOverride || 'auto',
         enabled: rest.enabled,
         deleted: false,
         isCustom: rest.isCustom,

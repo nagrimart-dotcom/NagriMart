@@ -38,6 +38,13 @@ import {
 import { LangCode, useAuth } from '../../contexts/AuthContext';
 import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { db, handleFirestoreError, OperationType } from '../../firebase';
+import {
+  DEFAULT_RESTAURANT_CLOSE_MINUTES,
+  DEFAULT_RESTAURANT_CLOSE_TIME,
+  DEFAULT_RESTAURANT_OPEN_MINUTES,
+  DEFAULT_RESTAURANT_OPEN_TIME,
+  IST_TIMEZONE,
+} from '../../utils/businessHours';
 
 interface RestaurantOwnerRecord {
   email: string;
@@ -232,6 +239,13 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
           name: live.name.slice(0, 100),
           nameHi: (live.nameHi || '').slice(0, 100),
           isOpen: live.isOpen,
+          openTime: live.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+          closeTime: live.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+          openMinutes: live.openMinutes ?? DEFAULT_RESTAURANT_OPEN_MINUTES,
+          closeMinutes: live.closeMinutes ?? DEFAULT_RESTAURANT_CLOSE_MINUTES,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: true,
+          manualOverride: live.manualOverride || 'auto',
           enabled: live.enabled,
           deleted: false,
           isCustom: live.isCustom,

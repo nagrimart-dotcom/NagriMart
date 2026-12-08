@@ -36,6 +36,29 @@ interface DraftSchedule {
 
 const BASE_MINUTE_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 
+function formatScheduleError(err: unknown, lang: LangCode, fallbackEn: string, fallbackHi: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  let extracted = raw.trim();
+  if (extracted.startsWith('{') && extracted.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(extracted) as { error?: unknown };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        extracted = parsed.error.trim();
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+  const lower = extracted.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    return lang === 'hi'
+      ? 'अनुमति त्रुटि: कृपया अपने असाइन किए गए रेस्टोरेंट ओनर Gmail से साइन-इन सुनिश्चित करें और पुनः प्रयास करें।'
+      : 'Permission denied: Please make sure you are signed in with your assigned Restaurant Owner account and try again.';
+  }
+  if (extracted) return extracted;
+  return lang === 'hi' ? fallbackHi : fallbackEn;
+}
+
 function Time12hSelector({
   label,
   valueHHMM,
@@ -229,12 +252,12 @@ export function RestaurantTimingsSection({
         ...prev,
         [r.id]: {
           type: 'err',
-          text:
-            err instanceof Error
-              ? err.message
-              : lang === 'hi'
-              ? 'समय सेव नहीं हो सका।'
-              : 'Could not save schedule.',
+          text: formatScheduleError(
+            err,
+            lang,
+            'Could not save schedule.',
+            'समय सेव नहीं हो सका।'
+          ),
         },
       }));
     } finally {
@@ -278,12 +301,12 @@ export function RestaurantTimingsSection({
         ...prev,
         [r.id]: {
           type: 'err',
-          text:
-            err instanceof Error
-              ? err.message
-              : lang === 'hi'
-              ? 'स्थिति अपडेट नहीं हो सकी।'
-              : 'Could not update override status.',
+          text: formatScheduleError(
+            err,
+            lang,
+            'Could not update override status.',
+            'स्थिति अपडेट नहीं हो सकी।'
+          ),
         },
       }));
     } finally {

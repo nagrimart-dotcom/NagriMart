@@ -118,6 +118,8 @@ service cloud.firestore {
         && (!('openMinutes' in data) || !('closeMinutes' in data) || data.closeMinutes > data.openMinutes)
         && ('openMinutes' in data) == ('closeMinutes' in data)
         && ('openTime' in data) == ('closeTime' in data)
+        && (!('timezone' in data) || (data.timezone is string && data.timezone == 'Asia/Kolkata'))
+        && (!('scheduleEnabled' in data) || data.scheduleEnabled is bool)
         && (!('manualOverride' in data) || data.manualOverride in ['auto', 'open', 'closed'])
         && (!('scheduleUpdatedAt' in data) || data.scheduleUpdatedAt is timestamp);
     }
@@ -410,7 +412,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'restaurantId', 'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
           'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
-          'closeMinutes', 'manualOverride', 'scheduleUpdatedAt',
+          'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
           'enabled', 'deleted', 'isCustom', 'sortOrder',
           'ownerEmail', 'ownerUserId',
           'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
@@ -1187,7 +1189,7 @@ service cloud.firestore {
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
             'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
-            'closeMinutes', 'manualOverride', 'scheduleUpdatedAt',
+            'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
             'enabled', 'deleted', 'isCustom', 'sortOrder',
             'ownerEmail', 'ownerUserId',
             'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
@@ -1199,14 +1201,22 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
               'phone', 'address', 'openTime', 'closeTime', 'openMinutes',
-              'closeMinutes', 'manualOverride', 'isOpen', 'scheduleUpdatedAt',
+              'closeMinutes', 'timezone', 'scheduleEnabled',
+              'manualOverride', 'isOpen', 'scheduleUpdatedAt',
               'updatedByUid', 'updatedAt'
             ])
             && (
               canOwnerToggleOpen(restaurantId)
               || (
                 (!('manualOverride' in incoming().diff(existing()).affectedKeys()) || incoming().manualOverride == 'auto')
-                && (!('isOpen' in incoming().diff(existing()).affectedKeys()) || ('openTime' in incoming().diff(existing()).affectedKeys()))
+                && (
+                  !('isOpen' in incoming().diff(existing()).affectedKeys())
+                  || (
+                    ('scheduleUpdatedAt' in incoming())
+                    && incoming().scheduleUpdatedAt == request.time
+                    && (!('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
+                  )
+                )
               )
             )
           )

@@ -570,6 +570,15 @@
           "type": "integer",
           "description": "Closing time in minutes since midnight IST [1..1439], strictly greater than openMinutes, default 1320."
         },
+        "timezone": {
+          "type": "string",
+          "enum": ["Asia/Kolkata"],
+          "description": "IANA timezone used for automatic open/close enforcement."
+        },
+        "scheduleEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic opening/closing timing enforcement is active."
+        },
         "manualOverride": {
           "type": "string",
           "enum": ["auto", "open", "closed"],

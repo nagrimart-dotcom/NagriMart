@@ -40,6 +40,7 @@ import {
   DEFAULT_RESTAURANT_CLOSE_TIME,
   DEFAULT_RESTAURANT_OPEN_MINUTES,
   DEFAULT_RESTAURANT_OPEN_TIME,
+  IST_TIMEZONE,
   ManualOverrideMode,
   normalizeHHMM,
   normalizeManualOverride,
@@ -174,6 +175,8 @@ export interface RestaurantDoc {
   closeTime?: string;
   openMinutes?: number;
   closeMinutes?: number;
+  timezone?: string;
+  scheduleEnabled?: boolean;
   manualOverride?: ManualOverrideMode;
   scheduleUpdatedAtMs?: number;
   enabled: boolean;
@@ -242,6 +245,8 @@ export interface LiveRestaurant {
   closeTime: string;
   openMinutes: number;
   closeMinutes: number;
+  timezone: string;
+  scheduleEnabled: boolean;
   manualOverride: ManualOverrideMode;
   scheduleStatus: RestaurantScheduleResolution;
   enabled: boolean;
@@ -791,6 +796,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                 typeof d.closeMinutes === 'number' && Number.isFinite(d.closeMinutes)
                   ? d.closeMinutes
                   : undefined,
+              timezone: typeof d.timezone === 'string' ? d.timezone : IST_TIMEZONE,
+              scheduleEnabled:
+                typeof d.scheduleEnabled === 'boolean' ? d.scheduleEnabled : true,
               manualOverride:
                 d.manualOverride === 'auto' ||
                 d.manualOverride === 'open' ||
@@ -1438,6 +1446,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         closeTime: scheduleStatus.closeTime,
         openMinutes: scheduleStatus.openMinutes,
         closeMinutes: scheduleStatus.closeMinutes,
+        timezone: ov?.timezone || IST_TIMEZONE,
+        scheduleEnabled: ov?.scheduleEnabled ?? true,
         manualOverride: scheduleStatus.manualOverride,
         scheduleStatus,
         enabled: ov ? ov.enabled : true,
@@ -1479,6 +1489,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         closeTime: scheduleStatus.closeTime,
         openMinutes: scheduleStatus.openMinutes,
         closeMinutes: scheduleStatus.closeMinutes,
+        timezone: ov.timezone || IST_TIMEZONE,
+        scheduleEnabled: ov.scheduleEnabled ?? true,
         manualOverride: scheduleStatus.manualOverride,
         scheduleStatus,
         enabled: ov.enabled,
@@ -1971,10 +1983,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     });
 
     if (!isSuperAdmin) {
+      const restRef = doc(db, 'restaurants', cleanId);
       try {
-        if (existingOv) {
+        const liveSnap = await getDoc(restRef);
+        if (liveSnap.exists() || existingOv) {
           const ownerPatch: Record<string, unknown> = {
-            name: payload.name.trim().slice(0, 100) || existingOv.name,
+            name: payload.name.trim().slice(0, 100) || existingOv?.name || existingLive?.name || 'Restaurant',
             nameHi: (payload.nameHi || '').trim().slice(0, 100),
             description: (payload.description || '').trim().slice(0, 300),
             phone: (payload.phone || '').trim().slice(0, 25),
@@ -1998,7 +2012,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           if (payload.hasExplicitCoverUrl) {
             ownerPatch.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
           }
-          await updateDoc(doc(db, 'restaurants', cleanId), ownerPatch);
+          await updateDoc(restRef, ownerPatch);
         } else {
           const desiredOpen = ownerCanToggleOpen
             ? Boolean(payload.isOpen)
@@ -2015,6 +2029,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             closeTime: preservedCloseTime,
             openMinutes: preservedOpenMin,
             closeMinutes: preservedCloseMin,
+            timezone: IST_TIMEZONE,
+            scheduleEnabled: true,
             manualOverride: ownerCanToggleOpen
               ? desiredOpen === autoCheck.withinOperatingHours
                 ? 'auto'
@@ -2035,7 +2051,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           if (payload.hasExplicitCoverUrl) {
             ownerCreateRecord.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
           }
-          await setDoc(doc(db, 'restaurants', cleanId), ownerCreateRecord);
+          await setDoc(restRef, ownerCreateRecord);
         }
         return cleanId;
       } catch (err) {
@@ -2065,6 +2081,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       closeTime: preservedCloseTime,
       openMinutes: preservedOpenMin,
       closeMinutes: preservedCloseMin,
+      timezone: IST_TIMEZONE,
+      scheduleEnabled: existingOv?.scheduleEnabled ?? true,
       manualOverride: isNew ? (desiredOpen ? 'auto' : 'closed') : nextOverride,
       enabled: Boolean(payload.enabled),
       deleted: false,
@@ -2136,16 +2154,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     setIstNowMs(now);
 
     const docPath = `restaurants/${cleanId}`;
+    const restRef = doc(db, 'restaurants', cleanId);
     try {
-      if (existingOv) {
-        await updateDoc(doc(db, 'restaurants', cleanId), {
+      const liveSnap = await getDoc(restRef);
+      if (liveSnap.exists() || existingOv) {
+        await updateDoc(restRef, {
           isOpen: resolved.isOpen,
           manualOverride: cleanMode,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'restaurants', cleanId), {
+        await setDoc(restRef, {
           restaurantId: cleanId,
           name: existing.name.slice(0, 100),
           nameHi: (existing.nameHi || '').slice(0, 100),
@@ -2154,6 +2174,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           closeTime,
           openMinutes,
           closeMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: true,
           manualOverride: cleanMode,
           enabled: existing.enabled,
           deleted: false,
@@ -2193,6 +2215,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     restaurantId: string,
     payload: { openTime: string; closeTime: string }
   ): Promise<RestaurantScheduleResolution> => {
+    if (!user?.uid) {
+      throw new Error('Unauthorized: Please sign in with your verified Google account.');
+    }
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
     requireRestaurantManageAccess(cleanId);
     const existing = allRestaurants.find((r) => r.id === cleanId);
@@ -2214,21 +2239,25 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     setIstNowMs(now);
 
     const docPath = `restaurants/${cleanId}`;
+    const restRef = doc(db, 'restaurants', cleanId);
     try {
-      if (restaurantDocs[cleanId]) {
-        await updateDoc(doc(db, 'restaurants', cleanId), {
+      const liveSnap = await getDoc(restRef);
+      if (liveSnap.exists()) {
+        await updateDoc(restRef, {
           openTime: validation.openTime,
           closeTime: validation.closeTime,
           openMinutes: validation.openMinutes,
           closeMinutes: validation.closeMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: true,
           manualOverride: 'auto',
           isOpen: resolved.isOpen,
           scheduleUpdatedAt: serverTimestamp(),
-          updatedByUid: user!.uid,
+          updatedByUid: user.uid,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'restaurants', cleanId), {
+        await setDoc(restRef, {
           restaurantId: cleanId,
           name: existing.name.slice(0, 100),
           nameHi: (existing.nameHi || '').slice(0, 100),
@@ -2237,13 +2266,15 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           closeTime: validation.closeTime,
           openMinutes: validation.openMinutes,
           closeMinutes: validation.closeMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: true,
           manualOverride: 'auto',
           scheduleUpdatedAt: serverTimestamp(),
           enabled: existing.enabled,
           deleted: false,
           isCustom: existing.isCustom,
           sortOrder: existing.sortOrder,
-          updatedByUid: user!.uid,
+          updatedByUid: user.uid,
           updatedAt: serverTimestamp(),
         });
       }
