@@ -128,6 +128,37 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/restaurants/$(restId)).data;
     }
 
+    function canOwnerChangeTimings(restId) {
+      return isRestaurantPartner(restId)
+        && (
+          !exists(/databases/$(database)/documents/restaurants/$(restId))
+          || !('ownerCanChangeTimings' in restaurantDocData(restId))
+          || restaurantDocData(restId).ownerCanChangeTimings == true
+        );
+    }
+
+    function canOwnerForceOpen(restId) {
+      return isRestaurantPartner(restId)
+        && (
+          (exists(/databases/$(database)/documents/restaurants/$(restId)) && ('ownerCanForceOpen' in restaurantDocData(restId)))
+            ? restaurantDocData(restId).ownerCanForceOpen == true
+            : (!('canToggleOpen' in adminDocData()) || adminDocData().canToggleOpen == true)
+        );
+    }
+
+    function canOwnerForceClose(restId) {
+      return isRestaurantPartner(restId)
+        && (
+          (exists(/databases/$(database)/documents/restaurants/$(restId)) && ('ownerCanForceClose' in restaurantDocData(restId)))
+            ? restaurantDocData(restId).ownerCanForceClose == true
+            : (!('canToggleOpen' in adminDocData()) || adminDocData().canToggleOpen == true)
+        );
+    }
+
+    function canOwnerResetAutoMode(restId) {
+      return canOwnerForceOpen(restId) || canOwnerForceClose(restId);
+    }
+
     function isRestaurantScheduleOpenNow(data) {
       return (!('enabled' in data) || data.enabled == true)
         && (!('deleted' in data) || data.deleted != true)
@@ -413,6 +444,7 @@ service cloud.firestore {
           'restaurantId', 'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
           'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
           'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
+          'ownerCanChangeTimings', 'ownerCanForceOpen', 'ownerCanForceClose',
           'enabled', 'deleted', 'isCustom', 'sortOrder',
           'ownerEmail', 'ownerUserId',
           'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
@@ -434,6 +466,9 @@ service cloud.firestore {
         && (!('address' in data) || (data.address is string && data.address.size() <= 200))
         && data.isOpen is bool
         && isValidScheduleTimePair(data)
+        && (!('ownerCanChangeTimings' in data) || data.ownerCanChangeTimings is bool)
+        && (!('ownerCanForceOpen' in data) || data.ownerCanForceOpen is bool)
+        && (!('ownerCanForceClose' in data) || data.ownerCanForceClose is bool)
         && data.enabled is bool
         && (!('deleted' in data) || data.deleted is bool)
         && (!('isCustom' in data) || data.isCustom is bool)
@@ -1171,7 +1206,15 @@ service cloud.firestore {
             isRestaurantPartner(restaurantId)
             && incoming().enabled == true
             && (!('deleted' in incoming()) || incoming().deleted == false)
-            && (canOwnerToggleOpen(restaurantId) || !('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
+            && (
+              !('manualOverride' in incoming())
+              || incoming().manualOverride == 'auto'
+              || (incoming().manualOverride == 'open' && canOwnerForceOpen(restaurantId))
+              || (incoming().manualOverride == 'closed' && canOwnerForceClose(restaurantId))
+            )
+            && !('ownerCanChangeTimings' in incoming())
+            && !('ownerCanForceOpen' in incoming())
+            && !('ownerCanForceClose' in incoming())
             && !('ownerEmail' in incoming())
             && !('ownerUserId' in incoming())
             && !('subscriptionStatus' in incoming())
@@ -1190,6 +1233,7 @@ service cloud.firestore {
             'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
             'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
             'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
+            'ownerCanChangeTimings', 'ownerCanForceOpen', 'ownerCanForceClose',
             'enabled', 'deleted', 'isCustom', 'sortOrder',
             'ownerEmail', 'ownerUserId',
             'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
@@ -1206,15 +1250,39 @@ service cloud.firestore {
               'updatedByUid', 'updatedAt'
             ])
             && (
-              canOwnerToggleOpen(restaurantId)
+              !incoming().diff(existing()).affectedKeys().hasAny([
+                'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
+                'timezone', 'scheduleEnabled', 'scheduleUpdatedAt'
+              ])
+              || canOwnerChangeTimings(restaurantId)
+            )
+            && (
+              !('manualOverride' in incoming().diff(existing()).affectedKeys())
+              || (incoming().manualOverride == 'open' && canOwnerForceOpen(restaurantId))
+              || (incoming().manualOverride == 'closed' && canOwnerForceClose(restaurantId))
               || (
-                (!('manualOverride' in incoming().diff(existing()).affectedKeys()) || incoming().manualOverride == 'auto')
+                incoming().manualOverride == 'auto'
+                && (!('manualOverride' in existing()) || canOwnerResetAutoMode(restaurantId))
+              )
+            )
+            && (
+              !('isOpen' in incoming().diff(existing()).affectedKeys())
+              || ('manualOverride' in incoming() && incoming().manualOverride == 'open' && incoming().isOpen == true && canOwnerForceOpen(restaurantId))
+              || ('manualOverride' in incoming() && incoming().manualOverride == 'closed' && incoming().isOpen == false && canOwnerForceClose(restaurantId))
+              || (
+                (!('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
+                && ('manualOverride' in incoming().diff(existing()).affectedKeys())
+                && canOwnerResetAutoMode(restaurantId)
+              )
+              || (
+                ('scheduleUpdatedAt' in incoming())
+                && incoming().scheduleUpdatedAt == request.time
+                && canOwnerChangeTimings(restaurantId)
                 && (
-                  !('isOpen' in incoming().diff(existing()).affectedKeys())
+                  !('manualOverride' in incoming().diff(existing()).affectedKeys())
                   || (
-                    ('scheduleUpdatedAt' in incoming())
-                    && incoming().scheduleUpdatedAt == request.time
-                    && (!('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
+                    incoming().manualOverride == 'auto'
+                    && (!('manualOverride' in existing()) || canOwnerResetAutoMode(restaurantId))
                   )
                 )
               )

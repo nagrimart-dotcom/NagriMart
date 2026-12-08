@@ -16,6 +16,7 @@ import {
 import type { LangCode } from '../../contexts/AuthContext';
 import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
 import { ImageUploadField } from './ImageUploadField';
+import { RestaurantTimingPermissionsSection } from './RestaurantTimingPermissionsSection';
 import { RestaurantTimingsSection } from './RestaurantTimingsSection';
 
 interface AdminRestaurantManagerProps {
@@ -240,12 +241,15 @@ export function AdminRestaurantManager({
       </div>
 
       {isSuperAdmin && (
-        <RestaurantTimingsSection
-          lang={lang}
-          mode="super_admin"
-          restaurants={allRestaurants}
-          canManualOverride={true}
-        />
+        <div className="space-y-4">
+          <RestaurantTimingsSection
+            lang={lang}
+            mode="super_admin"
+            restaurants={allRestaurants}
+            canManualOverride={true}
+          />
+          <RestaurantTimingPermissionsSection lang={lang} />
+        </div>
       )}
 
       {feedback && (

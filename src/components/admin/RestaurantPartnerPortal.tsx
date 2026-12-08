@@ -44,6 +44,7 @@ import {
 } from '../../contexts/MarketingContext';
 import {
   OrderLifecycleStatus,
+  resolveEffectiveTimingPermissions,
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
@@ -338,6 +339,21 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
   }
 
   const displayRestName = lang === 'hi' ? myRestaurant.nameHi || myRestaurant.name : myRestaurant.name;
+  const timingPerms = resolveEffectiveTimingPermissions({
+    restaurant: myRestaurant,
+    adminCanToggleOpen: ownerCanToggleOpen,
+    isSuperAdmin: false,
+  });
+  const desiredHeaderNextOpen = !myRestaurant.isOpen;
+  const canUseHeaderQuickToggle = desiredHeaderNextOpen
+    ? timingPerms.canForceOpen
+    : timingPerms.canForceClose;
+  const canToggleProfileOpenToDesired = (nextOpen: boolean) =>
+    nextOpen === myRestaurant.isOpen
+      ? true
+      : nextOpen
+      ? timingPerms.canForceOpen
+      : timingPerms.canForceClose;
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -351,6 +367,9 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     setSavingProfile(true);
     setProfileFeedback(null);
     try {
+      const effectiveNextOpen = canToggleProfileOpenToDesired(profileIsOpen)
+        ? profileIsOpen
+        : myRestaurant.isOpen;
       await upsertRestaurant({
         restaurantId: myRestaurant.id,
         isCustom: myRestaurant.isCustom,
@@ -363,7 +382,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         hasExplicitLogoUrl: profileLogoChanged,
         coverImageUrl: profileCoverUrl,
         hasExplicitCoverUrl: profileCoverChanged,
-        isOpen: ownerCanToggleOpen ? profileIsOpen : myRestaurant.isOpen,
+        isOpen: effectiveNextOpen,
         enabled: myRestaurant.enabled,
         sortOrder: myRestaurant.sortOrder,
       });
@@ -535,7 +554,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         </div>
 
         <div className="flex flex-col items-end gap-1 shrink-0">
-          {ownerCanToggleOpen ? (
+          {canUseHeaderQuickToggle ? (
             <button
               type="button"
               onClick={() => void toggleRestaurantOpen(myRestaurant.id, !myRestaurant.isOpen)}
@@ -562,8 +581,8 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               }`}
               title={
                 lang === 'hi'
-                  ? 'खोलने/बंद करने का ओवरराइड सुपर एडमिन द्वारा नियंत्रित है'
-                  : 'Manual Open/Closed override managed by Super Admin'
+                  ? 'सुपर एडमिन द्वारा यह मैनुअल ओवरराइड लॉक किया गया है'
+                  : 'This manual Open/Closed action is disabled by Super Admin'
               }
             >
               <Lock className="w-3.5 h-3.5" />
@@ -781,7 +800,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               onClick={() => setTab('timings')}
               className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-display font-bold shrink-0 cursor-pointer"
             >
-              {lang === 'hi' ? 'समय बदलें →' : 'Edit Timings →'}
+              {timingPerms.canChangeTimings
+                ? lang === 'hi'
+                  ? 'समय बदलें →'
+                  : 'Edit Timings →'
+                : lang === 'hi'
+                ? 'समय देखें →'
+                : 'View Timings →'}
             </button>
           </div>
 
@@ -844,7 +869,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           lang={lang}
           mode="owner"
           restaurants={[myRestaurant]}
-          canManualOverride={ownerCanToggleOpen}
+          canManualOverride={timingPerms.canForceOpen || timingPerms.canForceClose}
         />
       )}
 
@@ -1256,13 +1281,25 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             />
           </div>
 
-          {ownerCanToggleOpen && (
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+          {(timingPerms.canForceOpen || timingPerms.canForceClose) && (
+            <label
+              className={`inline-flex items-center gap-2 text-xs font-bold text-[#092C68] ${
+                canToggleProfileOpenToDesired(!profileIsOpen)
+                  ? 'cursor-pointer'
+                  : 'opacity-60 cursor-not-allowed'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={profileIsOpen}
-                onChange={(e) => setProfileIsOpen(e.target.checked)}
-                className="w-4 h-4 accent-[#092C68]"
+                disabled={!canToggleProfileOpenToDesired(!profileIsOpen)}
+                onChange={(e) => {
+                  const nextChecked = e.target.checked;
+                  if (canToggleProfileOpenToDesired(nextChecked)) {
+                    setProfileIsOpen(nextChecked);
+                  }
+                }}
+                className="w-4 h-4 accent-[#092C68] disabled:cursor-not-allowed"
               />
               <span>
                 {lang === 'hi'

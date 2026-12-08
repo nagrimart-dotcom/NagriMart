@@ -45,6 +45,7 @@ import {
   DEFAULT_RESTAURANT_OPEN_TIME,
   IST_TIMEZONE,
 } from '../../utils/businessHours';
+import { RestaurantTimingPermissionsSection } from './RestaurantTimingPermissionsSection';
 
 interface RestaurantOwnerRecord {
   email: string;
@@ -78,7 +79,7 @@ function generateInviteToken(): string {
 
 export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   const { user, isSuperAdmin } = useAuth();
-  const { allRestaurants } = useStoreConfig();
+  const { allRestaurants, updateRestaurantTimingPermissions } = useStoreConfig();
 
   const [owners, setOwners] = useState<RestaurantOwnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -391,11 +392,18 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   ) => {
     setBusyKey(`${field}_${owner.email}`);
     setFeedback(null);
+    const nextVal = !owner[field];
     try {
       await updateDoc(doc(db, 'admins', owner.email), {
-        [field]: !owner[field],
+        [field]: nextVal,
         updatedAt: serverTimestamp(),
       });
+      if (field === 'canToggleOpen' && owner.restaurantId) {
+        await updateRestaurantTimingPermissions(owner.restaurantId, {
+          ownerCanForceOpen: nextVal,
+          ownerCanForceClose: nextVal,
+        });
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -571,6 +579,9 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
           {owners.filter((o) => o.isActive).length} {lang === 'hi' ? 'सक्रिय ओनर' : 'Active Owners'} / {owners.length}
         </div>
       </div>
+
+      {/* Granular Restaurant Timing Permissions Controls */}
+      <RestaurantTimingPermissionsSection lang={lang} />
 
       {/* Create Restaurant Owner Account Form */}
       <form

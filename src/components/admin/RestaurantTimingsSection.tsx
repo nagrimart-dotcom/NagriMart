@@ -4,14 +4,19 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Lock,
   RotateCcw,
   Save,
   ShieldAlert,
   Store,
   XCircle,
 } from 'lucide-react';
-import type { LangCode } from '../../contexts/AuthContext';
-import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
+import { LangCode, useAuth } from '../../contexts/AuthContext';
+import {
+  LiveRestaurant,
+  resolveEffectiveTimingPermissions,
+  useStoreConfig,
+} from '../../contexts/StoreConfigContext';
 import {
   DEFAULT_RESTAURANT_CLOSE_TIME,
   DEFAULT_RESTAURANT_OPEN_TIME,
@@ -148,7 +153,15 @@ export function RestaurantTimingsSection({
   restaurants,
   canManualOverride = true,
 }: RestaurantTimingsSectionProps) {
+  const { ownerCanToggleOpen } = useAuth();
   const { updateRestaurantSchedule, setRestaurantManualOverride } = useStoreConfig();
+
+  const getPerms = (r: LiveRestaurant) =>
+    resolveEffectiveTimingPermissions({
+      restaurant: r,
+      adminCanToggleOpen: canManualOverride && ownerCanToggleOpen,
+      isSuperAdmin: mode === 'super_admin',
+    });
 
   const [drafts, setDrafts] = useState<Record<string, DraftSchedule>>({});
   const [busyMap, setBusyMap] = useState<Record<string, boolean>>({});
@@ -201,6 +214,8 @@ export function RestaurantTimingsSection({
   };
 
   const handleSaveSchedule = async (r: LiveRestaurant) => {
+    const perms = getPerms(r);
+    if (!perms.canChangeTimings) return;
     const draft = drafts[r.id] || {
       openTime: r.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
       closeTime: r.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
@@ -273,7 +288,14 @@ export function RestaurantTimingsSection({
   };
 
   const handleOverrideChange = async (r: LiveRestaurant, nextMode: ManualOverrideMode) => {
-    if (!canManualOverride) return;
+    const perms = getPerms(r);
+    const allowed =
+      nextMode === 'open'
+        ? perms.canForceOpen
+        : nextMode === 'closed'
+        ? perms.canForceClose
+        : perms.canAutoReset;
+    if (!allowed) return;
     setBusyMap((prev) => ({ ...prev, [r.id]: true }));
     setFeedbackMap((prev) => ({ ...prev, [r.id]: undefined }));
     try {
@@ -362,6 +384,7 @@ export function RestaurantTimingsSection({
           const fb = feedbackMap[r.id];
           const displayName = lang === 'hi' ? r.nameHi || r.name : r.name;
           const status = r.scheduleStatus;
+          const perms = getPerms(r);
 
           return (
             <div
@@ -451,7 +474,7 @@ export function RestaurantTimingsSection({
                   valueHHMM={draft.openTime}
                   fallbackHHMM={DEFAULT_RESTAURANT_OPEN_TIME}
                   onChangeHHMM={(val) => updateDraft(r.id, { openTime: val })}
-                  disabled={isBusy}
+                  disabled={isBusy || !perms.canChangeTimings}
                 />
 
                 <Time12hSelector
@@ -460,12 +483,12 @@ export function RestaurantTimingsSection({
                   valueHHMM={draft.closeTime}
                   fallbackHHMM={DEFAULT_RESTAURANT_CLOSE_TIME}
                   onChangeHHMM={(val) => updateDraft(r.id, { closeTime: val })}
-                  disabled={isBusy}
+                  disabled={isBusy || !perms.canChangeTimings}
                 />
               </div>
 
               {/* Validation Error */}
-              {!validation.valid && (
+              {perms.canChangeTimings && !validation.valid && (
                 <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-800">
                   <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
                   <span>{lang === 'hi' ? validation.errorHi : validation.errorEn}</span>
@@ -485,43 +508,54 @@ export function RestaurantTimingsSection({
                 </div>
               )}
 
-              {/* Save + Reset Default Buttons */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleResetDefault(r)}
-                  className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-xs font-bold text-[#092C68] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#FF8500]" />
-                  <span>{lang === 'hi' ? 'डिफ़ॉल्ट (12 PM – 10 PM)' : 'Default (12 PM – 10 PM)'}</span>
-                </button>
+              {/* Save + Reset Default Buttons (or locked notice for restricted owners) */}
+              {perms.canChangeTimings ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleResetDefault(r)}
+                    className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-xs font-bold text-[#092C68] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#FF8500]" />
+                    <span>{lang === 'hi' ? 'डिफ़ॉल्ट (12 PM – 10 PM)' : 'Default (12 PM – 10 PM)'}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={isBusy || !validation.valid}
-                  onClick={() => void handleSaveSchedule(r)}
-                  className={`px-4 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
-                    isDirty || status.isManualOverride
-                      ? 'bg-[#FF8500] hover:bg-[#e57800] text-white shadow-sm'
-                      : 'bg-[#092C68] hover:bg-[#072152] text-white'
-                  }`}
-                >
-                  <Save className="w-3.5 h-3.5" />
+                  <button
+                    type="button"
+                    disabled={isBusy || !validation.valid}
+                    onClick={() => void handleSaveSchedule(r)}
+                    className={`px-4 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+                      isDirty || status.isManualOverride
+                        ? 'bg-[#FF8500] hover:bg-[#e57800] text-white shadow-sm'
+                        : 'bg-[#092C68] hover:bg-[#072152] text-white'
+                    }`}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>
+                      {isBusy
+                        ? lang === 'hi'
+                          ? 'सेव हो रहा है...'
+                          : 'Saving...'
+                        : lang === 'hi'
+                        ? 'समय सेव करें'
+                        : 'Save Changes'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs font-semibold text-amber-900">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <span>
-                    {isBusy
-                      ? lang === 'hi'
-                        ? 'सेव हो रहा है...'
-                        : 'Saving...'
-                      : lang === 'hi'
-                      ? 'समय सेव करें'
-                      : 'Save Changes'}
+                    {lang === 'hi'
+                      ? 'खुलने और बंद होने का समय बदलना सुपर एडमिन द्वारा बंद किया गया है।'
+                      : 'Changing opening and closing times has been disabled by Super Admin for this restaurant.'}
                   </span>
-                </button>
-              </div>
+                </div>
+              )}
 
-              {/* Manual Override Section (Super Admin always, Owners only when permitted) */}
-              {canManualOverride && (
+              {/* Manual Override Section (Super Admin always, Owners strictly per Force Open / Force Close permissions) */}
+              {perms.canForceOpen || perms.canForceClose ? (
                 <div className="pt-3 border-t border-[#EADFCB] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#092C68] inline-flex items-center gap-1">
@@ -540,9 +574,9 @@ export function RestaurantTimingsSection({
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={isBusy || !perms.canAutoReset}
                       onClick={() => void handleOverrideChange(r, 'auto')}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         status.manualOverride === 'auto'
                           ? 'bg-[#092C68] text-white border-[#092C68]'
                           : 'bg-white text-[#092C68] border-[#EADFCB] hover:bg-[#FFF7E9]'
@@ -553,29 +587,56 @@ export function RestaurantTimingsSection({
 
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={isBusy || !perms.canForceOpen}
                       onClick={() => void handleOverrideChange(r, 'open')}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      title={
+                        !perms.canForceOpen
+                          ? lang === 'hi'
+                            ? 'सुपर एडमिन द्वारा Force Open बंद है'
+                            : 'Force Open is disabled by Super Admin'
+                          : undefined
+                      }
+                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         status.manualOverride === 'open'
                           ? 'bg-emerald-600 text-white border-emerald-700'
                           : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
                       }`}
                     >
-                      {lang === 'hi' ? 'ज़बरदस्ती OPEN' : 'Force Open'}
+                      {!perms.canForceOpen && <Lock className="w-3 h-3 shrink-0" />}
+                      <span>{lang === 'hi' ? 'ज़बरदस्ती OPEN' : 'Force Open'}</span>
                     </button>
 
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={isBusy || !perms.canForceClose}
                       onClick={() => void handleOverrideChange(r, 'closed')}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      title={
+                        !perms.canForceClose
+                          ? lang === 'hi'
+                            ? 'सुपर एडमिन द्वारा Force Close बंद है'
+                            : 'Force Closed is disabled by Super Admin'
+                          : undefined
+                      }
+                      className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         status.manualOverride === 'closed'
                           ? 'bg-red-600 text-white border-red-700'
                           : 'bg-white text-red-700 border-red-200 hover:bg-red-50'
                       }`}
                     >
-                      {lang === 'hi' ? 'ज़बरदस्ती CLOSED' : 'Force Closed'}
+                      {!perms.canForceClose && <Lock className="w-3 h-3 shrink-0" />}
+                      <span>{lang === 'hi' ? 'ज़बरदस्ती CLOSED' : 'Force Closed'}</span>
                     </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-3 border-t border-[#EADFCB]">
+                  <div className="flex items-start gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700">
+                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                    <span>
+                      {lang === 'hi'
+                        ? 'मैनुअल Force Open और Force Close नियंत्रण सुपर एडमिन द्वारा प्रबंधित हैं।'
+                        : 'Manual Force Open and Force Closed controls are managed by Super Admin.'}
+                    </span>
                   </div>
                 </div>
               )}

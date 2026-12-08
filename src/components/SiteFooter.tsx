@@ -1,4 +1,4 @@
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, RefreshCw } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import { useStoreConfig } from '../contexts/StoreConfigContext';
 import { NagriBrandLogo } from './NagriBrandLogo';
@@ -143,7 +143,18 @@ export function SiteFooter({
         </div>
 
         <div className="border-t border-white/15">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-white/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-3">
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3.5 py-2.5 flex items-center justify-center gap-2 text-center text-xs sm:text-[13px] text-white/90 leading-snug">
+              <RefreshCw className="w-3.5 h-3.5 text-[#FF8500] shrink-0" />
+              <span>
+                {lang === 'hi'
+                  ? 'यदि वेबसाइट ठीक से काम नहीं कर रही है, तो कृपया पेज को रिफ्रेश करें और दोबारा कोशिश करें।'
+                  : 'If the website is not working properly, please refresh the page and try again.'}
+              </span>
+            </div>
+          </div>
+
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pb-4 pt-1 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-white/80">
             <span>
               © {new Date().getFullYear()} NagriMart · {lang === 'hi' ? 'सर्वाधिकार सुरक्षित' : 'All rights reserved.'}
             </span>

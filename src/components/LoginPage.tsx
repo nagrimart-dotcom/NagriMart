@@ -655,7 +655,12 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
           </svg>
         </div>
 
-        <div className="bg-[#092C68] text-white/90 px-4 sm:px-6 py-4 text-center">
+        <div className="bg-[#092C68] text-white/90 px-4 sm:px-6 py-4 text-center space-y-2.5">
+          <div className="max-w-3xl mx-auto rounded-xl bg-white/10 border border-white/15 px-3.5 py-2 text-xs text-white/90 leading-snug">
+            {lang === 'hi'
+              ? 'यदि वेबसाइट ठीक से काम नहीं कर रही है, तो कृपया पेज को रिफ्रेश करें और दोबारा कोशिश करें।'
+              : 'If the website is not working properly, please refresh the page and try again.'}
+          </div>
           <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-xs sm:text-sm">
             <span className="font-display font-bold text-white">NagriMart</span>
             <span className="hidden sm:inline text-white/40">·</span>

@@ -589,6 +589,18 @@
           "format": "date-time",
           "description": "Server timestamp when opening/closing timings were last updated."
         },
+        "ownerCanChangeTimings": {
+          "type": "boolean",
+          "description": "Super Admin toggle allowing the assigned restaurant owner to edit opening and closing times."
+        },
+        "ownerCanForceOpen": {
+          "type": "boolean",
+          "description": "Super Admin toggle allowing the assigned restaurant owner to manually force the restaurant OPEN."
+        },
+        "ownerCanForceClose": {
+          "type": "boolean",
+          "description": "Super Admin toggle allowing the assigned restaurant owner to manually force the restaurant CLOSED."
+        },
         "enabled": {
           "type": "boolean",
           "description": "Whether restaurant is active and visible to customers."
