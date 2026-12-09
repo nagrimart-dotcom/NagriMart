@@ -14,6 +14,8 @@ import { Storefront } from './components/Storefront';
 import { AccountModal } from './components/AccountModal';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 function parseAdminRoute(pathname: string):
   | { kind: 'none' }
@@ -301,11 +303,15 @@ function NagriMartApp() {
 
   if (!user && !guestMode) {
     return (
-      <LoginPage
-        lang={lang}
-        onToggleLang={handleToggleLang}
-        onContinueAsGuest={() => setGuestMode(true)}
-      />
+      <>
+        <OfflineIndicator lang={lang} />
+        <LoginPage
+          lang={lang}
+          onToggleLang={handleToggleLang}
+          onContinueAsGuest={() => setGuestMode(true)}
+        />
+        <PWAInstallPrompt lang={lang} />
+      </>
     );
   }
 
@@ -362,6 +368,8 @@ function NagriMartApp() {
       {showAdminModal && user && isAdmin && !isRestaurantOwnerDisabled && (
         <AdminDashboardModal lang={lang} onClose={handleCloseAdmin} />
       )}
+      <OfflineIndicator lang={lang} />
+      <PWAInstallPrompt lang={lang} />
     </>
   );
 }

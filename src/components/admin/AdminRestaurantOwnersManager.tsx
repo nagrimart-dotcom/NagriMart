@@ -45,7 +45,6 @@ import {
   DEFAULT_RESTAURANT_OPEN_TIME,
   IST_TIMEZONE,
 } from '../../utils/businessHours';
-import { RestaurantTimingPermissionsSection } from './RestaurantTimingPermissionsSection';
 
 interface RestaurantOwnerRecord {
   email: string;
@@ -53,7 +52,6 @@ interface RestaurantOwnerRecord {
   restaurantId: string;
   isActive: boolean;
   canViewOrders: boolean;
-  canToggleOpen: boolean;
   inviteStatus: 'pending' | 'accepted';
   inviteToken?: string;
   inviteVersion: number;
@@ -79,7 +77,7 @@ function generateInviteToken(): string {
 
 export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   const { user, isSuperAdmin } = useAuth();
-  const { allRestaurants, updateRestaurantTimingPermissions } = useStoreConfig();
+  const { allRestaurants } = useStoreConfig();
 
   const [owners, setOwners] = useState<RestaurantOwnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,7 +87,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerLabel, setOwnerLabel] = useState('');
   const [isActiveOnCreate, setIsActiveOnCreate] = useState(true);
-  const [canToggleOpenOnCreate, setCanToggleOpenOnCreate] = useState(true);
   const [canViewOrdersOnCreate, setCanViewOrdersOnCreate] = useState(false);
 
   // Inline change-email & delete confirmation states
@@ -133,7 +130,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
             restaurantId: restId,
             isActive: data.isActive !== false,
             canViewOrders: Boolean(data.canViewOrders),
-            canToggleOpen: data.canToggleOpen !== false,
             inviteStatus: data.inviteStatus === 'accepted' ? 'accepted' : 'pending',
             inviteToken: typeof data.inviteToken === 'string' ? data.inviteToken : undefined,
             inviteVersion: typeof data.inviteVersion === 'number' ? data.inviteVersion : 1,
@@ -321,7 +317,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
         restaurantId: selectedRestId,
         isActive: isActiveOnCreate,
         canViewOrders: canViewOrdersOnCreate,
-        canToggleOpen: canToggleOpenOnCreate,
         inviteStatus: 'pending',
         inviteToken: token,
         inviteVersion: 1,
@@ -388,7 +383,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
 
   const handleTogglePermission = async (
     owner: RestaurantOwnerRecord,
-    field: 'canViewOrders' | 'canToggleOpen'
+    field: 'canViewOrders'
   ) => {
     setBusyKey(`${field}_${owner.email}`);
     setFeedback(null);
@@ -398,12 +393,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
         [field]: nextVal,
         updatedAt: serverTimestamp(),
       });
-      if (field === 'canToggleOpen' && owner.restaurantId) {
-        await updateRestaurantTimingPermissions(owner.restaurantId, {
-          ownerCanForceOpen: nextVal,
-          ownerCanForceClose: nextVal,
-        });
-      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -487,7 +476,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
         restaurantId: owner.restaurantId,
         isActive: owner.isActive,
         canViewOrders: owner.canViewOrders,
-        canToggleOpen: owner.canToggleOpen,
         inviteStatus: 'pending',
         inviteToken: token,
         inviteVersion: (owner.inviteVersion || 1) + 1,
@@ -580,9 +568,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
         </div>
       </div>
 
-      {/* Granular Restaurant Timing Permissions Controls */}
-      <RestaurantTimingPermissionsSection lang={lang} />
-
       {/* Create Restaurant Owner Account Form */}
       <form
         onSubmit={handleCreateOwner}
@@ -653,20 +638,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
               className="w-4 h-4 accent-[#092C68]"
             />
             <span>{lang === 'hi' ? 'तुरंत सक्रिय करें (Active)' : 'Active Immediately'}</span>
-          </label>
-
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={canToggleOpenOnCreate}
-              onChange={(e) => setCanToggleOpenOnCreate(e.target.checked)}
-              className="w-4 h-4 accent-[#092C68]"
-            />
-            <span>
-              {lang === 'hi'
-                ? 'रेस्टोरेंट खोलना/बंद करना अनुमति दें'
-                : 'Allow Changing Open/Closed Status'}
-            </span>
           </label>
 
           <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
@@ -963,20 +934,6 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                       <KeyRound className="w-3 h-3" />
                       <span>{lang === 'hi' ? 'ओनर अनुमतियाँ:' : 'Owner Permissions:'}</span>
                     </span>
-
-                    <button
-                      type="button"
-                      disabled={busyKey === `canToggleOpen_${owner.email}`}
-                      onClick={() => void handleTogglePermission(owner, 'canToggleOpen')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-50 ${
-                        owner.canToggleOpen
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          : 'bg-white border-slate-200 text-slate-500'
-                      }`}
-                    >
-                      {lang === 'hi' ? 'ओपन/क्लोज़ नियंत्रण:' : 'Open/Close Status:'}{' '}
-                      {owner.canToggleOpen ? 'ON' : 'OFF'}
-                    </button>
 
                     <button
                       type="button"

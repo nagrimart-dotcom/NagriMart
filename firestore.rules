@@ -56,22 +56,43 @@ service cloud.firestore {
       return !('isActive' in adminDocData()) || adminDocData().isActive == true;
     }
 
+    function isValidSuperAdminData(admin) {
+      return (!('isActive' in admin) || admin.isActive == true)
+        && ('role' in admin)
+        && admin.role == 'super_admin';
+    }
+
     function isSuperAdmin() {
       return isPrimarySuperAdmin()
         || (
           hasAdminDoc()
-          && isActiveAdminDoc()
-          && ('role' in adminDocData())
-          && adminDocData().role == 'super_admin'
+          && isValidSuperAdminData(adminDocData())
         );
+    }
+
+    function isValidStaffOrSuperAdminData(admin) {
+      return (!('isActive' in admin) || admin.isActive == true)
+        && (!('role' in admin) || admin.role in ['staff', 'super_admin']);
     }
 
     function isAdmin() {
       return isPrimarySuperAdmin()
         || (
           hasAdminDoc()
-          && isActiveAdminDoc()
-          && (!('role' in adminDocData()) || adminDocData().role in ['staff', 'super_admin'])
+          && isValidStaffOrSuperAdminData(adminDocData())
+        );
+    }
+
+    function isValidRestaurantPartnerData(admin, restId) {
+      return (!('isActive' in admin) || admin.isActive == true)
+        && ('role' in admin)
+        && admin.role in ['restaurant', 'restaurant_owner']
+        && ('restaurantId' in admin)
+        && admin.restaurantId == restId
+        && (
+          !('acceptedUid' in admin)
+          || admin.acceptedUid == ''
+          || admin.acceptedUid == request.auth.uid
         );
     }
 
@@ -79,27 +100,27 @@ service cloud.firestore {
       return isSignedIn()
         && isValidId(restId)
         && hasAdminDoc()
-        && isActiveAdminDoc()
-        && ('role' in adminDocData())
-        && adminDocData().role in ['restaurant', 'restaurant_owner']
-        && ('restaurantId' in adminDocData())
-        && adminDocData().restaurantId == restId;
+        && isValidRestaurantPartnerData(adminDocData(), restId);
     }
 
-    function canOwnerToggleOpen(restId) {
-      return isRestaurantPartner(restId)
-        && (!('canToggleOpen' in adminDocData()) || adminDocData().canToggleOpen == true);
+    function isValidOrderViewerPartnerData(admin) {
+      return (!('isActive' in admin) || admin.isActive == true)
+        && ('role' in admin)
+        && admin.role in ['restaurant', 'restaurant_owner']
+        && ('restaurantId' in admin)
+        && ('canViewOrders' in admin)
+        && admin.canViewOrders == true
+        && (
+          !('acceptedUid' in admin)
+          || admin.acceptedUid == ''
+          || admin.acceptedUid == request.auth.uid
+        );
     }
 
     function canOwnerViewOrders() {
       return isSignedIn()
         && hasAdminDoc()
-        && isActiveAdminDoc()
-        && ('role' in adminDocData())
-        && adminDocData().role in ['restaurant', 'restaurant_owner']
-        && ('restaurantId' in adminDocData())
-        && ('canViewOrders' in adminDocData())
-        && adminDocData().canViewOrders == true;
+        && isValidOrderViewerPartnerData(adminDocData());
     }
 
     function istNow() {
@@ -128,35 +149,25 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/restaurants/$(restId)).data;
     }
 
-    function canOwnerChangeTimings(restId) {
-      return isRestaurantPartner(restId)
-        && (
-          !exists(/databases/$(database)/documents/restaurants/$(restId))
-          || !('ownerCanChangeTimings' in restaurantDocData(restId))
-          || restaurantDocData(restId).ownerCanChangeTimings == true
-        );
+    function restMatchesOwnerIdentity(restData) {
+      return (!('ownerUserId' in restData) || restData.ownerUserId == '' || restData.ownerUserId == request.auth.uid)
+        && (!('ownerEmail' in restData) || restData.ownerEmail == '' || restData.ownerEmail.lower() == normalizedEmail());
     }
 
-    function canOwnerForceOpen(restId) {
-      return isRestaurantPartner(restId)
+    function canOwnerUpdateRestaurantProfile(admin, restId) {
+      return isValidRestaurantPartnerData(admin, restId)
+        && restMatchesOwnerIdentity(existing())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
+          'phone', 'address', 'ownerUserId', 'updatedByUid', 'updatedAt'
+        ])
         && (
-          (exists(/databases/$(database)/documents/restaurants/$(restId)) && ('ownerCanForceOpen' in restaurantDocData(restId)))
-            ? restaurantDocData(restId).ownerCanForceOpen == true
-            : (!('canToggleOpen' in adminDocData()) || adminDocData().canToggleOpen == true)
+          !('ownerUserId' in incoming().diff(existing()).affectedKeys())
+          || (
+            (!('ownerUserId' in existing()) || existing().ownerUserId == '')
+            && incoming().ownerUserId == request.auth.uid
+          )
         );
-    }
-
-    function canOwnerForceClose(restId) {
-      return isRestaurantPartner(restId)
-        && (
-          (exists(/databases/$(database)/documents/restaurants/$(restId)) && ('ownerCanForceClose' in restaurantDocData(restId)))
-            ? restaurantDocData(restId).ownerCanForceClose == true
-            : (!('canToggleOpen' in adminDocData()) || adminDocData().canToggleOpen == true)
-        );
-    }
-
-    function canOwnerResetAutoMode(restId) {
-      return canOwnerForceOpen(restId) || canOwnerForceClose(restId);
     }
 
     function isRestaurantScheduleOpenNow(data) {
@@ -1135,7 +1146,8 @@ service cloud.firestore {
           || (
             isSignedIn()
             && adminEmail == normalizedEmail()
-            && isActiveAdminDoc()
+            && (!('isActive' in existing()) || existing().isActive == true)
+            && (!('acceptedUid' in existing()) || existing().acceptedUid == '' || existing().acceptedUid == request.auth.uid)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'inviteStatus', 'acceptedUid', 'acceptedAt', 'updatedAt'
             ])
@@ -1198,32 +1210,9 @@ service cloud.firestore {
     match /restaurants/{restaurantId} {
       allow get, list: if true;
       allow create: if isValidId(restaurantId)
+        && isSuperAdmin()
         && isValidRestaurant(incoming(), restaurantId)
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(restaurantId)
-            && incoming().enabled == true
-            && (!('deleted' in incoming()) || incoming().deleted == false)
-            && (
-              !('manualOverride' in incoming())
-              || incoming().manualOverride == 'auto'
-              || (incoming().manualOverride == 'open' && canOwnerForceOpen(restaurantId))
-              || (incoming().manualOverride == 'closed' && canOwnerForceClose(restaurantId))
-            )
-            && !('ownerCanChangeTimings' in incoming())
-            && !('ownerCanForceOpen' in incoming())
-            && !('ownerCanForceClose' in incoming())
-            && !('ownerEmail' in incoming())
-            && !('ownerUserId' in incoming())
-            && !('subscriptionStatus' in incoming())
-            && !('subscriptionExpiresAt' in incoming())
-            && !('subscriptionPlanTier' in incoming())
-            && !('subscriptionAllowedSlots' in incoming())
-            && !('freeTrialUsed' in incoming())
-          )
-        );
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(restaurantId)
         && isValidRestaurant(incoming(), restaurantId)
         && incoming().restaurantId == existing().restaurantId
@@ -1241,56 +1230,10 @@ service cloud.firestore {
             'updatedByUid', 'updatedAt'
           ]))
           || (
-            isRestaurantPartner(restaurantId)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'nameHi', 'description', 'logoUrl', 'coverImageUrl',
-              'phone', 'address', 'openTime', 'closeTime', 'openMinutes',
-              'closeMinutes', 'timezone', 'scheduleEnabled',
-              'manualOverride', 'isOpen', 'scheduleUpdatedAt',
-              'updatedByUid', 'updatedAt'
-            ])
-            && (
-              !incoming().diff(existing()).affectedKeys().hasAny([
-                'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
-                'timezone', 'scheduleEnabled', 'scheduleUpdatedAt'
-              ])
-              || canOwnerChangeTimings(restaurantId)
-            )
-            && (
-              !('manualOverride' in incoming().diff(existing()).affectedKeys())
-              || (incoming().manualOverride == 'open' && canOwnerForceOpen(restaurantId))
-              || (incoming().manualOverride == 'closed' && canOwnerForceClose(restaurantId))
-              || (
-                incoming().manualOverride == 'auto'
-                && (!('manualOverride' in existing()) || canOwnerResetAutoMode(restaurantId))
-              )
-            )
-            && (
-              !('isOpen' in incoming().diff(existing()).affectedKeys())
-              || ('manualOverride' in incoming() && incoming().manualOverride == 'open' && incoming().isOpen == true && canOwnerForceOpen(restaurantId))
-              || ('manualOverride' in incoming() && incoming().manualOverride == 'closed' && incoming().isOpen == false && canOwnerForceClose(restaurantId))
-              || (
-                (!('manualOverride' in incoming()) || incoming().manualOverride == 'auto')
-                && ('manualOverride' in incoming().diff(existing()).affectedKeys())
-                && canOwnerResetAutoMode(restaurantId)
-              )
-              || (
-                ('scheduleUpdatedAt' in incoming())
-                && incoming().scheduleUpdatedAt == request.time
-                && canOwnerChangeTimings(restaurantId)
-                && (
-                  !('manualOverride' in incoming().diff(existing()).affectedKeys())
-                  || (
-                    incoming().manualOverride == 'auto'
-                    && (!('manualOverride' in existing()) || canOwnerResetAutoMode(restaurantId))
-                  )
-                )
-              )
-            )
+            isSignedIn()
+            && hasAdminDoc()
+            && canOwnerUpdateRestaurantProfile(adminDocData(), restaurantId)
           )
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'isOpen', 'manualOverride', 'updatedByUid', 'updatedAt'
-          ]))
         );
       allow delete: if isValidId(restaurantId) && isSuperAdmin();
     }

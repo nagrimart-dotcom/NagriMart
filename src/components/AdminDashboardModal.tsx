@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import {
   AlertTriangle,
@@ -307,7 +308,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
               restaurantId: newAdminRestId,
               isActive: true,
               canViewOrders: false,
-              canToggleOpen: true,
+              inviteStatus: 'pending',
             }
           : {}),
         addedByUid: user.uid,
@@ -315,6 +316,22 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      if (isRestaurantOwnerRole(assignedRole) && newAdminRestId) {
+        try {
+          const restRef = doc(db, 'restaurants', newAdminRestId);
+          const restSnap = await getDoc(restRef);
+          if (restSnap.exists()) {
+            await updateDoc(restRef, {
+              ownerEmail: normalized,
+              ownerUserId: '',
+              updatedByUid: user.uid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch {
+          // Non-fatal metadata sync
+        }
+      }
       setNewAdminEmail('');
       setNewAdminLabel('');
       setNewAdminRole('staff');

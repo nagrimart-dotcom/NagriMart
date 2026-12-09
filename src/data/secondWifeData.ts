@@ -120,25 +120,41 @@ export const SW_MENU: MenuItem[] = [
   { id: 115, c: "Pizza", n: "Peri Peri Pizza", nh: "पेरी पेरी पिज़्ज़ा", h: null, f: 130 },
 ];
 
+const SW_CUSTOM_PHOTOS: Record<string, string> = {
+  '1': '/assets/aistudio/1796736806190_56f9ed2e.jpg',
+  '3': '/assets/aistudio/1796736800773_5597d538.jpg',
+  '4': '/assets/aistudio/1796739469697_962b7e7b.jpg',
+  '5': '/assets/aistudio/1796736811282_15dc3e1b.jpg',
+  '7': '/assets/aistudio/1796739332491_9cd8c38e.jpg',
+  '9': '/assets/aistudio/1796739368710_95339dd6.jpg',
+  '10': '/assets/aistudio/1796739334617_25677d83.jpg',
+  '12': '/assets/aistudio/1796739981089_e2c16d74.jpg',
+  '15': '/assets/aistudio/1796739898635_c7e692cd.jpg',
+  '17': '/assets/aistudio/1796739877230_b37a3e5b.jpg',
+};
+
 export const SW_PHOTOS: Record<string, string> = Object.fromEntries(
-  SW_MENU.map((item) => [String(item.id), `/assets/sw/sw_item_${item.id}.jpg`])
+  SW_MENU.map((item) => [
+    String(item.id),
+    SW_CUSTOM_PHOTOS[String(item.id)] || `/assets/sw/sw_item_${item.id}.jpg`,
+  ])
 );
 
 export const SW_CAT_IMG: Record<string, string> = {
-  "Shakes": "/assets/sw/sw_item_3.jpg",
-  "Beverages": "/assets/sw/sw_item_17.jpg",
-  "Sabji": "/assets/sw/sw_item_31.jpg",
-  "Dal": "/assets/sw/sw_item_34.jpg",
-  "Rice": "/assets/sw/sw_item_37.jpg",
-  "Dosa": "/assets/sw/sw_item_41.jpg",
-  "Fried Rice": "/assets/sw/sw_item_48.jpg",
-  "Pasta": "/assets/sw/sw_item_58.jpg",
-  "Sandwich": "/assets/sw/sw_item_61.jpg",
-  "Starters": "/assets/sw/sw_item_71.jpg",
-  "Maggi": "/assets/sw/sw_item_74.jpg",
-  "Noodles": "/assets/sw/sw_item_82.jpg",
-  "Main Course": "/assets/sw/sw_item_88.jpg",
-  "Roti": "/assets/sw/sw_item_90.jpg",
-  "Chinese": "/assets/sw/sw_item_93.jpg",
-  "Pizza": "/assets/sw/sw_item_113.jpg",
+  "Shakes": "/assets/sw/cat_sw_shakes.jpg",
+  "Beverages": "/assets/sw/cat_sw_beverages.jpg",
+  "Sabji": "/assets/sw/cat_sw_sabji.jpg",
+  "Dal": "/assets/sw/cat_sw_dal.jpg",
+  "Rice": "/assets/sw/cat_sw_rice.jpg",
+  "Dosa": "/assets/sw/cat_sw_dosa.jpg",
+  "Fried Rice": "/assets/sw/cat_sw_fried_rice.jpg",
+  "Pasta": "/assets/sw/cat_sw_pasta.jpg",
+  "Sandwich": "/assets/sw/cat_sw_sandwich.jpg",
+  "Starters": "/assets/sw/cat_sw_starters.jpg",
+  "Maggi": "/assets/sw/cat_sw_maggi.jpg",
+  "Noodles": "/assets/sw/cat_sw_noodles.jpg",
+  "Main Course": "/assets/sw/cat_sw_main_course.jpg",
+  "Roti": "/assets/sw/cat_sw_roti.jpg",
+  "Chinese": "/assets/sw/cat_sw_chinese.jpg",
+  "Pizza": "/assets/sw/cat_sw_pizza.jpg",
 };

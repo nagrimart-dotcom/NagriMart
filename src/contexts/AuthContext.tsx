@@ -65,7 +65,8 @@ interface AuthContextValue {
   adminRestaurantId: string | null;
   adminRole: AdminRole | null;
   ownerCanViewOrders: boolean;
-  ownerCanToggleOpen: boolean;
+  ownerUidVerified: boolean;
+  ownerUidMismatchReason: string | null;
   isRestaurantOwnerDisabled: boolean;
   disabledOwnerRestaurantId: string | null;
   adminReady: boolean;
@@ -202,7 +203,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminRestaurantId, setAdminRestaurantId] = useState<string | null>(null);
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [ownerCanViewOrders, setOwnerCanViewOrders] = useState(false);
-  const [ownerCanToggleOpen, setOwnerCanToggleOpen] = useState(false);
+  const [ownerUidVerified, setOwnerUidVerified] = useState(true);
+  const [ownerUidMismatchReason, setOwnerUidMismatchReason] = useState<string | null>(null);
   const [isRestaurantOwnerDisabled, setIsRestaurantOwnerDisabled] = useState(false);
   const [disabledOwnerRestaurantId, setDisabledOwnerRestaurantId] = useState<string | null>(null);
   const [adminReady, setAdminReady] = useState(false);
@@ -385,7 +387,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAdminRestaurantId(null);
       setAdminRole(null);
       setOwnerCanViewOrders(false);
-      setOwnerCanToggleOpen(false);
+      setOwnerUidVerified(true);
+      setOwnerUidMismatchReason(null);
       setIsRestaurantOwnerDisabled(false);
       setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
@@ -402,7 +405,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAdminRestaurantId(null);
       setAdminRole('super_admin');
       setOwnerCanViewOrders(true);
-      setOwnerCanToggleOpen(true);
+      setOwnerUidVerified(true);
+      setOwnerUidMismatchReason(null);
       setIsRestaurantOwnerDisabled(false);
       setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
@@ -416,7 +420,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAdminRestaurantId(null);
       setAdminRole(null);
       setOwnerCanViewOrders(false);
-      setOwnerCanToggleOpen(false);
+      setOwnerUidVerified(true);
+      setOwnerUidMismatchReason(null);
       setIsRestaurantOwnerDisabled(false);
       setDisabledOwnerRestaurantId(null);
       setAdminReady(true);
@@ -437,6 +442,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ? data.restaurantId.trim()
               : null;
           const ownerRole = isRestaurantOwnerRole(rawRole);
+          const existingAcceptedUid =
+            typeof data?.acceptedUid === 'string' ? data.acceptedUid.trim() : '';
 
           if (ownerRole && restId && !activeFlag) {
             setIsAdmin(false);
@@ -445,9 +452,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAdminRestaurantId(null);
             setAdminRole(null);
             setOwnerCanViewOrders(false);
-            setOwnerCanToggleOpen(false);
+            setOwnerUidVerified(false);
+            setOwnerUidMismatchReason(null);
             setIsRestaurantOwnerDisabled(true);
             setDisabledOwnerRestaurantId(restId);
+          } else if (
+            ownerRole &&
+            restId &&
+            activeFlag &&
+            existingAcceptedUid &&
+            existingAcceptedUid !== user.uid
+          ) {
+            console.warn('[AuthContext] Restaurant owner UID mismatch detected', {
+              authenticatedUid: user.uid,
+              expectedAcceptedUid: existingAcceptedUid,
+              assignedRestaurantId: restId,
+            });
+            setIsAdmin(false);
+            setIsSuperAdmin(false);
+            setIsRestaurantAdmin(false);
+            setAdminRestaurantId(null);
+            setAdminRole(null);
+            setOwnerCanViewOrders(false);
+            setOwnerUidVerified(false);
+            setOwnerUidMismatchReason(
+              `Firebase UID (${user.uid}) does not match the bound owner UID for restaurant "${restId}".`
+            );
+            setIsRestaurantOwnerDisabled(false);
+            setDisabledOwnerRestaurantId(null);
           } else if (ownerRole && restId && activeFlag) {
             setIsAdmin(true);
             setIsSuperAdmin(false);
@@ -455,17 +487,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAdminRestaurantId(restId);
             setAdminRole('restaurant_owner');
             setOwnerCanViewOrders(Boolean(data?.canViewOrders));
-            setOwnerCanToggleOpen(data?.canToggleOpen !== false);
+            setOwnerUidVerified(true);
+            setOwnerUidMismatchReason(null);
             setIsRestaurantOwnerDisabled(false);
             setDisabledOwnerRestaurantId(null);
-            if (data?.inviteStatus === 'pending') {
+            console.info('[AuthContext] Authenticated Restaurant Owner resolved', {
+              authenticatedUid: user.uid,
+              authenticatedRole: 'restaurant_owner',
+              assignedRestaurantId: restId,
+              acceptedUidPresent: Boolean(existingAcceptedUid),
+            });
+            if (!existingAcceptedUid || data?.inviteStatus !== 'accepted') {
               void updateDoc(adminDocRef, {
                 inviteStatus: 'accepted',
                 acceptedUid: user.uid,
                 acceptedAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
-              }).catch(() => {
-                // ignore background invite confirmation failure
+              }).catch((bindErr) => {
+                console.warn('[AuthContext] Failed to bind acceptedUid on admin record', {
+                  authenticatedUid: user.uid,
+                  assignedRestaurantId: restId,
+                  code: (bindErr as { code?: string })?.code || 'unknown',
+                });
               });
             }
           } else if (!activeFlag) {
@@ -475,7 +518,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAdminRestaurantId(null);
             setAdminRole(null);
             setOwnerCanViewOrders(false);
-            setOwnerCanToggleOpen(false);
+            setOwnerUidVerified(true);
+            setOwnerUidMismatchReason(null);
             setIsRestaurantOwnerDisabled(false);
             setDisabledOwnerRestaurantId(null);
           } else {
@@ -486,7 +530,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAdminRestaurantId(null);
             setAdminRole(role);
             setOwnerCanViewOrders(true);
-            setOwnerCanToggleOpen(true);
+            setOwnerUidVerified(true);
+            setOwnerUidMismatchReason(null);
             setIsRestaurantOwnerDisabled(false);
             setDisabledOwnerRestaurantId(null);
           }
@@ -497,7 +542,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAdminRestaurantId(null);
           setAdminRole('staff');
           setOwnerCanViewOrders(true);
-          setOwnerCanToggleOpen(true);
+          setOwnerUidVerified(true);
+          setOwnerUidMismatchReason(null);
           setIsRestaurantOwnerDisabled(false);
           setDisabledOwnerRestaurantId(null);
         } else {
@@ -507,7 +553,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAdminRestaurantId(null);
           setAdminRole(null);
           setOwnerCanViewOrders(false);
-          setOwnerCanToggleOpen(false);
+          setOwnerUidVerified(true);
+          setOwnerUidMismatchReason(null);
           setIsRestaurantOwnerDisabled(false);
           setDisabledOwnerRestaurantId(null);
         }
@@ -521,7 +568,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAdminRestaurantId(null);
         setAdminRole(null);
         setOwnerCanViewOrders(false);
-        setOwnerCanToggleOpen(false);
+        setOwnerUidVerified(false);
+        setOwnerUidMismatchReason(null);
         setIsRestaurantOwnerDisabled(false);
         setDisabledOwnerRestaurantId(null);
         setAdminReady(true);
@@ -653,7 +701,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         adminRestaurantId,
         adminRole,
         ownerCanViewOrders,
-        ownerCanToggleOpen,
+        ownerUidVerified,
+        ownerUidMismatchReason,
         isRestaurantOwnerDisabled,
         disabledOwnerRestaurantId,
         adminReady,

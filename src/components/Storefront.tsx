@@ -66,6 +66,7 @@ import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { LooseGroceryCard } from './LooseGroceryCard';
 import { SiteFooter } from './SiteFooter';
+import { PWAInstallMenuButton } from './PWAInstallPrompt';
 import {
   CategoriesPageView,
   makeWishlistKey,
@@ -2224,6 +2225,8 @@ export function Storefront({
                   <Globe className="w-4 h-4 text-[#FF8500]" />
                   <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
                 </button>
+
+                <PWAInstallMenuButton lang={lang} onTriggered={() => setShowDrawer(false)} />
 
                 <div className="my-3 border-t border-[#EADFCB]" />
 

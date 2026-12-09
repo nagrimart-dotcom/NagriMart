@@ -9,6 +9,7 @@ import {
 import {
   AlertTriangle,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -28,6 +29,7 @@ import {
   Store,
   Tag,
   Utensils,
+  XCircle,
 } from 'lucide-react';
 import { LangCode, useAuth } from '../../contexts/AuthContext';
 import {
@@ -44,13 +46,12 @@ import {
 } from '../../contexts/MarketingContext';
 import {
   OrderLifecycleStatus,
-  resolveEffectiveTimingPermissions,
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
+import { formatHHMM12h, getIstClockParts } from '../../utils/businessHours';
 import { AdminFoodManager } from './AdminFoodManager';
 import { ImageUploadField } from './ImageUploadField';
-import { RestaurantTimingsSection } from './RestaurantTimingsSection';
 
 interface RestaurantPartnerPortalProps {
   lang: LangCode;
@@ -87,13 +88,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     user,
     adminRestaurantId,
     ownerCanViewOrders,
-    ownerCanToggleOpen,
   } = useAuth();
   const {
     allRestaurants,
     storeSettings,
     upsertRestaurant,
-    toggleRestaurantOpen,
     updateOrderStatus,
   } = useStoreConfig();
   const {
@@ -119,7 +118,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
   const [profileLogoChanged, setProfileLogoChanged] = useState(false);
   const [profileCoverUrl, setProfileCoverUrl] = useState('');
   const [profileCoverChanged, setProfileCoverChanged] = useState(false);
-  const [profileIsOpen, setProfileIsOpen] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{
     type: 'ok' | 'err';
@@ -151,7 +149,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     setProfileLogoChanged(false);
     setProfileCoverUrl(myRestaurant.coverImageUrl || '');
     setProfileCoverChanged(false);
-    setProfileIsOpen(myRestaurant.isOpen);
   }, [myRestaurant]);
 
   // If permission to view orders is revoked live, jump away from orders tab safely
@@ -339,21 +336,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
   }
 
   const displayRestName = lang === 'hi' ? myRestaurant.nameHi || myRestaurant.name : myRestaurant.name;
-  const timingPerms = resolveEffectiveTimingPermissions({
-    restaurant: myRestaurant,
-    adminCanToggleOpen: ownerCanToggleOpen,
-    isSuperAdmin: false,
-  });
-  const desiredHeaderNextOpen = !myRestaurant.isOpen;
-  const canUseHeaderQuickToggle = desiredHeaderNextOpen
-    ? timingPerms.canForceOpen
-    : timingPerms.canForceClose;
-  const canToggleProfileOpenToDesired = (nextOpen: boolean) =>
-    nextOpen === myRestaurant.isOpen
-      ? true
-      : nextOpen
-      ? timingPerms.canForceOpen
-      : timingPerms.canForceClose;
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -367,9 +349,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
     setSavingProfile(true);
     setProfileFeedback(null);
     try {
-      const effectiveNextOpen = canToggleProfileOpenToDesired(profileIsOpen)
-        ? profileIsOpen
-        : myRestaurant.isOpen;
       await upsertRestaurant({
         restaurantId: myRestaurant.id,
         isCustom: myRestaurant.isCustom,
@@ -382,7 +361,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         hasExplicitLogoUrl: profileLogoChanged,
         coverImageUrl: profileCoverUrl,
         hasExplicitCoverUrl: profileCoverChanged,
-        isOpen: effectiveNextOpen,
+        isOpen: myRestaurant.isOpen,
         enabled: myRestaurant.enabled,
         sortOrder: myRestaurant.sortOrder,
       });
@@ -554,41 +533,33 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         </div>
 
         <div className="flex flex-col items-end gap-1 shrink-0">
-          {canUseHeaderQuickToggle ? (
-            <button
-              type="button"
-              onClick={() => void toggleRestaurantOpen(myRestaurant.id, !myRestaurant.isOpen)}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
-                myRestaurant.isOpen
-                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200'
-                  : 'bg-red-100 text-red-700 border border-red-300 hover:bg-red-200'
-              }`}
-            >
+          <span
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${
+              myRestaurant.isOpen
+                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                : 'bg-red-100 text-red-700 border-red-300'
+            }`}
+            title={
+              lang === 'hi'
+                ? 'रेस्टोरेंट खुलने/बंद होने का समय सुपर एडमिन द्वारा प्रबंधित है'
+                : 'Opening & closing timings are managed centrally by Super Admin'
+            }
+          >
+            {myRestaurant.isOpen ? (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            ) : (
+              <XCircle className="w-3.5 h-3.5" />
+            )}
+            <span>
               {myRestaurant.isOpen
                 ? lang === 'hi'
-                  ? 'रेस्टोरेंट: OPEN (बंद करें)'
-                  : 'Restaurant: OPEN (Tap to Close)'
+                  ? 'रेस्टोरेंट: OPEN'
+                  : 'Status: OPEN'
                 : lang === 'hi'
-                ? 'रेस्टोरेंट: CLOSED (खोलें)'
-                : 'Restaurant: CLOSED (Tap to Open)'}
-            </button>
-          ) : (
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border ${
-                myRestaurant.isOpen
-                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                  : 'bg-red-100 text-red-700 border-red-300'
-              }`}
-              title={
-                lang === 'hi'
-                  ? 'सुपर एडमिन द्वारा यह मैनुअल ओवरराइड लॉक किया गया है'
-                  : 'This manual Open/Closed action is disabled by Super Admin'
-              }
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>{myRestaurant.isOpen ? 'OPEN' : 'CLOSED'}</span>
+                ? 'रेस्टोरेंट: CLOSED'
+                : 'Status: CLOSED'}
             </span>
-          )}
+          </span>
           <button
             type="button"
             onClick={() => setTab('timings')}
@@ -800,13 +771,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               onClick={() => setTab('timings')}
               className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-display font-bold shrink-0 cursor-pointer"
             >
-              {timingPerms.canChangeTimings
-                ? lang === 'hi'
-                  ? 'समय बदलें →'
-                  : 'Edit Timings →'
-                : lang === 'hi'
-                ? 'समय देखें →'
-                : 'View Timings →'}
+              {lang === 'hi' ? 'समय देखें →' : 'View Timings →'}
             </button>
           </div>
 
@@ -863,14 +828,108 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
         </div>
       )}
 
-      {/* 1A. RESTAURANT TIMINGS (SCOPED STRICTLY TO OWN RESTAURANT) */}
+      {/* 1A. RESTAURANT TIMINGS (STRICTLY READ-ONLY FOR RESTAURANT OWNERS) */}
       {tab === 'timings' && (
-        <RestaurantTimingsSection
-          lang={lang}
-          mode="owner"
-          restaurants={[myRestaurant]}
-          canManualOverride={timingPerms.canForceOpen || timingPerms.canForceClose}
-        />
+        <section className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EADFCB]">
+            <div>
+              <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+                <CalendarClock className="w-5 h-5 text-[#FF8500] shrink-0" />
+                <span>
+                  {lang === 'hi'
+                    ? 'रेस्टोरेंट समय व लाइव स्थिति (केवल देखने के लिए)'
+                    : 'Restaurant Timings & Live Status (View Only)'}
+                </span>
+              </h4>
+              <p className="text-xs text-[#666666] mt-0.5">
+                {lang === 'hi'
+                  ? 'आपका रेस्टोरेंट भारतीय मानक समय (IST) के अनुसार स्वचालित रूप से खुलता और बंद होता है।'
+                  : 'Your restaurant opens and closes automatically based on the saved India Standard Time (IST) schedule.'}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] text-xs font-bold text-[#092C68] shrink-0 self-start sm:self-auto tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
+              <span>
+                {lang === 'hi'
+                  ? `IST समय: ${getIstClockParts(Date.now()).formattedTime12h}`
+                  : `IST Now: ${getIstClockParts(Date.now()).formattedTime12h}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-[#666666]">
+                {lang === 'hi' ? 'वर्तमान लाइव स्थिति' : 'Current Status'}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
+                    myRestaurant.isOpen
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : 'bg-red-100 text-red-700 border-red-300'
+                  }`}
+                >
+                  {myRestaurant.isOpen ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>{myRestaurant.isOpen ? 'OPEN' : 'CLOSED'}</span>
+                </span>
+                <span className="text-[11px] font-bold text-[#666666]">
+                  {myRestaurant.scheduleStatus.isManualOverride
+                    ? lang === 'hi'
+                      ? `मैनुअल ओवरराइड (${myRestaurant.scheduleStatus.manualOverride.toUpperCase()})`
+                      : `Manual Override (${myRestaurant.scheduleStatus.manualOverride.toUpperCase()})`
+                    : lang === 'hi'
+                    ? 'ऑटो IST शेड्यूल'
+                    : 'Auto IST Schedule'}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-[#666666]">
+                {lang === 'hi' ? 'खुलने का समय (Opening Time)' : 'Opening Time (IST)'}
+              </div>
+              <div className="font-display font-extrabold text-base text-[#092C68]">
+                {formatHHMM12h(myRestaurant.openTime, lang)}
+              </div>
+            </div>
+
+            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-[#666666]">
+                {lang === 'hi' ? 'बंद होने का समय (Closing Time)' : 'Closing Time (IST)'}
+              </div>
+              <div className="font-display font-extrabold text-base text-[#092C68]">
+                {formatHHMM12h(myRestaurant.closeTime, lang)}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FCFDFC] border border-[#EADFCB] px-3.5 py-3 text-xs space-y-1">
+            <div className="font-bold text-[#092C68] flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#FF8500] shrink-0" />
+              <span>{lang === 'hi' ? 'अगली निर्धारित क्रिया:' : 'Next Scheduled Action:'}</span>
+            </div>
+            <p className="text-[#444444] font-semibold tabular-nums">
+              {lang === 'hi'
+                ? myRestaurant.scheduleStatus.nextActionHi
+                : myRestaurant.scheduleStatus.nextActionEn}
+            </p>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-xs font-semibold text-amber-900">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <span>
+              {lang === 'hi'
+                ? 'रेस्टोरेंट खुलने व बंद होने का समय और मैनुअल स्थिति बदलाव केवल नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित किए जाते हैं। समय में बदलाव के लिए कृपया सुपर एडमिन से संपर्क करें।'
+                : 'Restaurant opening/closing timings and manual status overrides are managed centrally by Nagri Mart Super Admin. Please contact Super Admin if you need to request a schedule change.'}
+            </span>
+          </div>
+        </section>
       )}
 
       {/* 1B. MY SUBSCRIPTION (STRICTLY READ-ONLY FOR RESTAURANT OWNERS) */}
@@ -1280,34 +1339,6 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               }}
             />
           </div>
-
-          {(timingPerms.canForceOpen || timingPerms.canForceClose) && (
-            <label
-              className={`inline-flex items-center gap-2 text-xs font-bold text-[#092C68] ${
-                canToggleProfileOpenToDesired(!profileIsOpen)
-                  ? 'cursor-pointer'
-                  : 'opacity-60 cursor-not-allowed'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={profileIsOpen}
-                disabled={!canToggleProfileOpenToDesired(!profileIsOpen)}
-                onChange={(e) => {
-                  const nextChecked = e.target.checked;
-                  if (canToggleProfileOpenToDesired(nextChecked)) {
-                    setProfileIsOpen(nextChecked);
-                  }
-                }}
-                className="w-4 h-4 accent-[#092C68] disabled:cursor-not-allowed"
-              />
-              <span>
-                {lang === 'hi'
-                  ? 'रेस्टोरेंट अभी ऑर्डर के लिए खुला है (Open Now)'
-                  : 'Restaurant is Open for Orders'}
-              </span>
-            </label>
-          )}
 
           {profileFeedback && (
             <p

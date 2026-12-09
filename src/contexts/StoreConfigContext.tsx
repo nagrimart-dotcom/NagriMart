@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   limit,
   onSnapshot,
   query,
@@ -34,7 +35,7 @@ import {
   LoosePresetOption,
   LooseUnit,
 } from '../data/looseGroceryData';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   DEFAULT_RESTAURANT_CLOSE_MINUTES,
   DEFAULT_RESTAURANT_CLOSE_TIME,
@@ -179,9 +180,6 @@ export interface RestaurantDoc {
   scheduleEnabled?: boolean;
   manualOverride?: ManualOverrideMode;
   scheduleUpdatedAtMs?: number;
-  ownerCanChangeTimings?: boolean;
-  ownerCanForceOpen?: boolean;
-  ownerCanForceClose?: boolean;
   enabled: boolean;
   deleted?: boolean;
   isCustom?: boolean;
@@ -252,11 +250,6 @@ export interface LiveRestaurant {
   scheduleEnabled: boolean;
   manualOverride: ManualOverrideMode;
   scheduleStatus: RestaurantScheduleResolution;
-  ownerCanChangeTimings: boolean;
-  ownerCanForceOpen: boolean;
-  ownerCanForceClose: boolean;
-  hasExplicitForceOpenPerm: boolean;
-  hasExplicitForceClosePerm: boolean;
   enabled: boolean;
   deleted: boolean;
   isCustom: boolean;
@@ -597,14 +590,6 @@ interface StoreConfigContextValue {
     restaurantId: string,
     payload: { openTime: string; closeTime: string }
   ) => Promise<RestaurantScheduleResolution>;
-  updateRestaurantTimingPermissions: (
-    restaurantId: string,
-    patch: Partial<{
-      ownerCanChangeTimings: boolean;
-      ownerCanForceOpen: boolean;
-      ownerCanForceClose: boolean;
-    }>
-  ) => Promise<void>;
   deleteRestaurant: (restaurantId: string, isCustom: boolean) => Promise<void>;
   // Restaurant Food CRUD
   upsertRestaurantFood: (payload: UpsertRestaurantFoodPayload) => Promise<string>;
@@ -623,53 +608,6 @@ interface StoreConfigContextValue {
   updateOrderStatus: (orderId: string, status: OrderLifecycleStatus) => Promise<void>;
 }
 
-export interface EffectiveRestaurantTimingPermissions {
-  canChangeTimings: boolean;
-  canForceOpen: boolean;
-  canForceClose: boolean;
-  canAutoReset: boolean;
-}
-
-export function resolveEffectiveTimingPermissions(params: {
-  restaurant?: Pick<
-    LiveRestaurant,
-    | 'ownerCanChangeTimings'
-    | 'ownerCanForceOpen'
-    | 'ownerCanForceClose'
-    | 'hasExplicitForceOpenPerm'
-    | 'hasExplicitForceClosePerm'
-  > | null;
-  adminCanToggleOpen: boolean;
-  isSuperAdmin: boolean;
-}): EffectiveRestaurantTimingPermissions {
-  if (params.isSuperAdmin) {
-    return {
-      canChangeTimings: true,
-      canForceOpen: true,
-      canForceClose: true,
-      canAutoReset: true,
-    };
-  }
-  const r = params.restaurant;
-  const canChangeTimings = r ? r.ownerCanChangeTimings : true;
-  const canForceOpen = r
-    ? r.hasExplicitForceOpenPerm
-      ? r.ownerCanForceOpen
-      : params.adminCanToggleOpen
-    : params.adminCanToggleOpen;
-  const canForceClose = r
-    ? r.hasExplicitForceClosePerm
-      ? r.ownerCanForceClose
-      : params.adminCanToggleOpen
-    : params.adminCanToggleOpen;
-  return {
-    canChangeTimings,
-    canForceOpen,
-    canForceClose,
-    canAutoReset: canForceOpen || canForceClose,
-  };
-}
-
 const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
 
 export function StoreConfigProvider({ children }: { children: React.ReactNode }) {
@@ -679,7 +617,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     isSuperAdmin,
     isRestaurantAdmin,
     adminRestaurantId,
-    ownerCanToggleOpen,
     ownerCanViewOrders,
   } = useAuth();
   const [groceryDocs, setGroceryDocs] = useState<Record<string, GroceryProductDoc>>({});
@@ -869,12 +806,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                   ? d.manualOverride
                   : undefined,
               scheduleUpdatedAtMs,
-              ownerCanChangeTimings:
-                typeof d.ownerCanChangeTimings === 'boolean' ? d.ownerCanChangeTimings : undefined,
-              ownerCanForceOpen:
-                typeof d.ownerCanForceOpen === 'boolean' ? d.ownerCanForceOpen : undefined,
-              ownerCanForceClose:
-                typeof d.ownerCanForceClose === 'boolean' ? d.ownerCanForceClose : undefined,
               enabled: d.enabled,
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
@@ -1519,11 +1450,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         scheduleEnabled: ov?.scheduleEnabled ?? true,
         manualOverride: scheduleStatus.manualOverride,
         scheduleStatus,
-        ownerCanChangeTimings: ov?.ownerCanChangeTimings ?? true,
-        ownerCanForceOpen: ov?.ownerCanForceOpen ?? true,
-        ownerCanForceClose: ov?.ownerCanForceClose ?? true,
-        hasExplicitForceOpenPerm: typeof ov?.ownerCanForceOpen === 'boolean',
-        hasExplicitForceClosePerm: typeof ov?.ownerCanForceClose === 'boolean',
         enabled: ov ? ov.enabled : true,
         deleted: false,
         isCustom: false,
@@ -1567,11 +1493,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         scheduleEnabled: ov.scheduleEnabled ?? true,
         manualOverride: scheduleStatus.manualOverride,
         scheduleStatus,
-        ownerCanChangeTimings: ov.ownerCanChangeTimings ?? true,
-        ownerCanForceOpen: ov.ownerCanForceOpen ?? true,
-        ownerCanForceClose: ov.ownerCanForceClose ?? true,
-        hasExplicitForceOpenPerm: typeof ov.ownerCanForceOpen === 'boolean',
-        hasExplicitForceClosePerm: typeof ov.ownerCanForceClose === 'boolean',
         enabled: ov.enabled,
         deleted: false,
         isCustom: true,
@@ -1708,35 +1629,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     if (!user || !isSuperAdmin) {
       throw new Error('Unauthorized: Super Admin privileges required.');
     }
-  };
-  const getEffectivePermissionsForRestaurant = (restaurantId: string): EffectiveRestaurantTimingPermissions => {
-    const rest = allRestaurants.find((r) => r.id === restaurantId) || null;
-    return resolveEffectiveTimingPermissions({
-      restaurant: rest,
-      adminCanToggleOpen: ownerCanToggleOpen,
-      isSuperAdmin,
-    });
-  };
-  const requireRestaurantToggleAccess = (restaurantId: string, targetMode?: ManualOverrideMode) => {
-    if (isSuperAdmin) return;
-    if (isRestaurantAdmin && adminRestaurantId === restaurantId) {
-      const perms = getEffectivePermissionsForRestaurant(restaurantId);
-      if (targetMode === 'open' && !perms.canForceOpen) {
-        throw new Error('Force Open permission is disabled for this restaurant by Super Admin.');
-      }
-      if (targetMode === 'closed' && !perms.canForceClose) {
-        throw new Error('Force Close permission is disabled for this restaurant by Super Admin.');
-      }
-      if (targetMode === 'auto' && !perms.canAutoReset) {
-        throw new Error('Manual override reset is disabled for this restaurant by Super Admin.');
-      }
-      if (!targetMode && !perms.canForceOpen && !perms.canForceClose) {
-        throw new Error('Opening status control is disabled for this owner account by Super Admin.');
-      }
-      return;
-    }
-    if (isAdmin && !isRestaurantAdmin) return;
-    throw new Error('Unauthorized: Restaurant management access required.');
   };
   const requireRestaurantManageAccess = (restaurantId: string) => {
     if (isSuperAdmin) return;
@@ -2081,87 +1973,41 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     if (!isSuperAdmin) {
       const restRef = doc(db, 'restaurants', cleanId);
-      const perms = getEffectivePermissionsForRestaurant(cleanId);
+      const currentUid = auth.currentUser?.uid || user.uid;
       try {
         const liveSnap = await getDoc(restRef);
-        if (liveSnap.exists() || existingOv) {
-          const prevIsOpen = liveSnap.exists()
-            ? Boolean(liveSnap.data().isOpen)
-            : existingLive?.isOpen ?? autoCheck.isOpen;
-          const desiredOpen = Boolean(payload.isOpen);
-          const ownerPatch: Record<string, unknown> = {
-            name: payload.name.trim().slice(0, 100) || existingOv?.name || existingLive?.name || 'Restaurant',
-            nameHi: (payload.nameHi || '').trim().slice(0, 100),
-            description: (payload.description || '').trim().slice(0, 300),
-            phone: (payload.phone || '').trim().slice(0, 25),
-            address: (payload.address || '').trim().slice(0, 200),
-            updatedByUid: user.uid,
-            updatedAt: serverTimestamp(),
-          };
-          if (desiredOpen !== prevIsOpen) {
-            const nextMode: ManualOverrideMode =
-              desiredOpen === autoCheck.withinOperatingHours
-                ? 'auto'
-                : desiredOpen
-                ? 'open'
-                : 'closed';
-            requireRestaurantToggleAccess(cleanId, nextMode);
-            ownerPatch.isOpen = desiredOpen;
-            ownerPatch.manualOverride = nextMode;
-          }
-          if (payload.hasExplicitLogoUrl) {
-            ownerPatch.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
-          }
-          if (payload.hasExplicitCoverUrl) {
-            ownerPatch.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
-          }
-          await updateDoc(restRef, ownerPatch);
-        } else {
-          const desiredOpen = Boolean(payload.isOpen);
-          const rawMode: ManualOverrideMode =
-            desiredOpen === autoCheck.withinOperatingHours
-              ? 'auto'
-              : desiredOpen
-              ? 'open'
-              : 'closed';
-          const canApplyInitialMode =
-            rawMode === 'open'
-              ? perms.canForceOpen
-              : rawMode === 'closed'
-              ? perms.canForceClose
-              : true;
-          const effectiveOpen = canApplyInitialMode ? desiredOpen : autoCheck.withinOperatingHours;
-          const effectiveMode: ManualOverrideMode = canApplyInitialMode ? rawMode : 'auto';
-          const ownerCreateRecord: Record<string, unknown> = {
-            restaurantId: cleanId,
-            name: payload.name.trim().slice(0, 100) || existingLive?.name || 'Restaurant',
-            nameHi: (payload.nameHi || '').trim().slice(0, 100),
-            description: (payload.description || '').trim().slice(0, 300),
-            phone: (payload.phone || '').trim().slice(0, 25),
-            address: (payload.address || '').trim().slice(0, 200),
-            isOpen: effectiveOpen,
-            openTime: preservedOpenTime,
-            closeTime: preservedCloseTime,
-            openMinutes: preservedOpenMin,
-            closeMinutes: preservedCloseMin,
-            timezone: IST_TIMEZONE,
-            scheduleEnabled: true,
-            manualOverride: effectiveMode,
-            enabled: existingLive?.enabled ?? true,
-            deleted: false,
-            isCustom: existingLive?.isCustom ?? false,
-            sortOrder: existingLive?.sortOrder ?? 10,
-            updatedByUid: user.uid,
-            updatedAt: serverTimestamp(),
-          };
-          if (payload.hasExplicitLogoUrl) {
-            ownerCreateRecord.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
-          }
-          if (payload.hasExplicitCoverUrl) {
-            ownerCreateRecord.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
-          }
-          await setDoc(restRef, ownerCreateRecord);
+        if (!liveSnap.exists()) {
+          throw new Error(
+            'Only Super Admin can initialize or configure restaurant timing records.'
+          );
         }
+        const liveData = liveSnap.data();
+        const ownerPatch: Record<string, unknown> = {
+          name:
+            payload.name.trim().slice(0, 100) ||
+            existingOv?.name ||
+            existingLive?.name ||
+            'Restaurant',
+          nameHi: (payload.nameHi || '').trim().slice(0, 100),
+          description: (payload.description || '').trim().slice(0, 300),
+          phone: (payload.phone || '').trim().slice(0, 25),
+          address: (payload.address || '').trim().slice(0, 200),
+          updatedByUid: currentUid,
+          updatedAt: serverTimestamp(),
+        };
+        if (
+          (!liveData?.ownerUserId || String(liveData.ownerUserId).trim() === '') &&
+          currentUid
+        ) {
+          ownerPatch.ownerUserId = currentUid;
+        }
+        if (payload.hasExplicitLogoUrl) {
+          ownerPatch.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
+        }
+        if (payload.hasExplicitCoverUrl) {
+          ownerPatch.coverImageUrl = (payload.coverImageUrl || '').trim().slice(0, 1000);
+        }
+        await updateDoc(restRef, ownerPatch);
         return cleanId;
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, docPath);
@@ -2197,15 +2043,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
-      ...(existingOv?.ownerCanChangeTimings !== undefined
-        ? { ownerCanChangeTimings: existingOv.ownerCanChangeTimings }
-        : {}),
-      ...(existingOv?.ownerCanForceOpen !== undefined
-        ? { ownerCanForceOpen: existingOv.ownerCanForceOpen }
-        : {}),
-      ...(existingOv?.ownerCanForceClose !== undefined
-        ? { ownerCanForceClose: existingOv.ownerCanForceClose }
-        : {}),
       ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
       ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
       ...(existingOv?.subscriptionStatus ? { subscriptionStatus: existingOv.subscriptionStatus } : {}),
@@ -2249,12 +2086,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     restaurantId: string,
     mode: ManualOverrideMode
   ) => {
-    if (!user?.uid) {
-      throw new Error('Unauthorized: Please sign in with your verified Google account.');
+    requireSuperAdmin();
+    const currentUid = auth.currentUser?.uid || user?.uid;
+    if (!currentUid) {
+      throw new Error('Unauthorized: Please sign in with your verified Super Admin account.');
     }
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
     const cleanMode = normalizeManualOverride(mode);
-    requireRestaurantToggleAccess(cleanId, cleanMode);
     const existing = allRestaurants.find((r) => r.id === cleanId);
     if (!existing) throw new Error('Restaurant not found.');
     const existingOv = restaurantDocs[cleanId];
@@ -2282,7 +2120,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         await updateDoc(restRef, {
           isOpen: resolved.isOpen,
           manualOverride: cleanMode,
-          updatedByUid: user.uid,
+          updatedByUid: currentUid,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -2302,9 +2140,32 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           deleted: false,
           isCustom: existing.isCustom,
           sortOrder: existing.sortOrder,
-          updatedByUid: user.uid,
+          updatedByUid: currentUid,
           updatedAt: serverTimestamp(),
         });
+      }
+
+      const verifiedSnap = await getDocFromServer(restRef);
+      if (verifiedSnap.exists()) {
+        const vd = verifiedSnap.data();
+        setRestaurantDocs((prev) => ({
+          ...prev,
+          [cleanId]: {
+            ...(prev[cleanId] || {
+              restaurantId: cleanId,
+              name: typeof vd.name === 'string' ? vd.name : existing.name,
+              enabled: typeof vd.enabled === 'boolean' ? vd.enabled : existing.enabled,
+              isOpen: resolved.isOpen,
+            }),
+            isOpen: typeof vd.isOpen === 'boolean' ? vd.isOpen : resolved.isOpen,
+            manualOverride:
+              vd.manualOverride === 'auto' ||
+              vd.manualOverride === 'open' ||
+              vd.manualOverride === 'closed'
+                ? vd.manualOverride
+                : cleanMode,
+          },
+        }));
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -2312,6 +2173,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   };
 
   const toggleRestaurantOpen = async (restaurantId: string, isOpen: boolean) => {
+    requireSuperAdmin();
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
     const existing = allRestaurants.find((r) => r.id === cleanId);
     if (!existing) throw new Error('Restaurant not found.');
@@ -2328,7 +2190,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         : isOpen
         ? 'open'
         : 'closed';
-    requireRestaurantToggleAccess(cleanId, nextMode);
     await setRestaurantManualOverride(cleanId, nextMode);
   };
 
@@ -2336,20 +2197,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     restaurantId: string,
     payload: { openTime: string; closeTime: string }
   ): Promise<RestaurantScheduleResolution> => {
-    if (!user?.uid) {
-      throw new Error('Unauthorized: Please sign in with your verified Google account.');
+    requireSuperAdmin();
+    const currentUid = auth.currentUser?.uid || user?.uid;
+    if (!currentUid) {
+      throw new Error('Unauthorized: Please sign in with your verified Super Admin account.');
     }
     const cleanId = sanitizeFirestoreId(restaurantId, 64);
-    requireRestaurantManageAccess(cleanId);
     const existing = allRestaurants.find((r) => r.id === cleanId);
     if (!existing) throw new Error('Restaurant not found.');
-
-    const perms = getEffectivePermissionsForRestaurant(cleanId);
-    if (!isSuperAdmin && !perms.canChangeTimings) {
-      throw new Error(
-        'Super Admin has disabled changing opening and closing times for this restaurant.'
-      );
-    }
 
     const validation = validateRestaurantSchedule(payload.openTime, payload.closeTime);
     if (!validation.valid) {
@@ -2361,39 +2216,28 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const restRef = doc(db, 'restaurants', cleanId);
     try {
       const liveSnap = await getDoc(restRef);
-      const liveData = liveSnap.exists() ? liveSnap.data() : null;
-      const liveManualMode = normalizeManualOverride(liveData?.manualOverride);
-      const canResetExistingOverride =
-        isSuperAdmin || liveManualMode === 'auto' || perms.canAutoReset;
-      const nextManualMode: ManualOverrideMode = canResetExistingOverride
-        ? 'auto'
-        : liveManualMode;
-
       const resolved = resolveRestaurantScheduleStatus({
         openTime: validation.openTime,
         closeTime: validation.closeTime,
-        manualOverride: nextManualMode,
+        manualOverride: 'auto',
         nowMs: now,
       });
       setIstNowMs(now);
 
       if (liveSnap.exists()) {
-        const updatePayload: Record<string, unknown> = {
+        await updateDoc(restRef, {
           openTime: validation.openTime,
           closeTime: validation.closeTime,
           openMinutes: validation.openMinutes,
           closeMinutes: validation.closeMinutes,
           timezone: IST_TIMEZONE,
           scheduleEnabled: true,
+          manualOverride: 'auto',
+          isOpen: resolved.isOpen,
           scheduleUpdatedAt: serverTimestamp(),
-          updatedByUid: user.uid,
+          updatedByUid: currentUid,
           updatedAt: serverTimestamp(),
-        };
-        if (canResetExistingOverride) {
-          updatePayload.manualOverride = 'auto';
-          updatePayload.isOpen = resolved.isOpen;
-        }
-        await updateDoc(restRef, updatePayload);
+        });
       } else {
         await setDoc(restRef, {
           restaurantId: cleanId,
@@ -2412,81 +2256,53 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           deleted: false,
           isCustom: existing.isCustom,
           sortOrder: existing.sortOrder,
-          updatedByUid: user.uid,
+          updatedByUid: currentUid,
           updatedAt: serverTimestamp(),
         });
+      }
+
+      const verifiedSnap = await getDocFromServer(restRef);
+      if (verifiedSnap.exists()) {
+        const vd = verifiedSnap.data();
+        const confirmedOpenTime =
+          typeof vd.openTime === 'string'
+            ? normalizeHHMM(vd.openTime, validation.openTime)
+            : validation.openTime;
+        const confirmedCloseTime =
+          typeof vd.closeTime === 'string'
+            ? normalizeHHMM(vd.closeTime, validation.closeTime)
+            : validation.closeTime;
+        const confirmedResolved = resolveRestaurantScheduleStatus({
+          openTime: confirmedOpenTime,
+          closeTime: confirmedCloseTime,
+          manualOverride: 'auto',
+          nowMs: Date.now(),
+        });
+        setRestaurantDocs((prev) => ({
+          ...prev,
+          [cleanId]: {
+            ...(prev[cleanId] || {
+              restaurantId: cleanId,
+              name: typeof vd.name === 'string' ? vd.name : existing.name,
+              enabled: typeof vd.enabled === 'boolean' ? vd.enabled : existing.enabled,
+              isOpen: confirmedResolved.isOpen,
+            }),
+            openTime: confirmedOpenTime,
+            closeTime: confirmedCloseTime,
+            openMinutes: confirmedResolved.openMinutes,
+            closeMinutes: confirmedResolved.closeMinutes,
+            timezone: IST_TIMEZONE,
+            scheduleEnabled: true,
+            manualOverride: 'auto',
+            isOpen: confirmedResolved.isOpen,
+          },
+        }));
+        return confirmedResolved;
       }
       return resolved;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, docPath);
       throw err;
-    }
-  };
-
-  const updateRestaurantTimingPermissions = async (
-    restaurantId: string,
-    patch: Partial<{
-      ownerCanChangeTimings: boolean;
-      ownerCanForceOpen: boolean;
-      ownerCanForceClose: boolean;
-    }>
-  ) => {
-    requireSuperAdmin();
-    const cleanId = sanitizeFirestoreId(restaurantId, 64);
-    const existing = allRestaurants.find((r) => r.id === cleanId);
-    if (!existing) throw new Error('Restaurant not found.');
-
-    const cleanPatch: Record<string, boolean> = {};
-    if (typeof patch.ownerCanChangeTimings === 'boolean') {
-      cleanPatch.ownerCanChangeTimings = patch.ownerCanChangeTimings;
-    }
-    if (typeof patch.ownerCanForceOpen === 'boolean') {
-      cleanPatch.ownerCanForceOpen = patch.ownerCanForceOpen;
-    }
-    if (typeof patch.ownerCanForceClose === 'boolean') {
-      cleanPatch.ownerCanForceClose = patch.ownerCanForceClose;
-    }
-    if (Object.keys(cleanPatch).length === 0) return;
-
-    const docPath = `restaurants/${cleanId}`;
-    const restRef = doc(db, 'restaurants', cleanId);
-    try {
-      const liveSnap = await getDoc(restRef);
-      if (liveSnap.exists()) {
-        await updateDoc(restRef, {
-          ...cleanPatch,
-          updatedByUid: user!.uid,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(restRef, {
-          restaurantId: cleanId,
-          name: existing.name.slice(0, 100),
-          nameHi: (existing.nameHi || '').slice(0, 100),
-          isOpen: existing.isOpen,
-          openTime: existing.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
-          closeTime: existing.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
-          openMinutes: existing.openMinutes ?? DEFAULT_RESTAURANT_OPEN_MINUTES,
-          closeMinutes: existing.closeMinutes ?? DEFAULT_RESTAURANT_CLOSE_MINUTES,
-          timezone: IST_TIMEZONE,
-          scheduleEnabled: true,
-          manualOverride: existing.manualOverride || 'auto',
-          ownerCanChangeTimings:
-            cleanPatch.ownerCanChangeTimings ?? existing.ownerCanChangeTimings,
-          ownerCanForceOpen:
-            cleanPatch.ownerCanForceOpen ?? existing.ownerCanForceOpen,
-          ownerCanForceClose:
-            cleanPatch.ownerCanForceClose ?? existing.ownerCanForceClose,
-          enabled: existing.enabled,
-          deleted: false,
-          isCustom: existing.isCustom,
-          sortOrder: existing.sortOrder,
-          updatedByUid: user!.uid,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, docPath);
     }
   };
 
@@ -2655,7 +2471,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     stockQty?: number
   ) => {
     const cleanRestId = sanitizeFirestoreId(restaurantId, 64);
-    requireRestaurantToggleAccess(cleanRestId);
+    if (
+      !isSuperAdmin &&
+      !(isAdmin && !isRestaurantAdmin) &&
+      !(isRestaurantAdmin && adminRestaurantId === cleanRestId)
+    ) {
+      throw new Error('Unauthorized: Restaurant food stock access required.');
+    }
     const item = getFoodItemState(cleanRestId, itemId);
     if (!item) throw new Error('Dish not found.');
     const cleanDocId = item.foodDocId;
@@ -2968,7 +2790,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         toggleRestaurantOpen,
         setRestaurantManualOverride,
         updateRestaurantSchedule,
-        updateRestaurantTimingPermissions,
         deleteRestaurant,
         upsertRestaurantFood,
         toggleFoodStock,

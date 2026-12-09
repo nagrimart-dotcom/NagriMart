@@ -587,19 +587,19 @@
         "scheduleUpdatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when opening/closing timings were last updated."
+          "description": "Server timestamp when opening/closing timings were last updated by Super Admin."
         },
         "ownerCanChangeTimings": {
           "type": "boolean",
-          "description": "Super Admin toggle allowing the assigned restaurant owner to edit opening and closing times."
+          "description": "Deprecated legacy field (timing changes are Super Admin only)."
         },
         "ownerCanForceOpen": {
           "type": "boolean",
-          "description": "Super Admin toggle allowing the assigned restaurant owner to manually force the restaurant OPEN."
+          "description": "Deprecated legacy field (manual Force Open is Super Admin only)."
         },
         "ownerCanForceClose": {
           "type": "boolean",
-          "description": "Super Admin toggle allowing the assigned restaurant owner to manually force the restaurant CLOSED."
+          "description": "Deprecated legacy field (manual Force Close is Super Admin only)."
         },
         "enabled": {
           "type": "boolean",
@@ -625,7 +625,7 @@
         "ownerUserId": {
           "type": "string",
           "maxLength": 128,
-          "description": "Optional Firebase Auth UID of the restaurant owner (Super Admin controlled)."
+          "description": "Firebase Auth UID of the assigned restaurant owner (bound upon verified sign-in/profile sync)."
         },
         "subscriptionStatus": {
           "type": "string",

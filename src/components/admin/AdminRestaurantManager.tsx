@@ -16,7 +16,6 @@ import {
 import type { LangCode } from '../../contexts/AuthContext';
 import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
 import { ImageUploadField } from './ImageUploadField';
-import { RestaurantTimingPermissionsSection } from './RestaurantTimingPermissionsSection';
 import { RestaurantTimingsSection } from './RestaurantTimingsSection';
 
 interface AdminRestaurantManagerProps {
@@ -241,15 +240,10 @@ export function AdminRestaurantManager({
       </div>
 
       {isSuperAdmin && (
-        <div className="space-y-4">
-          <RestaurantTimingsSection
-            lang={lang}
-            mode="super_admin"
-            restaurants={allRestaurants}
-            canManualOverride={true}
-          />
-          <RestaurantTimingPermissionsSection lang={lang} />
-        </div>
+        <RestaurantTimingsSection
+          lang={lang}
+          restaurants={allRestaurants}
+        />
       )}
 
       {feedback && (
@@ -547,28 +541,50 @@ export function AdminRestaurantManager({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleToggleOpen(r)}
-                    title={
-                      lang === 'hi'
-                        ? r.scheduleStatus.nextActionHi
-                        : r.scheduleStatus.nextActionEn
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
-                      r.isOpen
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-red-600 hover:bg-red-700 text-white'
-                    }`}
-                  >
-                    {r.isOpen ? (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    ) : (
-                      <XCircle className="w-3.5 h-3.5" />
-                    )}
-                    <span>{r.isOpen ? (lang === 'hi' ? 'खुला (OPEN)' : 'OPEN') : (lang === 'hi' ? 'बंद (CLOSED)' : 'CLOSED')}</span>
-                  </button>
+                  {isSuperAdmin ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleToggleOpen(r)}
+                      title={
+                        lang === 'hi'
+                          ? r.scheduleStatus.nextActionHi
+                          : r.scheduleStatus.nextActionEn
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
+                        r.isOpen
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-red-600 hover:bg-red-700 text-white'
+                      }`}
+                    >
+                      {r.isOpen ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <XCircle className="w-3.5 h-3.5" />
+                      )}
+                      <span>{r.isOpen ? (lang === 'hi' ? 'खुला (OPEN)' : 'OPEN') : (lang === 'hi' ? 'बंद (CLOSED)' : 'CLOSED')}</span>
+                    </button>
+                  ) : (
+                    <span
+                      title={
+                        lang === 'hi'
+                          ? r.scheduleStatus.nextActionHi
+                          : r.scheduleStatus.nextActionEn
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 border ${
+                        r.isOpen
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-red-50 border-red-200 text-red-700'
+                      }`}
+                    >
+                      {r.isOpen ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <XCircle className="w-3.5 h-3.5" />
+                      )}
+                      <span>{r.isOpen ? (lang === 'hi' ? 'खुला (OPEN)' : 'OPEN') : (lang === 'hi' ? 'बंद (CLOSED)' : 'CLOSED')}</span>
+                    </span>
+                  )}
                 </div>
 
                 {r.description && (
