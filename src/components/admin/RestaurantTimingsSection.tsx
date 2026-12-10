@@ -188,7 +188,10 @@ export function RestaurantTimingsSection({
   }, [restaurants]);
 
   useEffect(() => {
-    const sync = () => setIstClockLabel(getIstClockParts(Date.now()).formattedTime12h);
+    const sync = () => {
+      const next = getIstClockParts(Date.now()).formattedTime12h;
+      setIstClockLabel((prev) => (prev === next ? prev : next));
+    };
     sync();
     const id = window.setInterval(sync, 15_000);
     return () => window.clearInterval(id);

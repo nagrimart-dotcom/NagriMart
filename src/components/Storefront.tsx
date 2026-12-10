@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeCustomerOrderWithHistory } from '../services/recentOrders';
 import {
   AlertTriangle,
@@ -304,9 +304,9 @@ export function Storefront({
     }
   }, [profile]);
 
-  const t = (key: keyof typeof STR.en): string => {
+  const t = useCallback((key: keyof typeof STR.en): string => {
     return (STR[lang]?.[key] ?? STR.en[key] ?? key) as string;
-  };
+  }, [lang]);
 
   const countLabel = (n: number, kind: 'restaurant' | 'dish' | 'product' | 'item') => {
     if (lang === 'hi') {
@@ -322,27 +322,55 @@ export function Storefront({
     return `${n} ${word}${n === 1 ? '' : 's'}`;
   };
 
-  const shopName = (sh: { id: string; name: string; nameHi?: string }) =>
-    lang === 'hi' ? sh.nameHi || SHOP_HI[sh.id] || sh.name : sh.name;
+  const shopName = useCallback(
+    (sh: { id: string; name: string; nameHi?: string }) =>
+      lang === 'hi' ? sh.nameHi || SHOP_HI[sh.id] || sh.name : sh.name,
+    [lang]
+  );
 
-  const catName = (c: string, shopId?: string) => {
-    if (c === 'LOOSE_ALL') {
-      return lang === 'hi' ? 'खुला किराना और दैनिक सामान' : 'Loose Grocery & Daily Essentials';
-    }
-    const matched = allCategories.find((cat) => {
-      if (cat.deleted || cat.name !== c) return false;
-      if (shopId === 'grocery') return cat.scope === 'grocery';
-      if (shopId) return cat.scope === 'restaurant' && cat.restaurantId === shopId;
-      return true;
-    });
-    if (lang === 'hi') {
-      return matched?.nameHi || CAT_HI[c] || c;
-    }
-    return matched?.name || c;
-  };
+  const restaurantByIdMap = useMemo(
+    () => new Map(allRestaurants.map((r) => [r.id, r])),
+    [allRestaurants]
+  );
 
-  const dishName = (sh: { id: string }, m: MenuItem | GroceryCatalogItem | LiveRestaurantFood) =>
-    lang === 'hi' ? (sh.id === 'fv' && DISH_HI[String(m.id)]) || m.nh || m.n : m.n;
+  const categoryByScopeAndNameMap = useMemo(() => {
+    const byScoped = new Map<string, (typeof allCategories)[number]>();
+    const byAny = new Map<string, (typeof allCategories)[number]>();
+    for (const cat of allCategories) {
+      if (cat.deleted) continue;
+      if (cat.scope === 'grocery') {
+        byScoped.set(`grocery|${cat.name}`, cat);
+      } else if (cat.restaurantId) {
+        byScoped.set(`${cat.restaurantId}|${cat.name}`, cat);
+      }
+      if (!byAny.has(cat.name)) {
+        byAny.set(cat.name, cat);
+      }
+    }
+    return { byScoped, byAny };
+  }, [allCategories]);
+
+  const catName = useCallback(
+    (c: string, shopId?: string) => {
+      if (c === 'LOOSE_ALL') {
+        return lang === 'hi' ? 'खुला किराना और दैनिक सामान' : 'Loose Grocery & Daily Essentials';
+      }
+      const matched = shopId
+        ? categoryByScopeAndNameMap.byScoped.get(`${shopId}|${c}`)
+        : categoryByScopeAndNameMap.byAny.get(c);
+      if (lang === 'hi') {
+        return matched?.nameHi || CAT_HI[c] || c;
+      }
+      return matched?.name || c;
+    },
+    [categoryByScopeAndNameMap, lang]
+  );
+
+  const dishName = useCallback(
+    (sh: { id: string }, m: MenuItem | GroceryCatalogItem | LiveRestaurantFood) =>
+      lang === 'hi' ? (sh.id === 'fv' && DISH_HI[String(m.id)]) || m.nh || m.n : m.n,
+    [lang]
+  );
 
   useEffect(() => {
     const onPopState = () => {
@@ -353,7 +381,7 @@ export function Storefront({
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigate = (next: ViewState) => {
+  const navigate = useCallback((next: ViewState) => {
     setView(next);
     setSearchQuery('');
     const nextPath = viewToPath(next);
@@ -361,7 +389,7 @@ export function Storefront({
       window.history.pushState(next, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const handleBack = () => {
     if (view.v === 'shop') {
@@ -379,7 +407,7 @@ export function Storefront({
 
   const wishlistSet = useMemo(() => new Set(wishlistKeys), [wishlistKeys]);
 
-  const toggleWishlist = (shopId: string, itemId: string | number) => {
+  const toggleWishlist = useCallback((shopId: string, itemId: string | number) => {
     const key = makeWishlistKey(shopId, itemId);
     setWishlistKeys((prev) => {
       const next = prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key];
@@ -390,7 +418,7 @@ export function Storefront({
       }
       return next;
     });
-  };
+  }, []);
 
   const liveShops = useMemo<Record<string, LiveShopView>>(() => {
     const groceryPhotos: Record<string, string> = { ...GROCERY_PHOTOS };
@@ -443,111 +471,130 @@ export function Storefront({
     return map;
   }, [groceryCatalog, groceryCategories, liveRestaurants]);
 
-  const addLooseToCart = (
-    item: LooseGroceryItem,
-    selectedQty: number,
-    selectedUnit: LooseUnit
-  ) => {
-    if (!item.available || !item.enabled) return;
-    if (!Number.isFinite(selectedQty) || selectedQty <= 0) return;
-    if (!isCompatibleUnit(selectedUnit, item.unit)) return;
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  const looseCartMetaRef = useRef(looseCartMeta);
+  looseCartMetaRef.current = looseCartMeta;
+  const customItemsRef = useRef(customItems);
+  customItemsRef.current = customItems;
+  const liveShopsRef = useRef(liveShops);
+  liveShopsRef.current = liveShops;
+  const restaurantByIdMapRef = useRef(restaurantByIdMap);
+  restaurantByIdMapRef.current = restaurantByIdMap;
 
-    const cleanQty = Math.round(selectedQty * 1000) / 1000;
-    const linePrice = calculateLoosePrice(item.price, item.unit, cleanQty, selectedUnit);
-    const qtySlug = String(cleanQty).replace('.', '_');
-    const priceSlug = String(item.price).replace('.', '_');
-    const metaId = `loose__${item.id}__${qtySlug}_${selectedUnit}__p${priceSlug}`;
+  const addLooseToCart = useCallback(
+    (item: LooseGroceryItem, selectedQty: number, selectedUnit: LooseUnit) => {
+      if (!item.available || !item.enabled) return;
+      if (!Number.isFinite(selectedQty) || selectedQty <= 0) return;
+      if (!isCompatibleUnit(selectedUnit, item.unit)) return;
 
-    setLooseCartMeta((prev) => ({
-      ...prev,
-      [metaId]: {
-        metaId,
-        productId: item.id,
-        nameEn: item.n,
-        nameHi: item.nh,
-        category: item.c,
-        selectedQty: cleanQty,
-        selectedUnit,
-        basePricePerUnit: item.price,
-        baseUnit: item.unit,
-        linePrice,
-      },
-    }));
+      const cleanQty = Math.round(selectedQty * 1000) / 1000;
+      const linePrice = calculateLoosePrice(item.price, item.unit, cleanQty, selectedUnit);
+      const qtySlug = String(cleanQty).replace('.', '_');
+      const priceSlug = String(item.price).replace('.', '_');
+      const metaId = `loose__${item.id}__${qtySlug}_${selectedUnit}__p${priceSlug}`;
 
-    const cartKey = `grocery|${metaId}|Full`;
-    setCart((prev) => ({ ...prev, [cartKey]: (prev[cartKey] || 0) + 1 }));
-  };
+      setLooseCartMeta((prev) => ({
+        ...prev,
+        [metaId]: {
+          metaId,
+          productId: item.id,
+          nameEn: item.n,
+          nameHi: item.nh,
+          category: item.c,
+          selectedQty: cleanQty,
+          selectedUnit,
+          basePricePerUnit: item.price,
+          baseUnit: item.unit,
+          linePrice,
+        },
+      }));
 
-  const getLoosePackCountForProduct = (productId: string): number => {
-    let total = 0;
+      const cartKey = `grocery|${metaId}|Full`;
+      setCart((prev) => ({ ...prev, [cartKey]: (prev[cartKey] || 0) + 1 }));
+    },
+    []
+  );
+
+  const loosePackCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
     for (const [k, qty] of Object.entries(cart)) {
+      if (qty <= 0) continue;
       const [, id] = k.split('|');
-      if (looseCartMeta[id]?.productId === productId) {
-        total += qty;
+      const productId = looseCartMeta[id]?.productId;
+      if (productId) {
+        counts.set(productId, (counts.get(productId) || 0) + qty);
       }
     }
-    return total;
-  };
+    return counts;
+  }, [cart, looseCartMeta]);
 
-  const addToCart = (shopItem: string, size: 'Half' | 'Full') => {
-    const [sid, id] = shopItem.split('|');
-    if (sid === 'grocery') {
-      if (!customItems[id] && !looseCartMeta[id]) {
-        const looseMatch = getLooseGroceryItemState(id);
-        if (looseMatch) {
-          addLooseToCart(looseMatch, 1, looseMatch.unit);
-          return;
-        }
-        const liveState = getGroceryItemState(id);
-        if (!liveState.available) return;
-      }
-    } else {
-      const rest = liveShops[sid];
-      const liveRestRecord = allRestaurants.find((r) => r.id === sid);
-      if (!rest || !rest.isOpen || !liveRestRecord || !liveRestRecord.enabled) return;
-      const instantStatus = resolveRestaurantScheduleStatus({
-        openTime: liveRestRecord.openTime,
-        closeTime: liveRestRecord.closeTime,
-        manualOverride: liveRestRecord.manualOverride,
-        nowMs: Date.now(),
-      });
-      if (!instantStatus.isOpen) return;
-      const foodState = getFoodItemState(sid, id);
-      if (foodState && (!foodState.available || !foodState.enabled)) return;
-    }
-    const key = `${shopItem}|${size}`;
-    setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
-  };
-
-  const changeQty = (cartKey: string, delta: number) => {
-    let removedMetaId: string | null = null;
-    setCart((prev) => {
-      const next = { ...prev };
-      const nextVal = (next[cartKey] || 0) + delta;
-      if (nextVal <= 0) {
-        delete next[cartKey];
-        const [, id] = cartKey.split('|');
-        if (id && looseCartMeta[id]) {
-          removedMetaId = id;
+  const addToCart = useCallback(
+    (shopItem: string, size: 'Half' | 'Full') => {
+      const [sid, id] = shopItem.split('|');
+      if (sid === 'grocery') {
+        if (!customItemsRef.current[id] && !looseCartMetaRef.current[id]) {
+          const looseMatch = getLooseGroceryItemState(id);
+          if (looseMatch) {
+            addLooseToCart(looseMatch, 1, looseMatch.unit);
+            return;
+          }
+          const liveState = getGroceryItemState(id);
+          if (!liveState.available) return;
         }
       } else {
-        next[cartKey] = nextVal;
+        const rest = liveShopsRef.current[sid];
+        const liveRestRecord = restaurantByIdMapRef.current.get(sid);
+        if (!rest || !rest.isOpen || !liveRestRecord || !liveRestRecord.enabled) return;
+        const instantStatus = resolveRestaurantScheduleStatus({
+          openTime: liveRestRecord.openTime,
+          closeTime: liveRestRecord.closeTime,
+          manualOverride: liveRestRecord.manualOverride,
+          nowMs: Date.now(),
+        });
+        if (!instantStatus.isOpen) return;
+        const foodState = getFoodItemState(sid, id);
+        if (foodState && (!foodState.available || !foodState.enabled)) return;
       }
-      if (Object.keys(next).length === 0) {
-        setShowCart(false);
+      const key = `${shopItem}|${size}`;
+      setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
+    },
+    [addLooseToCart, getFoodItemState, getGroceryItemState, getLooseGroceryItemState]
+  );
+
+  const changeQty = useCallback((cartKey: string, delta: number) => {
+    const currentCart = cartRef.current;
+    const nextVal = (currentCart[cartKey] || 0) + delta;
+    const isRemoving = nextVal <= 0;
+    const [, id] = cartKey.split('|');
+    const removedMetaId = isRemoving && id && looseCartMetaRef.current[id] ? id : null;
+    const remainingKeysAfter = isRemoving
+      ? Object.keys(currentCart).filter((k) => k !== cartKey).length
+      : Object.keys(currentCart).length;
+
+    setCart((prev) => {
+      const next = { ...prev };
+      const val = (next[cartKey] || 0) + delta;
+      if (val <= 0) {
+        delete next[cartKey];
+      } else {
+        next[cartKey] = val;
       }
       return next;
     });
+
+    if (isRemoving && remainingKeysAfter === 0) {
+      setShowCart(false);
+    }
     if (removedMetaId) {
-      const idToDelete = removedMetaId;
       setLooseCartMeta((prev) => {
-        if (!prev[idToDelete]) return prev;
+        if (!prev[removedMetaId]) return prev;
         const copy = { ...prev };
-        delete copy[idToDelete];
+        delete copy[removedMetaId];
         return copy;
       });
     }
-  };
+  }, []);
 
   const handleAddCustomList = () => {
     const lines = customText
@@ -564,103 +611,127 @@ export function Storefront({
     setCustomMsg(t('customAdded'));
   };
 
-  const getItemInfo = (cartKey: string) => {
-    const [sid, id, size] = cartKey.split('|') as [string, string, 'Half' | 'Full'];
-    const fallbackRest = allRestaurants.find((r) => r.id === sid);
-    const sh: LiveShopView = liveShops[sid] || (fallbackRest
-      ? {
-          id: fallbackRest.id,
-          name: fallbackRest.name,
-          nameHi: fallbackRest.nameHi,
-          logo: fallbackRest.logo,
-          isOpen: fallbackRest.isOpen,
-          scheduleStatus: fallbackRest.scheduleStatus,
-          menu: fallbackRest.menu,
-          photos: fallbackRest.photos,
-          catImg: fallbackRest.catImg,
-        }
-      : {
-          id: sid,
-          name: SHOP_HI[sid] || sid,
-          logo: '',
-          isOpen: false,
-          menu: [],
-          photos: {},
-        });
+  const getItemInfo = useCallback(
+    (cartKey: string) => {
+      const [sid, id, size] = cartKey.split('|') as [string, string, 'Half' | 'Full'];
+      const fallbackRest = restaurantByIdMap.get(sid);
+      const sh: LiveShopView =
+        liveShops[sid] ||
+        (fallbackRest
+          ? {
+              id: fallbackRest.id,
+              name: fallbackRest.name,
+              nameHi: fallbackRest.nameHi,
+              logo: fallbackRest.logo,
+              isOpen: fallbackRest.isOpen,
+              scheduleStatus: fallbackRest.scheduleStatus,
+              menu: fallbackRest.menu,
+              photos: fallbackRest.photos,
+              catImg: fallbackRest.catImg,
+            }
+          : {
+              id: sid,
+              name: SHOP_HI[sid] || sid,
+              logo: '',
+              isOpen: false,
+              menu: [],
+              photos: {},
+            });
 
-    if (customItems[id]) {
+      if (customItems[id]) {
+        return {
+          shop: sh,
+          name: customItems[id].text,
+          displayName: customItems[id].text,
+          price: 0,
+          custom: true,
+          available: true,
+        };
+      }
+
+      if (looseCartMeta[id]) {
+        const meta = looseCartMeta[id];
+        const liveLoose = getLooseGroceryItemState(meta.productId);
+        const available = Boolean(liveLoose && liveLoose.available && liveLoose.enabled);
+        const qtyLabel = formatLooseQuantityLabel(meta.selectedQty, meta.selectedUnit);
+        const displayPrimary = lang === 'hi' ? meta.nameHi || meta.nameEn : meta.nameEn;
+        return {
+          shop: sh,
+          name: `${meta.nameEn} (${qtyLabel} @ ₹${formatLoosePrice(meta.basePricePerUnit)}/${meta.baseUnit})`,
+          displayName: `${displayPrimary} · ${qtyLabel}`,
+          price: meta.linePrice,
+          custom: false,
+          available,
+        };
+      }
+
+      const m = sh.menu.find((x) => String(x.id) === id);
+      if (!m) {
+        return {
+          shop: sh,
+          name: id,
+          displayName: id,
+          price: 0,
+          custom: true,
+          available: false,
+        };
+      }
+
+      const isGrocery = sid === 'grocery';
+      const liveState = isGrocery ? getGroceryItemState(m.id) : null;
+      const foodState = !isGrocery ? getFoodItemState(sid, m.id) : null;
+      const available = isGrocery
+        ? Boolean(liveState?.available)
+        : Boolean(sh.isOpen && (foodState ? foodState.available && foodState.enabled : true));
+      const unitSuffix = m.u ? ` (${m.u})` : '';
+      const sizePrice =
+        size === 'Half'
+          ? foodState?.h ?? m.h
+          : isGrocery
+          ? liveState?.price ?? m.f
+          : foodState?.f ?? m.f;
+      const price = sizePrice ?? 0;
+
       return {
         shop: sh,
-        name: customItems[id].text,
-        displayName: customItems[id].text,
-        price: 0,
-        custom: true,
-        available: true,
-      };
-    }
-
-    if (looseCartMeta[id]) {
-      const meta = looseCartMeta[id];
-      const liveLoose = getLooseGroceryItemState(meta.productId);
-      const available = Boolean(liveLoose && liveLoose.available && liveLoose.enabled);
-      const qtyLabel = formatLooseQuantityLabel(meta.selectedQty, meta.selectedUnit);
-      const displayPrimary = lang === 'hi' ? meta.nameHi || meta.nameEn : meta.nameEn;
-      return {
-        shop: sh,
-        name: `${meta.nameEn} (${qtyLabel} @ ₹${formatLoosePrice(meta.basePricePerUnit)}/${meta.baseUnit})`,
-        displayName: `${displayPrimary} · ${qtyLabel}`,
-        price: meta.linePrice,
-        custom: false,
+        name: `${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
+        displayName: `${dishName(sh, m)}${unitSuffix}${
+          m.h ? ` (${size === 'Half' ? t('half') : t('full')})` : ''
+        }`,
+        price,
+        custom: sizePrice === null || sizePrice === undefined,
         available,
       };
+    },
+    [
+      customItems,
+      dishName,
+      getFoodItemState,
+      getGroceryItemState,
+      getLooseGroceryItemState,
+      lang,
+      liveShops,
+      looseCartMeta,
+      restaurantByIdMap,
+      t,
+    ]
+  );
+
+  const cartItemInfoMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getItemInfo>>();
+    for (const k of Object.keys(cart)) {
+      map.set(k, getItemInfo(k));
     }
-
-    const m = sh.menu.find((x) => String(x.id) === id);
-    if (!m) {
-      return {
-        shop: sh,
-        name: id,
-        displayName: id,
-        price: 0,
-        custom: true,
-        available: false,
-      };
-    }
-
-    const isGrocery = sid === 'grocery';
-    const liveState = isGrocery ? getGroceryItemState(m.id) : null;
-    const foodState = !isGrocery ? getFoodItemState(sid, m.id) : null;
-    const available = isGrocery
-      ? Boolean(liveState?.available)
-      : Boolean(sh.isOpen && (foodState ? foodState.available && foodState.enabled : true));
-    const unitSuffix = m.u ? ` (${m.u})` : '';
-    const sizePrice =
-      size === 'Half'
-        ? foodState?.h ?? m.h
-        : isGrocery
-        ? liveState?.price ?? m.f
-        : foodState?.f ?? m.f;
-    const price = sizePrice ?? 0;
-
-    return {
-      shop: sh,
-      name: `${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
-      displayName: `${dishName(sh, m)}${unitSuffix}${
-        m.h ? ` (${size === 'Half' ? t('half') : t('full')})` : ''
-      }`,
-      price,
-      custom: sizePrice === null || sizePrice === undefined,
-      available,
-    };
-  };
+    return map;
+  }, [cart, getItemInfo]);
 
   const cartEvalEntries = useMemo<CartEvaluationEntry[]>(() => {
     const out: CartEvaluationEntry[] = [];
     for (const [k, qty] of Object.entries(cart)) {
       if (qty <= 0) continue;
       const [sid, id] = k.split('|');
-      const info = getItemInfo(k);
-      if (info.custom) continue;
+      const info = cartItemInfoMap.get(k);
+      if (!info || info.custom) continue;
       const resolvedItemId = looseCartMeta[id]?.productId || id;
       out.push({
         shopId: sid,
@@ -669,7 +740,7 @@ export function Storefront({
       });
     }
     return out;
-  }, [cart, customItems, looseCartMeta, lang, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
+  }, [cart, cartItemInfoMap, looseCartMeta]);
 
   const appliedOffer = useMemo(
     () =>
@@ -690,7 +761,8 @@ export function Storefront({
     let hasGrocery = false;
     let hasRestaurant = false;
     for (const [k, qty] of Object.entries(cart)) {
-      const info = getItemInfo(k);
+      const info = cartItemInfoMap.get(k);
+      if (!info) continue;
       n += qty;
       rawSubtotal += qty * info.price;
       if (info.shop.id === 'grocery') {
@@ -726,41 +798,40 @@ export function Storefront({
       hasRestaurant,
       deliverySummary,
     };
-  }, [
-    cart,
-    customItems,
-    looseCartMeta,
-    lang,
-    groceryCatalog,
-    looseGroceryCatalog,
-    liveRestaurants,
-    allRestaurants,
-    customerLocality,
-    profile?.locality,
-    storeSettings,
-    offerEvaluation,
-  ]);
+  }, [cart, cartItemInfoMap, customerLocality, profile?.locality, storeSettings, offerEvaluation]);
 
   const unavailableCartKeys = useMemo(() => {
-    return Object.keys(cart).filter((k) => !getItemInfo(k).available);
-  }, [cart, customItems, looseCartMeta, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
+    return Object.keys(cart).filter((k) => {
+      const info = cartItemInfoMap.get(k);
+      return info ? !info.available : false;
+    });
+  }, [cart, cartItemInfoMap]);
 
-  const removeUnavailableFromCart = () => {
+  const removeUnavailableFromCart = useCallback(() => {
+    const keysToRemove = new Set(unavailableCartKeys);
+    const currentCart = cartRef.current;
+    const currentMeta = looseCartMetaRef.current;
     const metaIdsToRemove: string[] = [];
+    for (const k of keysToRemove) {
+      const [, id] = k.split('|');
+      if (id && currentMeta[id]) {
+        metaIdsToRemove.push(id);
+      }
+    }
+    const remainingCount = Object.keys(currentCart).filter((k) => !keysToRemove.has(k)).length;
+
     setCart((prev) => {
       const next = { ...prev };
-      for (const k of unavailableCartKeys) {
+      for (const k of keysToRemove) {
         delete next[k];
-        const [, id] = k.split('|');
-        if (id && looseCartMeta[id]) {
-          metaIdsToRemove.push(id);
-        }
-      }
-      if (Object.keys(next).length === 0) {
-        setShowCart(false);
       }
       return next;
     });
+
+    if (remainingCount === 0) {
+      setShowCart(false);
+    }
+
     if (metaIdsToRemove.length > 0) {
       setLooseCartMeta((prev) => {
         const next = { ...prev };
@@ -770,19 +841,20 @@ export function Storefront({
         return next;
       });
     }
-  };
+  }, [unavailableCartKeys]);
 
   const groupedCart = useMemo(() => {
     const groups: Record<string, string[]> = {};
     for (const k of Object.keys(cart)) {
-      const info = getItemInfo(k);
+      const info = cartItemInfoMap.get(k);
+      if (!info) continue;
       if (!groups[info.shop.id]) groups[info.shop.id] = [];
       groups[info.shop.id].push(k);
     }
     return groups;
-  }, [cart, customItems, looseCartMeta, lang, groceryCatalog, looseGroceryCatalog, liveRestaurants, allRestaurants]);
+  }, [cart, cartItemInfoMap]);
 
-  const buildWhatsAppPayload = () => {
+  const buildWhatsAppPayload = useCallback(() => {
     const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
     const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
     const combinedLocation = shareAccountLocation
@@ -795,12 +867,14 @@ export function Storefront({
     msg += `Location: ${combinedLocation || (lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided')}\n`;
 
     const summaryLines: string[] = [];
+    let hasCustom = false;
     for (const [sid, keys] of Object.entries(groupedCart)) {
       const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
       msg += `\n*${sh.name}*\n`;
       keys.forEach((k) => {
         const qty = cart[k];
-        const info = getItemInfo(k);
+        const info = cartItemInfoMap.get(k) || getItemInfo(k);
+        if (info.custom) hasCustom = true;
         const line = info.custom
           ? `${qty} x ${info.name} – price to be confirmed`
           : `${qty} x ${info.name} – ₹${info.price * qty}`;
@@ -808,9 +882,7 @@ export function Storefront({
         summaryLines.push(`${sh.name}: ${line}`);
       });
     }
-    const hasCustom = Object.keys(cart).some((k) => getItemInfo(k).custom);
-    const deliveryLabel =
-      totals.delivery === 0 ? 'Free' : `₹${totals.delivery}`;
+    const deliveryLabel = totals.delivery === 0 ? 'Free' : `₹${totals.delivery}`;
     msg += `\nSubtotal: ₹${totals.subtotal}`;
     if (totals.discount > 0 && appliedOffer) {
       msg += `\nOffer (${appliedOffer.couponCode || appliedOffer.title}): -₹${totals.discount}`;
@@ -828,7 +900,30 @@ export function Storefront({
       trimmedPhone,
       combinedLocation,
     };
-  };
+  }, [
+    appliedOffer,
+    cart,
+    cartItemInfoMap,
+    customerLocality,
+    customerName,
+    customerPhone,
+    customerStreet,
+    getItemInfo,
+    groupedCart,
+    lang,
+    liveShops,
+    profile?.address,
+    profile?.displayName,
+    profile?.phone,
+    shareAccountLocation,
+    storeSettings.whatsappNumber,
+    totals,
+  ]);
+
+  const whatsAppPreviewMsg = useMemo(
+    () => (showCart ? buildWhatsAppPayload().msg : ''),
+    [showCart, buildWhatsAppPayload]
+  );
 
   const handleApplyCouponCode = (codeToApply?: string) => {
     const clean = (codeToApply ?? couponInput).trim().toUpperCase();
@@ -1097,6 +1192,81 @@ export function Storefront({
     if (!currentShop) return [];
     return [...new Set(currentShop.menu.map((m) => m.c))];
   }, [currentShop]);
+
+  const currentCategoryCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!currentShop) return map;
+    for (const m of currentShop.menu) {
+      map.set(m.c, (map.get(m.c) || 0) + 1);
+    }
+    return map;
+  }, [currentShop]);
+
+  const homeGroceryCount = useMemo(
+    () =>
+      groceryCatalog.filter((x) => x.available).length +
+      looseGroceryCatalog.filter((x) => x.available).length,
+    [groceryCatalog, looseGroceryCatalog]
+  );
+
+  const restaurantCategoriesList = useMemo(
+    () => allCategories.filter((c) => c.scope === 'restaurant'),
+    [allCategories]
+  );
+
+  const handleImageError = useCallback((key: string) => {
+    setBrokenImages((p) => (p[key] ? p : { ...p, [key]: true }));
+  }, []);
+
+  const handleSelectRestaurants = useCallback(() => navigate({ v: 'rests' }), [navigate]);
+  const handleSelectGrocery = useCallback(
+    () => navigate({ v: 'shop', s: 'grocery' }),
+    [navigate]
+  );
+  const handleOpenHow = useCallback(() => setShowHow(true), []);
+  const handleSelectRestaurantById = useCallback(
+    (restId: string) => navigate({ v: 'shop', s: restId }),
+    [navigate]
+  );
+  const handleOpenSponsoredItem = useCallback(
+    (ad: SponsoredAd) => {
+      const rest = liveShopsRef.current[ad.restaurantId];
+      const matchedItem = rest?.menu.find((m) => String(m.id) === String(ad.itemId));
+      if (rest && matchedItem) {
+        const photo =
+          ('imageUrl' in matchedItem && matchedItem.imageUrl) ||
+          rest.photos[String(matchedItem.id)] ||
+          ad.itemImageUrl ||
+          '';
+        if (photo) {
+          setPreviewItem({ shopId: ad.restaurantId, item: matchedItem, photo });
+          return;
+        }
+      }
+      navigate({ v: 'shop', s: ad.restaurantId });
+    },
+    [navigate]
+  );
+  const handleSelectCategory = useCallback(
+    (shopId: string, categoryName: string) =>
+      navigate({ v: 'shop', s: shopId, c: categoryName }),
+    [navigate]
+  );
+  const handleOpenCatalogPreview = useCallback(
+    (shopId: string, item: GroceryCatalogItem | LiveRestaurantFood, photo?: string) => {
+      const pKey = `${shopId}:${item.id}`;
+      if (!photo) {
+        pickKeyRef.current = pKey;
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+          fileInputRef.current.click();
+        }
+      } else {
+        setPreviewItem({ shopId, item, photo });
+      }
+    },
+    []
+  );
 
   const looseCategoryNames = useMemo(() => {
     return new Set(looseGroceryCategories.map((c) => c.name));
@@ -1649,6 +1819,7 @@ export function Storefront({
                     <img
                       src={profile.photoURL}
                       alt={profile.displayName}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-7 h-7 rounded-full object-cover border border-white/40"
                     />
@@ -1915,6 +2086,7 @@ export function Storefront({
                     <img
                       src={profile.photoURL}
                       alt={profile.displayName}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-7 h-7 rounded-full object-cover border border-white/40 shrink-0"
                     />
@@ -2347,14 +2519,11 @@ export function Storefront({
           <HomeSection
             lang={lang}
             restaurantCount={liveRestaurants.length}
-            groceryCount={
-              groceryCatalog.filter((x) => x.available).length +
-              looseGroceryCatalog.filter((x) => x.available).length
-            }
+            groceryCount={homeGroceryCount}
             isSignedIn={Boolean(user)}
-            onSelectRestaurants={() => navigate({ v: 'rests' })}
-            onSelectGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
-            onOpenHowToOrder={() => setShowHow(true)}
+            onSelectRestaurants={handleSelectRestaurants}
+            onSelectGrocery={handleSelectGrocery}
+            onOpenHowToOrder={handleOpenHow}
             onOpenLogin={onOpenLogin}
             homepageBannerAds={homepageBannerAds}
             featuredProductAds={featuredProductAds}
@@ -2365,23 +2534,8 @@ export function Storefront({
             onTrackAdClick={trackAdClick}
             onAddToCart={addToCart}
             onChangeQty={changeQty}
-            onSelectRestaurantById={(restId) => navigate({ v: 'shop', s: restId })}
-            onOpenSponsoredItem={(ad: SponsoredAd) => {
-              const rest = liveShops[ad.restaurantId];
-              const matchedItem = rest?.menu.find((m) => String(m.id) === String(ad.itemId));
-              if (rest && matchedItem) {
-                const photo =
-                  ('imageUrl' in matchedItem && matchedItem.imageUrl) ||
-                  rest.photos[String(matchedItem.id)] ||
-                  ad.itemImageUrl ||
-                  '';
-                if (photo) {
-                  setPreviewItem({ shopId: ad.restaurantId, item: matchedItem, photo });
-                  return;
-                }
-              }
-              navigate({ v: 'shop', s: ad.restaurantId });
-            }}
+            onSelectRestaurantById={handleSelectRestaurantById}
+            onOpenSponsoredItem={handleOpenSponsoredItem}
           />
         )}
 
@@ -2420,7 +2574,7 @@ export function Storefront({
                 restaurants={filteredMobileRestaurants}
                 sponsoredRestaurantIds={sponsoredRestaurantIds}
                 brokenImages={brokenImages}
-                onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+                onImageError={handleImageError}
                 onSelectRestaurant={(restId) => {
                   const matchedAd = featuredRestaurantAds.find((a) => a.restaurantId === restId);
                   if (matchedAd) trackAdClick(matchedAd.adId);
@@ -2455,8 +2609,10 @@ export function Storefront({
                         <img
                           src={r.logo}
                           alt={shopName(r)}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
-                          onError={() => setBrokenImages((p) => ({ ...p, [`rest_${r.id}`]: true }))}
+                          onError={() => handleImageError(`rest_${r.id}`)}
                           className={`w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0 ${
                             r.isOpen ? '' : 'grayscale opacity-70'
                           }`}
@@ -2536,13 +2692,11 @@ export function Storefront({
             lang={lang}
             groceryCategories={groceryCategories}
             looseCategories={looseGroceryCategories}
-            restaurantCategories={allCategories.filter((c) => c.scope === 'restaurant')}
+            restaurantCategories={restaurantCategoriesList}
             restaurants={liveRestaurants}
             brokenImages={brokenImages}
-            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
-            onSelectCategory={(shopId, categoryName) =>
-              navigate({ v: 'shop', s: shopId, c: categoryName })
-            }
+            onImageError={handleImageError}
+            onSelectCategory={handleSelectCategory}
           />
         )}
 
@@ -2557,16 +2711,9 @@ export function Storefront({
             cart={cart}
             brokenImages={brokenImages}
             localPhotos={localPhotos}
-            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+            onImageError={handleImageError}
             onToggleWishlist={toggleWishlist}
-            onOpenPreview={(shopId, item, photo) => {
-              const pKey = `${shopId}:${item.id}`;
-              if (!photo) {
-                triggerPhotoPick(pKey);
-              } else {
-                setPreviewItem({ shopId, item, photo });
-              }
-            }}
+            onOpenPreview={handleOpenCatalogPreview}
             onAdd={addToCart}
             onChangeQty={changeQty}
             onApplyPromotionalOffer={(offer) => {
@@ -2584,8 +2731,8 @@ export function Storefront({
                 navigate({ v: 'rests' });
               }
             }}
-            onBrowseGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
-            onBrowseRestaurants={() => navigate({ v: 'rests' })}
+            onBrowseGrocery={handleSelectGrocery}
+            onBrowseRestaurants={handleSelectRestaurants}
           />
         )}
 
@@ -2597,20 +2744,13 @@ export function Storefront({
             cart={cart}
             brokenImages={brokenImages}
             localPhotos={localPhotos}
-            onImageError={(key) => setBrokenImages((p) => ({ ...p, [key]: true }))}
+            onImageError={handleImageError}
             onToggleWishlist={toggleWishlist}
-            onOpenPreview={(shopId, item, photo) => {
-              const pKey = `${shopId}:${item.id}`;
-              if (!photo) {
-                triggerPhotoPick(pKey);
-              } else {
-                setPreviewItem({ shopId, item, photo });
-              }
-            }}
+            onOpenPreview={handleOpenCatalogPreview}
             onAdd={addToCart}
             onChangeQty={changeQty}
-            onBrowseGrocery={() => navigate({ v: 'shop', s: 'grocery' })}
-            onBrowseRestaurants={() => navigate({ v: 'rests' })}
+            onBrowseGrocery={handleSelectGrocery}
+            onBrowseRestaurants={handleSelectRestaurants}
           />
         )}
 
@@ -2659,6 +2799,8 @@ export function Storefront({
                 <img
                   src={currentShop.logo}
                   alt={shopName(currentShop)}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() =>
                     setBrokenImages((p) => ({ ...p, [`dlogo_${currentShop.id}`]: true }))
@@ -2749,6 +2891,8 @@ export function Storefront({
                     <img
                       src={currentShop.coverImageUrl}
                       alt={shopName(currentShop)}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setBrokenImages((p) => ({ ...p, [`mcover_${currentShop.id}`]: true }))
@@ -2762,6 +2906,8 @@ export function Storefront({
                     <img
                       src={currentShop.logo}
                       alt={shopName(currentShop)}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setBrokenImages((p) => ({ ...p, [`mlogo_${currentShop.id}`]: true }))
@@ -2918,6 +3064,7 @@ export function Storefront({
                                 src={cat.imageUrl}
                                 alt={label}
                                 loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 onError={() =>
                                   setBrokenImages((p) => ({ ...p, [imgKey]: true }))
@@ -2966,7 +3113,7 @@ export function Storefront({
                   <div className="grid grid-cols-2 gap-3">
                     {currentCategories.map((cat) => {
                       const catImage = currentShop.catImg?.[cat];
-                      const count = currentShop.menu.filter((m) => m.c === cat).length;
+                      const count = currentCategoryCountMap.get(cat) || 0;
                       const imgKey = `mcat_${currentShop.id}_${cat}`;
                       const label = catName(cat, currentShop.id);
                       return (
@@ -2981,6 +3128,7 @@ export function Storefront({
                               src={catImage}
                               alt={label}
                               loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               onError={() =>
                                 setBrokenImages((p) => ({ ...p, [imgKey]: true }))
@@ -3066,7 +3214,7 @@ export function Storefront({
                             photo={photo}
                             isBrokenImage={Boolean(brokenImages[imgKey])}
                             isWishlisted={wishlistSet.has(makeWishlistKey('grocery', lg.id))}
-                            inCartPackCount={getLoosePackCountForProduct(lg.id)}
+                            inCartPackCount={loosePackCountMap.get(lg.id) || 0}
                             compact
                             onImageClick={() => {
                               if (!photo || brokenImages[imgKey]) {
@@ -3271,6 +3419,8 @@ export function Storefront({
                           <img
                             src={cat.imageUrl}
                             alt={label}
+                            loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
@@ -3325,7 +3475,7 @@ export function Storefront({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
                 {currentCategories.map((cat) => {
                   const catImage = currentShop.catImg?.[cat];
-                  const count = currentShop.menu.filter((m) => m.c === cat).length;
+                  const count = currentCategoryCountMap.get(cat) || 0;
                   const imgKey = `cat_${currentShop.id}_${cat}`;
                   return (
                     <button
@@ -3338,6 +3488,8 @@ export function Storefront({
                         <img
                           src={catImage}
                           alt={catName(cat, currentShop.id)}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() => setBrokenImages((p) => ({ ...p, [imgKey]: true }))}
                           className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
@@ -3394,7 +3546,7 @@ export function Storefront({
                         photo={photo}
                         isBrokenImage={Boolean(brokenImages[imgKey])}
                         isWishlisted={wishlistSet.has(makeWishlistKey('grocery', lg.id))}
-                        inCartPackCount={getLoosePackCountForProduct(lg.id)}
+                        inCartPackCount={loosePackCountMap.get(lg.id) || 0}
                         onImageClick={() => {
                           if (!photo || brokenImages[imgKey]) {
                             triggerPhotoPick(pKey);
@@ -3499,6 +3651,7 @@ export function Storefront({
                             src={photo}
                             alt={dishName(currentShop, m)}
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
@@ -3770,7 +3923,7 @@ export function Storefront({
                     {shopName(sh)}
                   </div>
                   {keys.map((k) => {
-                    const info = getItemInfo(k);
+                    const info = cartItemInfoMap.get(k) || getItemInfo(k);
                     const qty = cart[k];
                     return (
                       <div
@@ -4063,7 +4216,7 @@ export function Storefront({
                 {lang === 'hi' ? 'WhatsApp मैसेज प्रीव्यू' : 'WhatsApp Message Preview'}
               </div>
               <pre className="text-xs text-[#2a1d12] whitespace-pre-wrap font-sans leading-relaxed max-h-36 overflow-y-auto">
-                {buildWhatsAppPayload().msg}
+                {whatsAppPreviewMsg}
               </pre>
             </div>
 
@@ -4099,7 +4252,7 @@ export function Storefront({
 
             {unavailableCartKeys.length > 0 && (() => {
               const hasClosedRestaurantItem = unavailableCartKeys.some((k) => {
-                const info = getItemInfo(k);
+                const info = cartItemInfoMap.get(k) || getItemInfo(k);
                 return info.shop.id !== 'grocery' && !info.shop.isOpen;
               });
               return (
@@ -4238,6 +4391,7 @@ export function Storefront({
                 <img
                   src={previewItem.photo}
                   alt={previewTitle}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
                   className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
@@ -4363,6 +4517,8 @@ export function Storefront({
               <img
                 src={scooterDeliveryImg}
                 alt={lang === 'hi' ? 'नागरी मार्ट डिलीवरी' : 'NagriMart delivery'}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain object-center block"
               />

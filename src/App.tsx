@@ -3,19 +3,43 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { AuthProvider, LangCode, useAuth } from './contexts/AuthContext';
 import { StoreConfigProvider } from './contexts/StoreConfigContext';
 import { MarketingProvider } from './contexts/MarketingContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './components/LoginPage';
-import { Storefront } from './components/Storefront';
-import { AccountModal } from './components/AccountModal';
-import { CompleteProfileModal } from './components/CompleteProfileModal';
-import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { OfflineIndicator } from './components/OfflineIndicator';
+
+const Storefront = lazy(() =>
+  import('./components/Storefront').then((m) => ({ default: m.Storefront }))
+);
+const AccountModal = lazy(() =>
+  import('./components/AccountModal').then((m) => ({ default: m.AccountModal }))
+);
+const CompleteProfileModal = lazy(() =>
+  import('./components/CompleteProfileModal').then((m) => ({
+    default: m.CompleteProfileModal,
+  }))
+);
+const AdminDashboardModal = lazy(() =>
+  import('./components/AdminDashboardModal').then((m) => ({
+    default: m.AdminDashboardModal,
+  }))
+);
+
+function AppChunkFallback() {
+  return (
+    <div className="min-h-screen bg-[#fff7ea] flex items-center justify-center p-6">
+      <div className="text-center">
+        <div className="w-8 h-8 border-2 border-[#0b2a6b] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className="text-sm font-medium text-[#7a6a5a]">Loading Nagri Mart...</p>
+      </div>
+    </div>
+  );
+}
 
 function parseAdminRoute(pathname: string):
   | { kind: 'none' }
@@ -345,28 +369,36 @@ function NagriMartApp() {
         </div>
       )}
 
-      <Storefront
-        lang={lang}
-        onToggleLang={handleToggleLang}
-        onOpenLogin={() => setGuestMode(false)}
-        onOpenAccount={() => setShowAccountModal(true)}
-        onOpenAdmin={handleOpenAdmin}
-      />
-      {needsContactOnboarding && (
-        <CompleteProfileModal
+      <Suspense fallback={<AppChunkFallback />}>
+        <Storefront
           lang={lang}
-          onDone={() => setSkippedProfilePrompt(true)}
+          onToggleLang={handleToggleLang}
+          onOpenLogin={() => setGuestMode(false)}
+          onOpenAccount={() => setShowAccountModal(true)}
+          onOpenAdmin={handleOpenAdmin}
         />
+      </Suspense>
+      {needsContactOnboarding && (
+        <Suspense fallback={null}>
+          <CompleteProfileModal
+            lang={lang}
+            onDone={() => setSkippedProfilePrompt(true)}
+          />
+        </Suspense>
       )}
       {showAccountModal && (
-        <AccountModal
-          lang={lang}
-          onClose={() => setShowAccountModal(false)}
-          onLangSync={(next) => setLang(next)}
-        />
+        <Suspense fallback={null}>
+          <AccountModal
+            lang={lang}
+            onClose={() => setShowAccountModal(false)}
+            onLangSync={(next) => setLang(next)}
+          />
+        </Suspense>
       )}
       {showAdminModal && user && isAdmin && !isRestaurantOwnerDisabled && (
-        <AdminDashboardModal lang={lang} onClose={handleCloseAdmin} />
+        <Suspense fallback={<AppChunkFallback />}>
+          <AdminDashboardModal lang={lang} onClose={handleCloseAdmin} />
+        </Suspense>
       )}
       <OfflineIndicator lang={lang} />
       <PWAInstallPrompt lang={lang} />

@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { ArrowRight, Clock, HelpCircle, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
-import type { LiveRestaurant } from '../contexts/StoreConfigContext';
+import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
 import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
@@ -30,7 +30,7 @@ interface HomeSectionProps {
   onOpenSponsoredItem?: (ad: SponsoredAd) => void;
 }
 
-export function HomeSection({
+export const HomeSection = React.memo(function HomeSection({
   lang,
   restaurantCount,
   groceryCount,
@@ -57,6 +57,18 @@ export function HomeSection({
     featuredProductAds.forEach((ad) => onTrackAdImpression(ad.adId));
     featuredRestaurantAds.forEach((ad) => onTrackAdImpression(ad.adId));
   }, [homepageBannerAds, featuredProductAds, featuredRestaurantAds, onTrackAdImpression]);
+
+  const { liveRestaurantById, liveDishByKey } = useMemo(() => {
+    const restMap = new Map<string, LiveRestaurant>();
+    const dishMap = new Map<string, LiveRestaurantFood>();
+    for (const r of liveRestaurants) {
+      restMap.set(r.id, r);
+      for (const m of r.menu) {
+        dishMap.set(`${r.id}|${m.id}`, m);
+      }
+    }
+    return { liveRestaurantById: restMap, liveDishByKey: dishMap };
+  }, [liveRestaurants]);
 
   const restCountText =
     lang === 'hi'
@@ -144,6 +156,8 @@ export function HomeSection({
                     ? 'बर्गर, ड्रिंक और ताज़ी सब्ज़ियों से भरा नागरी मार्ट ग्रॉसरी बैग'
                     : 'Fresh burger, cold drink, and NagriMart grocery bag with vegetables'
                 }
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full aspect-[4/3] lg:max-h-[290px] object-cover block"
               />
@@ -164,6 +178,8 @@ export function HomeSection({
             <img
               src={restaurantsPlateImg}
               alt={lang === 'hi' ? 'प्लेट, काँटा और चाकू' : 'Plate, fork, and knife'}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
             />
@@ -205,6 +221,8 @@ export function HomeSection({
                   ? 'ताज़ी सब्ज़ियों, दूध और ब्रेड से भरी शॉपिंग कार्ट'
                   : 'Shopping cart filled with fresh vegetables, milk, and daily essentials'
               }
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
             />
@@ -238,7 +256,7 @@ export function HomeSection({
         <section className="space-y-3 nm-fade-up" aria-label="Sponsored Promotions">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {homepageBannerAds.map((ad) => {
-              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
+              const liveRest = liveRestaurantById.get(ad.restaurantId);
               const imgSrc = ad.bannerImageUrl || ad.itemImageUrl || liveRest?.coverImageUrl || liveRest?.logo;
               const headline =
                 ad.bannerHeadline ||
@@ -300,6 +318,8 @@ export function HomeSection({
                       <img
                         src={imgSrc}
                         alt={headline}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover rounded-xl"
                       />
@@ -331,8 +351,10 @@ export function HomeSection({
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {featuredProductAds.map((ad) => {
-              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
-              const liveDish = liveRest?.menu.find((m) => String(m.id) === String(ad.itemId));
+              const liveRest = liveRestaurantById.get(ad.restaurantId);
+              const liveDish = ad.itemId
+                ? liveDishByKey.get(`${ad.restaurantId}|${ad.itemId}`)
+                : undefined;
               const isAvailable = Boolean(
                 liveRest && liveRest.isOpen && liveDish && liveDish.available && liveDish.enabled
               );
@@ -524,7 +546,7 @@ export function HomeSection({
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {featuredRestaurantAds.map((ad) => {
-              const liveRest = liveRestaurants.find((r) => r.id === ad.restaurantId);
+              const liveRest = liveRestaurantById.get(ad.restaurantId);
               const title =
                 lang === 'hi'
                   ? liveRest?.nameHi || ad.restaurantNameHi || ad.restaurantName
@@ -546,6 +568,8 @@ export function HomeSection({
                       <img
                         src={logo}
                         alt={title}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
@@ -643,6 +667,8 @@ export function HomeSection({
                   ? 'ऑरेंज स्कूटर पर नागरी मार्ट डिलीवरी राइडर'
                   : 'NagriMart delivery rider on an orange scooter'
               }
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-full h-full object-contain object-center block group-hover:scale-[1.03] transition-transform duration-200"
             />
@@ -659,4 +685,4 @@ export function HomeSection({
       </section>
     </div>
   );
-}
+});

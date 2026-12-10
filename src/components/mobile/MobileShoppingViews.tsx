@@ -51,7 +51,7 @@ export function makeWishlistKey(shopId: string, itemId: string | number): string
 /* ============================================================================
    1. MOBILE PROMOTIONAL BANNER (Grocery & Restaurant)
    ============================================================================ */
-export function MobilePromoBanner({
+export const MobilePromoBanner = React.memo(function MobilePromoBanner({
   variant,
   lang,
   storeSettings,
@@ -140,6 +140,7 @@ export function MobilePromoBanner({
             src={isGrocery ? groceryCartImg : heroFoodImg}
             alt={headline}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full h-full object-contain rounded-xl"
           />
@@ -147,7 +148,7 @@ export function MobilePromoBanner({
       </div>
     </section>
   );
-}
+});
 
 /* ============================================================================
    2. MOBILE 2-COLUMN PRODUCT / FOOD CARD
@@ -177,7 +178,7 @@ interface MobileProductCardProps {
   onChangeQty: (size: 'Half' | 'Full', delta: number) => void;
 }
 
-export function MobileProductCard({
+export const MobileProductCard = React.memo(function MobileProductCard({
   lang,
   shopId,
   item,
@@ -225,6 +226,7 @@ export function MobileProductCard({
                 src={photo}
                 alt={displayName}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={onImageError}
                 className={`w-full h-full object-contain rounded-lg ${
@@ -392,12 +394,12 @@ export function MobileProductCard({
       </div>
     </article>
   );
-}
+});
 
 /* ============================================================================
    3. MOBILE 2-COLUMN RESTAURANT BROWSING GRID
    ============================================================================ */
-export function MobileRestaurantGrid({
+export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
   lang,
   restaurants,
   sponsoredRestaurantIds,
@@ -446,6 +448,7 @@ export function MobileRestaurantGrid({
                     src={imgSrc}
                     alt={displayTitle}
                     loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => onImageError(imgKey)}
                     className={`w-full h-full object-cover ${
@@ -521,12 +524,12 @@ export function MobileRestaurantGrid({
       })}
     </div>
   );
-}
+});
 
 /* ============================================================================
    4. DEDICATED CATEGORIES BROWSING PAGE
    ============================================================================ */
-export function CategoriesPageView({
+export const CategoriesPageView = React.memo(function CategoriesPageView({
   lang,
   groceryCategories,
   looseCategories = [],
@@ -551,11 +554,16 @@ export function CategoriesPageView({
     ? selectedRestId
     : restaurants[0]?.id || selectedRestId;
 
-  const activeRestCats = restaurantCategories.filter(
-    (c) => c.enabled && !c.deleted && c.restaurantId === effectiveRestId && c.itemCount > 0
+  const activeRestCats = React.useMemo(
+    () =>
+      restaurantCategories.filter(
+        (c) => c.enabled && !c.deleted && c.restaurantId === effectiveRestId && c.itemCount > 0
+      ),
+    [restaurantCategories, effectiveRestId]
   );
-  const activeGrocCats = groceryCategories.filter(
-    (c) => c.enabled && !c.deleted && c.itemCount > 0
+  const activeGrocCats = React.useMemo(
+    () => groceryCategories.filter((c) => c.enabled && !c.deleted && c.itemCount > 0),
+    [groceryCategories]
   );
 
   return (
@@ -758,12 +766,12 @@ export function CategoriesPageView({
       )}
     </div>
   );
-}
+});
 
 /* ============================================================================
    5. REAL OFFERS PAGE (Live Discounts, Free Delivery & Store Announcements)
    ============================================================================ */
-export function OffersPageView({
+export const OffersPageView = React.memo(function OffersPageView({
   lang,
   storeSettings,
   activePromotionalOffers = [],
@@ -811,6 +819,15 @@ export function OffersPageView({
   onBrowseRestaurants: () => void;
 }) {
   const [copiedCodeId, setCopiedCodeId] = React.useState<string | null>(null);
+  const copyTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const hasDeliveryDeal =
     storeSettings.freeDeliveryThreshold > 0 ||
@@ -820,7 +837,13 @@ export function OffersPageView({
   const handleCopyCode = (offerId: string, code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
     setCopiedCodeId(offerId);
-    window.setTimeout(() => setCopiedCodeId((prev) => (prev === offerId ? null : prev)), 2000);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopiedCodeId((prev) => (prev === offerId ? null : prev));
+    }, 2000);
   };
 
   return (
@@ -1016,12 +1039,12 @@ export function OffersPageView({
       ) : null}
     </div>
   );
-}
+});
 
 /* ============================================================================
    6. REAL WISHLIST PAGE
    ============================================================================ */
-export function WishlistPageView({
+export const WishlistPageView = React.memo(function WishlistPageView({
   lang,
   entries,
   cart,
@@ -1137,7 +1160,7 @@ export function WishlistPageView({
       )}
     </div>
   );
-}
+});
 
 /* ============================================================================
    7. MOBILE FILTER BOTTOM SHEET

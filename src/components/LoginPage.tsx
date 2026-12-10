@@ -394,6 +394,8 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                         ? 'ताज़ी सब्ज़ियों, दूध और बर्गर के साथ NagriMart बैग'
                         : 'NagriMart grocery bag with fresh vegetables, milk bottle, and burger'
                     }
+                    fetchPriority="high"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full aspect-[4/3] max-h-[210px] sm:max-h-[260px] object-cover block"
                   />

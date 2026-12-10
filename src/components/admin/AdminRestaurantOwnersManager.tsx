@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
@@ -99,6 +99,15 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   const [invitePreview, setInvitePreview] = useState<InvitationPreview | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedRestId && allRestaurants.length > 0) {
@@ -541,7 +550,13 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
     try {
       await navigator.clipboard.writeText(invitePreview.body);
       setCopiedInvite(true);
-      setTimeout(() => setCopiedInvite(false), 2500);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedInvite(false);
+      }, 2500);
     } catch {
       // ignore clipboard restriction
     }

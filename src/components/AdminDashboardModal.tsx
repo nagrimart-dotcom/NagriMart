@@ -956,7 +956,12 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setActiveTab(item.id)}
+                        onClick={() => {
+                          if (item.id !== 'foods') {
+                            setFoodInitRestId(undefined);
+                          }
+                          setActiveTab(item.id);
+                        }}
                         className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2.5 text-xs sm:text-sm font-display font-bold text-[#092C68] cursor-pointer transition-colors"
                       >
                         <span className="text-[#FF8500]">{item.icon}</span>

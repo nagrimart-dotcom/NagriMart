@@ -769,8 +769,18 @@ export function AdminOffersManager({ lang }: AdminOffersManagerProps) {
                       <button
                         type="button"
                         onClick={async () => {
-                          await deleteOfferAdmin(offer.offerId);
-                          setConfirmDeleteId(null);
+                          try {
+                            await deleteOfferAdmin(offer.offerId);
+                            setConfirmDeleteId(null);
+                          } catch {
+                            setFeedback({
+                              type: 'err',
+                              text:
+                                lang === 'hi'
+                                  ? 'ऑफ़र हटाने में त्रुटि।'
+                                  : 'Failed to delete offer.',
+                            });
+                          }
                         }}
                         className="px-2.5 py-1.5 rounded-xl bg-red-700 text-white text-xs font-bold cursor-pointer"
                       >

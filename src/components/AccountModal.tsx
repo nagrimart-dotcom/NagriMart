@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, LogOut, Trash2, X } from 'lucide-react';
 import { formatLocation, LangCode, useAuth } from '../contexts/AuthContext';
 import {
@@ -32,6 +32,8 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingHistory, setDeletingHistory] = useState(false);
   const [historySuccessMsg, setHistorySuccessMsg] = useState('');
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   useEffect(() => {
     setName(profile?.displayName || '');
@@ -57,7 +59,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         console.error('Failed to load recent orders:', err);
         if (active) {
           setModalError(
-            lang === 'hi'
+            langRef.current === 'hi'
               ? 'पिछले ऑर्डर लोड नहीं हो सके। कृपया कुछ देर बाद प्रयास करें।'
               : 'Could not load your past orders right now.'
           );
@@ -70,7 +72,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
     return () => {
       active = false;
     };
-  }, [user, lang]);
+  }, [user]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();

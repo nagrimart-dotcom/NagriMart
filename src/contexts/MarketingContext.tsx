@@ -836,16 +836,27 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
 
   const impressedSessionRef = useRef<Set<string>>(new Set());
 
-  // Refresh clock every 60 seconds so expired subscriptions, ads & offers vanish automatically
+  const hasScheduledMarketingItems =
+    publicApprovedAds.length > 0 ||
+    allOffers.length > 0 ||
+    Object.keys(allSubscriptionsMap).length > 0;
+
+  // Refresh clock every 60 seconds when ads/offers/subscriptions exist so expired items vanish automatically
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    const onFocus = () => setNowMs(Date.now());
+    const syncNow = () => setNowMs(Date.now());
+    const onFocus = () => syncNow();
     window.addEventListener('focus', onFocus);
+    if (!hasScheduledMarketingItems) {
+      return () => {
+        window.removeEventListener('focus', onFocus);
+      };
+    }
+    const id = window.setInterval(syncNow, 60_000);
     return () => {
       window.clearInterval(id);
       window.removeEventListener('focus', onFocus);
     };
-  }, []);
+  }, [hasScheduledMarketingItems]);
 
   // 1. Dynamic Subscription & Ad Pricing Plans (public read)
   useEffect(() => {
@@ -2537,46 +2548,130 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const marketingActionsRef = useRef({
+    initializeDefaultAdPricingPlans,
+    saveAdPricingPlan,
+    deleteAdPricingPlan,
+    assignOrUpdateSubscription,
+    saveRestaurantSponsoredSlot,
+    toggleRestaurantSponsoredSlotActive,
+    submitRestaurantSponsorshipRequest,
+    cancelPendingRestaurantAd,
+    createManualSponsoredAd,
+    updateSponsoredAdAdmin,
+    deleteSponsoredAdAdmin,
+    recordSponsoredOrderAttribution,
+    saveOfferAdmin,
+    toggleOfferActiveAdmin,
+    deleteOfferAdmin,
+    redeemOfferForOrder,
+  });
+  marketingActionsRef.current = {
+    initializeDefaultAdPricingPlans,
+    saveAdPricingPlan,
+    deleteAdPricingPlan,
+    assignOrUpdateSubscription,
+    saveRestaurantSponsoredSlot,
+    toggleRestaurantSponsoredSlotActive,
+    submitRestaurantSponsorshipRequest,
+    cancelPendingRestaurantAd,
+    createManualSponsoredAd,
+    updateSponsoredAdAdmin,
+    deleteSponsoredAdAdmin,
+    recordSponsoredOrderAttribution,
+    saveOfferAdmin,
+    toggleOfferActiveAdmin,
+    deleteOfferAdmin,
+    redeemOfferForOrder,
+  };
+
+  const stableMarketingActions = useMemo(
+    () => ({
+      initializeDefaultAdPricingPlans: ((...args) =>
+        marketingActionsRef.current.initializeDefaultAdPricingPlans(...args)) as MarketingContextValue['initializeDefaultAdPricingPlans'],
+      saveAdPricingPlan: ((...args) =>
+        marketingActionsRef.current.saveAdPricingPlan(...args)) as MarketingContextValue['saveAdPricingPlan'],
+      deleteAdPricingPlan: ((...args) =>
+        marketingActionsRef.current.deleteAdPricingPlan(...args)) as MarketingContextValue['deleteAdPricingPlan'],
+      assignOrUpdateSubscription: ((...args) =>
+        marketingActionsRef.current.assignOrUpdateSubscription(...args)) as MarketingContextValue['assignOrUpdateSubscription'],
+      saveRestaurantSponsoredSlot: ((...args) =>
+        marketingActionsRef.current.saveRestaurantSponsoredSlot(...args)) as MarketingContextValue['saveRestaurantSponsoredSlot'],
+      toggleRestaurantSponsoredSlotActive: ((...args) =>
+        marketingActionsRef.current.toggleRestaurantSponsoredSlotActive(...args)) as MarketingContextValue['toggleRestaurantSponsoredSlotActive'],
+      submitRestaurantSponsorshipRequest: ((...args) =>
+        marketingActionsRef.current.submitRestaurantSponsorshipRequest(...args)) as MarketingContextValue['submitRestaurantSponsorshipRequest'],
+      cancelPendingRestaurantAd: ((...args) =>
+        marketingActionsRef.current.cancelPendingRestaurantAd(...args)) as MarketingContextValue['cancelPendingRestaurantAd'],
+      createManualSponsoredAd: ((...args) =>
+        marketingActionsRef.current.createManualSponsoredAd(...args)) as MarketingContextValue['createManualSponsoredAd'],
+      updateSponsoredAdAdmin: ((...args) =>
+        marketingActionsRef.current.updateSponsoredAdAdmin(...args)) as MarketingContextValue['updateSponsoredAdAdmin'],
+      deleteSponsoredAdAdmin: ((...args) =>
+        marketingActionsRef.current.deleteSponsoredAdAdmin(...args)) as MarketingContextValue['deleteSponsoredAdAdmin'],
+      recordSponsoredOrderAttribution: ((...args) =>
+        marketingActionsRef.current.recordSponsoredOrderAttribution(...args)) as MarketingContextValue['recordSponsoredOrderAttribution'],
+      saveOfferAdmin: ((...args) =>
+        marketingActionsRef.current.saveOfferAdmin(...args)) as MarketingContextValue['saveOfferAdmin'],
+      toggleOfferActiveAdmin: ((...args) =>
+        marketingActionsRef.current.toggleOfferActiveAdmin(...args)) as MarketingContextValue['toggleOfferActiveAdmin'],
+      deleteOfferAdmin: ((...args) =>
+        marketingActionsRef.current.deleteOfferAdmin(...args)) as MarketingContextValue['deleteOfferAdmin'],
+      redeemOfferForOrder: ((...args) =>
+        marketingActionsRef.current.redeemOfferForOrder(...args)) as MarketingContextValue['redeemOfferForOrder'],
+    }),
+    []
+  );
+
+  const marketingValue = useMemo<MarketingContextValue>(
+    () => ({
+      adPricingPlans,
+      predefinedSubscriptionPlans,
+      activePricingPlans,
+      publicApprovedAds,
+      liveSponsoredAds,
+      adminSponsoredAds,
+      myRestaurantAds,
+      adBillingMap,
+      adMetricsMap,
+      allSubscriptionsMap,
+      myRestaurantSubscription,
+      subscriptionHistory,
+      allOffers,
+      activeCustomerOffers,
+      myOfferUsageCounts,
+      nowMs,
+      trackAdImpression,
+      trackAdClick,
+      evaluateOfferForCart,
+      ...stableMarketingActions,
+    }),
+    [
+      adPricingPlans,
+      predefinedSubscriptionPlans,
+      activePricingPlans,
+      publicApprovedAds,
+      liveSponsoredAds,
+      adminSponsoredAds,
+      myRestaurantAds,
+      adBillingMap,
+      adMetricsMap,
+      allSubscriptionsMap,
+      myRestaurantSubscription,
+      subscriptionHistory,
+      allOffers,
+      activeCustomerOffers,
+      myOfferUsageCounts,
+      nowMs,
+      trackAdImpression,
+      trackAdClick,
+      evaluateOfferForCart,
+      stableMarketingActions,
+    ]
+  );
+
   return (
-    <MarketingContext.Provider
-      value={{
-        adPricingPlans,
-        predefinedSubscriptionPlans,
-        activePricingPlans,
-        publicApprovedAds,
-        liveSponsoredAds,
-        adminSponsoredAds,
-        myRestaurantAds,
-        adBillingMap,
-        adMetricsMap,
-        allSubscriptionsMap,
-        myRestaurantSubscription,
-        subscriptionHistory,
-        allOffers,
-        activeCustomerOffers,
-        myOfferUsageCounts,
-        nowMs,
-        initializeDefaultAdPricingPlans,
-        saveAdPricingPlan,
-        deleteAdPricingPlan,
-        assignOrUpdateSubscription,
-        saveRestaurantSponsoredSlot,
-        toggleRestaurantSponsoredSlotActive,
-        submitRestaurantSponsorshipRequest,
-        cancelPendingRestaurantAd,
-        createManualSponsoredAd,
-        updateSponsoredAdAdmin,
-        deleteSponsoredAdAdmin,
-        trackAdImpression,
-        trackAdClick,
-        recordSponsoredOrderAttribution,
-        saveOfferAdmin,
-        toggleOfferActiveAdmin,
-        deleteOfferAdmin,
-        evaluateOfferForCart,
-        redeemOfferForOrder,
-      }}
-    >
+    <MarketingContext.Provider value={marketingValue}>
       {children}
     </MarketingContext.Provider>
   );

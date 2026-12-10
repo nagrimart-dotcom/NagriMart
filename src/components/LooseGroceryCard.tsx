@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Heart, Plus, ShoppingBag } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import type { LooseGroceryItem } from '../contexts/StoreConfigContext';
@@ -24,7 +24,7 @@ interface LooseGroceryCardProps {
   onAddToCart: (selectedQty: number, selectedUnit: LooseUnit) => void;
 }
 
-export function LooseGroceryCard({
+export const LooseGroceryCard = React.memo(function LooseGroceryCard({
   lang,
   item,
   photo,
@@ -62,6 +62,15 @@ export function LooseGroceryCard({
   );
   const [customUnit, setCustomUnit] = useState<LooseUnit>(() => compatibleUnits[0]);
   const [justAdded, setJustAdded] = useState(false);
+  const addedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   // Keep customUnit aligned if Super Admin switches item base unit (e.g. kg -> pcs)
   useEffect(() => {
@@ -103,7 +112,13 @@ export function LooseGroceryCard({
     if (!isAvailable || activeQty <= 0) return;
     onAddToCart(activeQty, activeUnit);
     setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1100);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
+      setJustAdded(false);
+    }, 1100);
   };
 
   return (
@@ -132,6 +147,7 @@ export function LooseGroceryCard({
                 src={photo}
                 alt={primaryName}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={onImageError}
                 className={`w-full h-full object-contain rounded-lg ${
@@ -345,4 +361,4 @@ export function LooseGroceryCard({
       </div>
     </article>
   );
-}
+});

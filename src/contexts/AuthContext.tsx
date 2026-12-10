@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   User,
   getRedirectResult,
@@ -299,7 +299,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    let redirectSettled = false;
+    let hasPendingRedirect = false;
+    try {
+      hasPendingRedirect = sessionStorage.getItem('nm_oauth_redirect_pending') === '1';
+    } catch {
+      hasPendingRedirect = false;
+    }
+    let redirectSettled = !hasPendingRedirect;
     let authStateSeen = false;
 
     const maybeMarkReady = () => {
@@ -320,6 +326,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(formatAuthError(err, getCurrentLang()));
       })
       .finally(() => {
+        try {
+          sessionStorage.removeItem('nm_oauth_redirect_pending');
+        } catch {
+          // ignore
+        }
         redirectSettled = true;
         maybeMarkReady();
       });
@@ -613,9 +624,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           code === 'auth/internal-error')
       ) {
         try {
+          try {
+            sessionStorage.setItem('nm_oauth_redirect_pending', '1');
+          } catch {
+            // ignore
+          }
           await signInWithRedirect(auth, googleProvider);
           return;
         } catch (redirectErr) {
+          try {
+            sessionStorage.removeItem('nm_oauth_redirect_pending');
+          } catch {
+            // ignore
+          }
           consumePendingDetails();
           setAuthError(formatAuthError(redirectErr, preferredLang));
           return;
@@ -629,11 +650,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     consumePendingDetails();
     await firebaseSignOut(auth);
     setProfile(null);
-  };
+  }, []);
 
   const updateUserProfile = async (patch: {
     displayName?: string;
@@ -687,31 +708,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  const signInWithGoogleRef = useRef(signInWithGoogle);
+  signInWithGoogleRef.current = signInWithGoogle;
+  const stableSignInWithGoogle = useCallback<AuthContextValue['signInWithGoogle']>(
+    (preferredLang, initialDetails) => signInWithGoogleRef.current(preferredLang, initialDetails),
+    []
+  );
+
+  const updateUserProfileRef = useRef(updateUserProfile);
+  updateUserProfileRef.current = updateUserProfile;
+  const stableUpdateUserProfile = useCallback<AuthContextValue['updateUserProfile']>(
+    (patch) => updateUserProfileRef.current(patch),
+    []
+  );
+
+  const contextValue = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      profile,
+      authReady,
+      authLoading,
+      authError,
+      isAdmin,
+      isSuperAdmin,
+      isRestaurantAdmin,
+      adminRestaurantId,
+      adminRole,
+      ownerCanViewOrders,
+      ownerUidVerified,
+      ownerUidMismatchReason,
+      isRestaurantOwnerDisabled,
+      disabledOwnerRestaurantId,
+      adminReady,
+      signInWithGoogle: stableSignInWithGoogle,
+      signOut,
+      updateUserProfile: stableUpdateUserProfile,
+      clearAuthError,
+    }),
+    [
+      user,
+      profile,
+      authReady,
+      authLoading,
+      authError,
+      isAdmin,
+      isSuperAdmin,
+      isRestaurantAdmin,
+      adminRestaurantId,
+      adminRole,
+      ownerCanViewOrders,
+      ownerUidVerified,
+      ownerUidMismatchReason,
+      isRestaurantOwnerDisabled,
+      disabledOwnerRestaurantId,
+      adminReady,
+      stableSignInWithGoogle,
+      signOut,
+      stableUpdateUserProfile,
+      clearAuthError,
+    ]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        profile,
-        authReady,
-        authLoading,
-        authError,
-        isAdmin,
-        isSuperAdmin,
-        isRestaurantAdmin,
-        adminRestaurantId,
-        adminRole,
-        ownerCanViewOrders,
-        ownerUidVerified,
-        ownerUidMismatchReason,
-        isRestaurantOwnerDisabled,
-        disabledOwnerRestaurantId,
-        adminReady,
-        signInWithGoogle,
-        signOut,
-        updateUserProfile,
-        clearAuthError: () => setAuthError(null),
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

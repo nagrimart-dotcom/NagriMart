@@ -150,9 +150,22 @@ export async function placeCustomerOrderWithHistory(
 
   try {
     await batch.commit();
+    invalidateRecentOrdersCache(uid);
     return orderRef.id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `orders/${orderRef.id}`);
+  }
+}
+
+const inFlightRecentSync = new Map<string, Promise<SavedOrder[]>>();
+const recentSyncCache = new Map<string, { ts: number; data: SavedOrder[] }>();
+const RECENT_SYNC_CACHE_TTL_MS = 15_000;
+
+export function invalidateRecentOrdersCache(uid?: string) {
+  if (uid) {
+    recentSyncCache.delete(uid);
+  } else {
+    recentSyncCache.clear();
   }
 }
 
@@ -162,7 +175,29 @@ export async function placeCustomerOrderWithHistory(
  * 2) Automatically deletes any users/{uid}/recentOrders documents older than 30 days
  *    from Firestore without modifying or deleting permanent /orders records.
  */
-export async function syncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
+export function syncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
+  const cached = recentSyncCache.get(uid);
+  if (cached && Date.now() - cached.ts < RECENT_SYNC_CACHE_TTL_MS) {
+    return Promise.resolve(cached.data);
+  }
+  const existing = inFlightRecentSync.get(uid);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = runSyncAndPruneRecentOrders(uid)
+    .then((result) => {
+      recentSyncCache.set(uid, { ts: Date.now(), data: result });
+      return result;
+    })
+    .finally(() => {
+      inFlightRecentSync.delete(uid);
+    });
+  inFlightRecentSync.set(uid, promise);
+  return promise;
+}
+
+async function runSyncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
   const userRef = doc(db, 'users', uid);
   const nowMs = Date.now();
   const cutoffMs = nowMs - RECENT_ORDER_RETENTION_MS;
@@ -332,6 +367,7 @@ export async function deleteAllRecentOrderHistory(uid: string): Promise<number> 
     }
   }
 
+  invalidateRecentOrdersCache(uid);
   return totalDeleted;
 }
 
@@ -355,4 +391,5 @@ export async function cancelCustomerOrder(uid: string, orderId: string): Promise
   } catch {
     // Ignore if history entry was already deleted by user or retention cleanup
   }
+  invalidateRecentOrdersCache(uid);
 }

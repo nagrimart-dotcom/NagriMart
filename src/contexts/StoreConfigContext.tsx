@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   deleteDoc,
@@ -627,11 +627,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [storeSettings, setStoreSettings] =
     useState<StoreSettingsState>(DEFAULT_STORE_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [istNowMs, setIstNowMs] = useState<number>(() => Date.now());
+  const [istMinuteKey, setIstMinuteKey] = useState<number>(() =>
+    Math.floor((Date.now() + 19_800_000) / 60_000)
+  );
+  const istNowMs = useMemo(
+    () => istMinuteKey * 60_000 - 19_800_000,
+    [istMinuteKey]
+  );
 
-  // Keep IST schedule clock synced continuously (15s interval + window focus/visibility)
+  // Sync IST minute bucket cleanly (no state churn until minute actually changes)
   useEffect(() => {
-    const syncClock = () => setIstNowMs(Date.now());
+    const syncClock = () =>
+      setIstMinuteKey(Math.floor((Date.now() + 19_800_000) / 60_000));
     const timer = window.setInterval(syncClock, 15000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -1086,31 +1093,50 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return allGroceryItems.filter((item) => item.enabled);
   }, [allGroceryItems]);
 
-  const getGroceryItemState = (productId: number | string) => {
-    const idKey = String(productId);
-    const liveItem = allGroceryItems.find((x) => String(x.id) === idKey);
-    if (liveItem) {
-      return {
-        available: liveItem.available && liveItem.enabled,
-        price: liveItem.f ?? null,
-        regularPrice: liveItem.regularPrice,
-        discountPrice: liveItem.discountPrice,
-        stockQty: liveItem.stockQty,
-        stockNote: liveItem.stockNote,
-        originalPrice: liveItem.originalPrice,
-      };
+  const allGroceryByIdMap = useMemo(() => {
+    const map = new Map<string, GroceryCatalogItem>();
+    for (const item of allGroceryItems) {
+      map.set(String(item.id), item);
     }
-    const base = GROCERY.find((x) => String(x.id) === idKey);
-    return {
-      available: Boolean(base),
-      price: base?.f ?? null,
-      regularPrice: base?.f ?? null,
-      discountPrice: undefined,
-      stockQty: undefined,
-      stockNote: undefined,
-      originalPrice: base?.f ?? null,
-    };
-  };
+    return map;
+  }, [allGroceryItems]);
+
+  const baseGroceryByIdMap = useMemo(() => {
+    const map = new Map<string, MenuItem>();
+    for (const item of GROCERY) {
+      map.set(String(item.id), item);
+    }
+    return map;
+  }, []);
+
+  const getGroceryItemState = useCallback(
+    (productId: number | string) => {
+      const idKey = String(productId);
+      const liveItem = allGroceryByIdMap.get(idKey);
+      if (liveItem) {
+        return {
+          available: liveItem.available && liveItem.enabled,
+          price: liveItem.f ?? null,
+          regularPrice: liveItem.regularPrice,
+          discountPrice: liveItem.discountPrice,
+          stockQty: liveItem.stockQty,
+          stockNote: liveItem.stockNote,
+          originalPrice: liveItem.originalPrice,
+        };
+      }
+      const base = baseGroceryByIdMap.get(idKey);
+      return {
+        available: Boolean(base),
+        price: base?.f ?? null,
+        regularPrice: base?.f ?? null,
+        discountPrice: undefined,
+        stockQty: undefined,
+        stockNote: undefined,
+        originalPrice: base?.f ?? null,
+      };
+    },
+    [allGroceryByIdMap, baseGroceryByIdMap]
+  );
 
   // Merge Loose Grocery & Daily Essentials (built-in 17 seeds + Super Admin Firestore items)
   const allLooseGroceryItems = useMemo<LooseGroceryItem[]>(() => {
@@ -1218,9 +1244,20 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     });
   }, [looseGroceryCatalog]);
 
-  const getLooseGroceryItemState = (productId: string) => {
-    return allLooseGroceryItems.find((x) => x.id === productId) || null;
-  };
+  const allLooseByIdMap = useMemo(() => {
+    const map = new Map<string, LooseGroceryItem>();
+    for (const item of allLooseGroceryItems) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [allLooseGroceryItems]);
+
+  const getLooseGroceryItemState = useCallback(
+    (productId: string) => {
+      return allLooseByIdMap.get(productId) || null;
+    },
+    [allLooseByIdMap]
+  );
 
   // Merge Restaurants + Restaurant Foods + Categories
   const allRestaurants = useMemo<LiveRestaurant[]>(() => {
@@ -1516,11 +1553,22 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return allRestaurants.filter((r) => r.enabled);
   }, [allRestaurants]);
 
-  const getFoodItemState = (restaurantId: string, itemId: number | string) => {
-    const rest = allRestaurants.find((r) => r.id === restaurantId);
-    if (!rest) return null;
-    return rest.allMenu.find((m) => String(m.id) === String(itemId)) || null;
-  };
+  const foodItemByRestAndIdMap = useMemo(() => {
+    const map = new Map<string, LiveRestaurantFood>();
+    for (const r of allRestaurants) {
+      for (const m of r.allMenu) {
+        map.set(`${r.id}|${m.id}`, m);
+      }
+    }
+    return map;
+  }, [allRestaurants]);
+
+  const getFoodItemState = useCallback(
+    (restaurantId: string, itemId: number | string) => {
+      return foodItemByRestAndIdMap.get(`${restaurantId}|${itemId}`) || null;
+    },
+    [foodItemByRestAndIdMap]
+  );
 
   // Build unified category list for both Grocery and Restaurants
   const allCategories = useMemo<LiveCategoryItem[]>(() => {
@@ -2110,7 +2158,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       manualOverride: cleanMode,
       nowMs: now,
     });
-    setIstNowMs(now);
+    setIstMinuteKey(Math.floor((now + 19_800_000) / 60_000));
 
     const docPath = `restaurants/${cleanId}`;
     const restRef = doc(db, 'restaurants', cleanId);
@@ -2222,7 +2270,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         manualOverride: 'auto',
         nowMs: now,
       });
-      setIstNowMs(now);
+      setIstMinuteKey(Math.floor((now + 19_800_000) / 60_000));
 
       if (liveSnap.exists()) {
         await updateDoc(restRef, {
@@ -2759,47 +2807,140 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const actionsRef = useRef({
+    updateGroceryProduct,
+    upsertGroceryProduct,
+    deleteGroceryProduct,
+    resetGroceryProduct,
+    upsertLooseGroceryProduct,
+    toggleLooseGroceryStock,
+    deleteLooseGroceryProduct,
+    resetLooseGroceryProduct,
+    upsertRestaurant,
+    toggleRestaurantOpen,
+    setRestaurantManualOverride,
+    updateRestaurantSchedule,
+    deleteRestaurant,
+    upsertRestaurantFood,
+    toggleFoodStock,
+    deleteRestaurantFood,
+    upsertCategory,
+    deleteCategory,
+    updateStoreSettings,
+    updateOrderStatus,
+  });
+  actionsRef.current = {
+    updateGroceryProduct,
+    upsertGroceryProduct,
+    deleteGroceryProduct,
+    resetGroceryProduct,
+    upsertLooseGroceryProduct,
+    toggleLooseGroceryStock,
+    deleteLooseGroceryProduct,
+    resetLooseGroceryProduct,
+    upsertRestaurant,
+    toggleRestaurantOpen,
+    setRestaurantManualOverride,
+    updateRestaurantSchedule,
+    deleteRestaurant,
+    upsertRestaurantFood,
+    toggleFoodStock,
+    deleteRestaurantFood,
+    upsertCategory,
+    deleteCategory,
+    updateStoreSettings,
+    updateOrderStatus,
+  };
+
+  const stableActions = useMemo(
+    () => ({
+      updateGroceryProduct: ((...args) =>
+        actionsRef.current.updateGroceryProduct(...args)) as StoreConfigContextValue['updateGroceryProduct'],
+      upsertGroceryProduct: ((...args) =>
+        actionsRef.current.upsertGroceryProduct(...args)) as StoreConfigContextValue['upsertGroceryProduct'],
+      deleteGroceryProduct: ((...args) =>
+        actionsRef.current.deleteGroceryProduct(...args)) as StoreConfigContextValue['deleteGroceryProduct'],
+      resetGroceryProduct: ((...args) =>
+        actionsRef.current.resetGroceryProduct(...args)) as StoreConfigContextValue['resetGroceryProduct'],
+      upsertLooseGroceryProduct: ((...args) =>
+        actionsRef.current.upsertLooseGroceryProduct(...args)) as StoreConfigContextValue['upsertLooseGroceryProduct'],
+      toggleLooseGroceryStock: ((...args) =>
+        actionsRef.current.toggleLooseGroceryStock(...args)) as StoreConfigContextValue['toggleLooseGroceryStock'],
+      deleteLooseGroceryProduct: ((...args) =>
+        actionsRef.current.deleteLooseGroceryProduct(...args)) as StoreConfigContextValue['deleteLooseGroceryProduct'],
+      resetLooseGroceryProduct: ((...args) =>
+        actionsRef.current.resetLooseGroceryProduct(...args)) as StoreConfigContextValue['resetLooseGroceryProduct'],
+      upsertRestaurant: ((...args) =>
+        actionsRef.current.upsertRestaurant(...args)) as StoreConfigContextValue['upsertRestaurant'],
+      toggleRestaurantOpen: ((...args) =>
+        actionsRef.current.toggleRestaurantOpen(...args)) as StoreConfigContextValue['toggleRestaurantOpen'],
+      setRestaurantManualOverride: ((...args) =>
+        actionsRef.current.setRestaurantManualOverride(...args)) as StoreConfigContextValue['setRestaurantManualOverride'],
+      updateRestaurantSchedule: ((...args) =>
+        actionsRef.current.updateRestaurantSchedule(...args)) as StoreConfigContextValue['updateRestaurantSchedule'],
+      deleteRestaurant: ((...args) =>
+        actionsRef.current.deleteRestaurant(...args)) as StoreConfigContextValue['deleteRestaurant'],
+      upsertRestaurantFood: ((...args) =>
+        actionsRef.current.upsertRestaurantFood(...args)) as StoreConfigContextValue['upsertRestaurantFood'],
+      toggleFoodStock: ((...args) =>
+        actionsRef.current.toggleFoodStock(...args)) as StoreConfigContextValue['toggleFoodStock'],
+      deleteRestaurantFood: ((...args) =>
+        actionsRef.current.deleteRestaurantFood(...args)) as StoreConfigContextValue['deleteRestaurantFood'],
+      upsertCategory: ((...args) =>
+        actionsRef.current.upsertCategory(...args)) as StoreConfigContextValue['upsertCategory'],
+      deleteCategory: ((...args) =>
+        actionsRef.current.deleteCategory(...args)) as StoreConfigContextValue['deleteCategory'],
+      updateStoreSettings: ((...args) =>
+        actionsRef.current.updateStoreSettings(...args)) as StoreConfigContextValue['updateStoreSettings'],
+      updateOrderStatus: ((...args) =>
+        actionsRef.current.updateOrderStatus(...args)) as StoreConfigContextValue['updateOrderStatus'],
+    }),
+    []
+  );
+
+  const contextValue = useMemo<StoreConfigContextValue>(
+    () => ({
+      allGroceryItems,
+      groceryCatalog,
+      groceryOverrides: groceryDocs,
+      allLooseGroceryItems,
+      looseGroceryCatalog,
+      looseGroceryOverrides: looseGroceryDocs,
+      looseGroceryCategories,
+      allRestaurants,
+      liveRestaurants,
+      allCategories,
+      groceryCategories,
+      storeSettings,
+      catalogLoading,
+      getGroceryItemState,
+      getLooseGroceryItemState,
+      getFoodItemState,
+      ...stableActions,
+    }),
+    [
+      allGroceryItems,
+      groceryCatalog,
+      groceryDocs,
+      allLooseGroceryItems,
+      looseGroceryCatalog,
+      looseGroceryDocs,
+      looseGroceryCategories,
+      allRestaurants,
+      liveRestaurants,
+      allCategories,
+      groceryCategories,
+      storeSettings,
+      catalogLoading,
+      getGroceryItemState,
+      getLooseGroceryItemState,
+      getFoodItemState,
+      stableActions,
+    ]
+  );
+
   return (
-    <StoreConfigContext.Provider
-      value={{
-        allGroceryItems,
-        groceryCatalog,
-        groceryOverrides: groceryDocs,
-        allLooseGroceryItems,
-        looseGroceryCatalog,
-        looseGroceryOverrides: looseGroceryDocs,
-        looseGroceryCategories,
-        allRestaurants,
-        liveRestaurants,
-        allCategories,
-        groceryCategories,
-        storeSettings,
-        catalogLoading,
-        getGroceryItemState,
-        getLooseGroceryItemState,
-        getFoodItemState,
-        updateGroceryProduct,
-        upsertGroceryProduct,
-        deleteGroceryProduct,
-        resetGroceryProduct,
-        upsertLooseGroceryProduct,
-        toggleLooseGroceryStock,
-        deleteLooseGroceryProduct,
-        resetLooseGroceryProduct,
-        upsertRestaurant,
-        toggleRestaurantOpen,
-        setRestaurantManualOverride,
-        updateRestaurantSchedule,
-        deleteRestaurant,
-        upsertRestaurantFood,
-        toggleFoodStock,
-        deleteRestaurantFood,
-        upsertCategory,
-        deleteCategory,
-        updateStoreSettings,
-        updateOrderStatus,
-      }}
-    >
+    <StoreConfigContext.Provider value={contextValue}>
       {children}
     </StoreConfigContext.Provider>
   );

@@ -916,9 +916,20 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                               disabled={isBusy}
                               onClick={async () => {
                                 setBusyId(ad.adId);
-                                await deleteSponsoredAdAdmin(ad.adId);
-                                setConfirmDeleteAdId(null);
-                                setBusyId(null);
+                                try {
+                                  await deleteSponsoredAdAdmin(ad.adId);
+                                  setConfirmDeleteAdId(null);
+                                } catch {
+                                  setFeedback({
+                                    type: 'err',
+                                    text:
+                                      lang === 'hi'
+                                        ? 'विज्ञापन हटाने में त्रुटि।'
+                                        : 'Failed to delete sponsored ad.',
+                                  });
+                                } finally {
+                                  setBusyId(null);
+                                }
                               }}
                               className="px-2.5 py-1.5 rounded-xl bg-red-700 text-white text-xs font-bold cursor-pointer"
                             >
