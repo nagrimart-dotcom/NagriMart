@@ -504,7 +504,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'foodDocId', 'restaurantId', 'itemId', 'name', 'nameHi', 'description',
-          'category', 'price', 'halfPrice', 'discountPrice', 'unit', 'imageUrl',
+          'category', 'price', 'halfPrice', 'discountPrice', 'displayPrice', 'unit', 'imageUrl',
           'available', 'stockQty', 'enabled', 'deleted', 'needsPriceReview',
           'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
         ])
@@ -531,6 +531,7 @@ service cloud.firestore {
         && data.price <= 100000
         && (!('halfPrice' in data) || (data.halfPrice is number && data.halfPrice >= 0 && data.halfPrice <= 100000))
         && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
+        && (!('displayPrice' in data) || (data.displayPrice is number && data.displayPrice > 0 && data.displayPrice <= 100000))
         && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
         && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
         && data.available is bool
@@ -1244,7 +1245,9 @@ service cloud.firestore {
         && isValidRestaurantFood(incoming(), foodDocId)
         && incoming().updatedAt == request.time
         && (
-          isSuperAdmin()
+          (isSuperAdmin()
+            && (!('displayPrice' in incoming()) || (incoming().price > 0 && incoming().displayPrice > incoming().price))
+          )
           || (
             isRestaurantPartner(incoming().restaurantId)
             && incoming().restaurantId in ['fv', 'sw']
@@ -1252,6 +1255,7 @@ service cloud.firestore {
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().enabled == true
             && !('imageUrl' in incoming())
+            && !('displayPrice' in incoming())
             && incoming().itemId.matches('^[1-9][0-9]{0,2}$')
             && foodDocId == incoming().restaurantId + '_' + incoming().itemId
             && (
@@ -1267,11 +1271,21 @@ service cloud.firestore {
         && incoming().itemId == existing().itemId
         && incoming().updatedAt == request.time
         && (
-          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
-            'discountPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
-            'deleted', 'needsPriceReview', 'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
-          ]))
+          (isSuperAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
+              'discountPrice', 'displayPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
+              'deleted', 'needsPriceReview', 'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
+            ])
+            && (
+              !('displayPrice' in incoming())
+              || (
+                !('displayPrice' in incoming().diff(existing()).affectedKeys())
+                && !('price' in incoming().diff(existing()).affectedKeys())
+              )
+              || (incoming().price > 0 && incoming().displayPrice > incoming().price)
+            )
+          )
           || (isRestaurantPartner(existing().restaurantId)
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().diff(existing()).affectedKeys().hasOnly([

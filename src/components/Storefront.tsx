@@ -62,6 +62,12 @@ import {
   resolveRestaurantScheduleStatus,
   RestaurantScheduleResolution,
 } from '../utils/businessHours';
+import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
+import {
+  buildWhatsAppOrderMessage,
+  generateDeliveryOtp,
+  WhatsAppOrderItemInput,
+} from '../utils/whatsappOrder';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { LooseGroceryCard } from './LooseGroceryCard';
@@ -158,8 +164,10 @@ interface LooseCartMeta {
   selectedQty: number;
   selectedUnit: LooseUnit;
   basePricePerUnit: number;
+  regularPricePerUnit?: number;
   baseUnit: LooseUnit;
   linePrice: number;
+  originalLinePrice?: number;
 }
 
 interface StorefrontProps {
@@ -239,6 +247,7 @@ export function Storefront({
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
   const [orderErrorNotice, setOrderErrorNotice] = useState('');
+  const [deliveryOtp, setDeliveryOtp] = useState<string>(() => generateDeliveryOtp());
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [wishlistKeys, setWishlistKeys] = useState<string[]>(() => {
     try {
@@ -490,6 +499,11 @@ export function Storefront({
 
       const cleanQty = Math.round(selectedQty * 1000) / 1000;
       const linePrice = calculateLoosePrice(item.price, item.unit, cleanQty, selectedUnit);
+      const hasLooseDiscount =
+        item.discountPrice !== undefined && item.regularPrice > item.price;
+      const originalLinePrice = hasLooseDiscount
+        ? calculateLoosePrice(item.regularPrice, item.unit, cleanQty, selectedUnit)
+        : linePrice;
       const qtySlug = String(cleanQty).replace('.', '_');
       const priceSlug = String(item.price).replace('.', '_');
       const metaId = `loose__${item.id}__${qtySlug}_${selectedUnit}__p${priceSlug}`;
@@ -505,8 +519,10 @@ export function Storefront({
           selectedQty: cleanQty,
           selectedUnit,
           basePricePerUnit: item.price,
+          regularPricePerUnit: hasLooseDiscount ? item.regularPrice : item.price,
           baseUnit: item.unit,
           linePrice,
+          originalLinePrice,
         },
       }));
 
@@ -641,9 +657,11 @@ export function Storefront({
       if (customItems[id]) {
         return {
           shop: sh,
+          category: 'Custom',
           name: customItems[id].text,
           displayName: customItems[id].text,
           price: 0,
+          originalPrice: 0,
           custom: true,
           available: true,
         };
@@ -655,11 +673,33 @@ export function Storefront({
         const available = Boolean(liveLoose && liveLoose.available && liveLoose.enabled);
         const qtyLabel = formatLooseQuantityLabel(meta.selectedQty, meta.selectedUnit);
         const displayPrimary = lang === 'hi' ? meta.nameHi || meta.nameEn : meta.nameEn;
+        let originalLinePrice =
+          typeof meta.originalLinePrice === 'number' && meta.originalLinePrice > meta.linePrice
+            ? meta.originalLinePrice
+            : meta.linePrice;
+        if (
+          originalLinePrice <= meta.linePrice &&
+          liveLoose &&
+          liveLoose.discountPrice !== undefined &&
+          liveLoose.regularPrice > meta.basePricePerUnit
+        ) {
+          const liveOriginal = calculateLoosePrice(
+            liveLoose.regularPrice,
+            liveLoose.unit,
+            meta.selectedQty,
+            meta.selectedUnit
+          );
+          if (liveOriginal > meta.linePrice) {
+            originalLinePrice = liveOriginal;
+          }
+        }
         return {
           shop: sh,
+          category: meta.category,
           name: `${meta.nameEn} (${qtyLabel} @ ₹${formatLoosePrice(meta.basePricePerUnit)}/${meta.baseUnit})`,
           displayName: `${displayPrimary} · ${qtyLabel}`,
           price: meta.linePrice,
+          originalPrice: originalLinePrice,
           custom: false,
           available,
         };
@@ -669,9 +709,11 @@ export function Storefront({
       if (!m) {
         return {
           shop: sh,
+          category: '',
           name: id,
           displayName: id,
           price: 0,
+          originalPrice: 0,
           custom: true,
           available: false,
         };
@@ -691,14 +733,42 @@ export function Storefront({
           ? liveState?.price ?? m.f
           : foodState?.f ?? m.f;
       const price = sizePrice ?? 0;
+      const rawDisplay = !isGrocery ? (foodState?.displayPrice ?? m.displayPrice) : undefined;
+      const validCartDisplay =
+        !isGrocery && (!m.h || size === 'Full')
+          ? getDisplayPriceMetrics(rawDisplay, price)?.displayPrice
+          : undefined;
+
+      let originalPrice = price;
+      if (isGrocery) {
+        if (
+          liveState?.discountPrice !== undefined &&
+          typeof liveState.regularPrice === 'number' &&
+          liveState.regularPrice > price
+        ) {
+          originalPrice = liveState.regularPrice;
+        }
+      } else if (!m.h || size === 'Full') {
+        if (validCartDisplay !== undefined && validCartDisplay > price) {
+          originalPrice = validCartDisplay;
+        } else if (
+          foodState?.discountPrice !== undefined &&
+          foodState.regularPrice > price
+        ) {
+          originalPrice = foodState.regularPrice;
+        }
+      }
 
       return {
         shop: sh,
+        category: m.c,
         name: `${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
         displayName: `${dishName(sh, m)}${unitSuffix}${
           m.h ? ` (${size === 'Half' ? t('half') : t('full')})` : ''
         }`,
         price,
+        originalPrice,
+        displayPrice: validCartDisplay,
         custom: sizePrice === null || sizePrice === undefined,
         available,
       };
@@ -854,6 +924,14 @@ export function Storefront({
     return groups;
   }, [cart, cartItemInfoMap]);
 
+  const prevCartCountRef = useRef<number>(0);
+  useEffect(() => {
+    if (prevCartCountRef.current === 0 && totals.n > 0) {
+      setDeliveryOtp(generateDeliveryOtp());
+    }
+    prevCartCountRef.current = totals.n;
+  }, [totals.n]);
+
   const buildWhatsAppPayload = useCallback(() => {
     const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
     const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
@@ -861,40 +939,49 @@ export function Storefront({
       ? formatLocation(customerStreet, customerLocality, profile?.address)
       : '';
 
-    let msg = `*New Order – Nagri Mart*\n`;
-    msg += `Name: ${trimmedName || (lang === 'hi' ? 'ग्राहक' : 'Not provided')}\n`;
-    msg += `Phone: ${trimmedPhone || (lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided')}\n`;
-    msg += `Location: ${combinedLocation || (lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided')}\n`;
-
-    const summaryLines: string[] = [];
-    let hasCustom = false;
+    const orderItems: WhatsAppOrderItemInput[] = [];
     for (const [sid, keys] of Object.entries(groupedCart)) {
       const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
-      msg += `\n*${sh.name}*\n`;
       keys.forEach((k) => {
         const qty = cart[k];
+        if (!qty || qty <= 0) return;
         const info = cartItemInfoMap.get(k) || getItemInfo(k);
-        if (info.custom) hasCustom = true;
-        const line = info.custom
-          ? `${qty} x ${info.name} – price to be confirmed`
-          : `${qty} x ${info.name} – ₹${info.price * qty}`;
-        msg += `${line}\n`;
-        summaryLines.push(`${sh.name}: ${line}`);
+        orderItems.push({
+          shopId: sid,
+          shopName: sh.name,
+          name: info.name,
+          category: info.category,
+          qty,
+          sellingPrice: info.price,
+          originalPrice: info.originalPrice,
+          custom: info.custom,
+        });
       });
     }
-    const deliveryLabel = totals.delivery === 0 ? 'Free' : `₹${totals.delivery}`;
-    msg += `\nSubtotal: ₹${totals.subtotal}`;
-    if (totals.discount > 0 && appliedOffer) {
-      msg += `\nOffer (${appliedOffer.couponCode || appliedOffer.title}): -₹${totals.discount}`;
-    }
-    msg += `\nDelivery charge: ${deliveryLabel}\n*Total: ₹${totals.total}*`;
-    if (hasCustom) {
-      msg += `\n(Total does not include items marked price to be confirmed)`;
-    }
+
+    const offerLabel =
+      totals.discount > 0 && appliedOffer
+        ? appliedOffer.couponCode || appliedOffer.title
+        : undefined;
+
+    const { message: msg, summary, hasCustom } = buildWhatsAppOrderMessage({
+      customerName: trimmedName,
+      customerPhone: trimmedPhone,
+      customerLocation: combinedLocation,
+      items: orderItems,
+      offerLabel,
+      offerDiscount: totals.discount,
+      deliveryCharge: totals.delivery,
+      payableTotal: totals.total,
+      orderDate: new Date(),
+      deliveryOtp,
+      lang,
+    });
+
     return {
       url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
       msg,
-      summary: summaryLines.join('\n').slice(0, 2000),
+      summary,
       hasCustom,
       trimmedName,
       trimmedPhone,
@@ -908,6 +995,7 @@ export function Storefront({
     customerName,
     customerPhone,
     customerStreet,
+    deliveryOtp,
     getItemInfo,
     groupedCart,
     lang,
@@ -1441,7 +1529,11 @@ export function Storefront({
       if (mobileFilter.discountedOnly) {
         const regular = 'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
         const disc = 'discountPrice' in m ? m.discountPrice : undefined;
-        if (!(disc !== undefined && disc < regular)) return false;
+        const hasDisplayDiscount =
+          currentShop.id !== 'grocery' &&
+          'displayPrice' in m &&
+          getDisplayPriceMetrics(m.displayPrice, m.f) !== null;
+        if (!(disc !== undefined && disc < regular) && !hasDisplayDiscount) return false;
       }
 
       return true;
@@ -1655,7 +1747,11 @@ export function Storefront({
 
     for (const rest of liveRestaurants) {
       for (const f of rest.menu) {
-        if (f.discountPrice !== undefined && f.discountPrice < f.regularPrice) {
+        const hasDisplayDiscount = getDisplayPriceMetrics(f.displayPrice, f.f) !== null;
+        if (
+          (f.discountPrice !== undefined && f.discountPrice < f.regularPrice) ||
+          hasDisplayDiscount
+        ) {
           const label = dishName(rest, f);
           if (q && !`${f.n} ${label}`.toLowerCase().includes(q)) continue;
           const avail = rest.isOpen && f.available && f.enabled;
@@ -3685,25 +3781,80 @@ export function Storefront({
                           </p>
                         )}
                         <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
-                          {m.h ? (
-                            <span>{m.u || ''}</span>
-                          ) : (
-                            <>
-                              {m.u && <span>{m.u} ·</span>}
-                              {discountPrice !== undefined && discountPrice < regularPrice ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span className="text-[#092C68] font-bold">₹{discountPrice}</span>
-                                  <span className="line-through text-xs text-[#999999]">
-                                    ₹{regularPrice}
+                          {(() => {
+                            const displayMetrics =
+                              currentShop.id !== 'grocery'
+                                ? getDisplayPriceMetrics(
+                                    'displayPrice' in m ? m.displayPrice : undefined,
+                                    m.f
+                                  )
+                                : null;
+
+                            if (m.h) {
+                              return (
+                                <>
+                                  {m.u && <span>{m.u}</span>}
+                                  {displayMetrics && (
+                                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                      <span className="line-through text-xs text-[#999999]">
+                                        ₹{formatRupeeAmount(displayMetrics.displayPrice)}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold leading-none">
+                                        {displayMetrics.discountPercent}% OFF
+                                      </span>
+                                      <span className="text-[11px] font-bold text-emerald-700">
+                                        {lang === 'hi'
+                                          ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
+                                          : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
+                                      </span>
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            }
+
+                            if (displayMetrics) {
+                              return (
+                                <>
+                                  {m.u && <span>{m.u} ·</span>}
+                                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-[#092C68] font-extrabold text-base">
+                                      ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
+                                    </span>
+                                    <span className="line-through text-xs text-[#999999]">
+                                      ₹{formatRupeeAmount(displayMetrics.displayPrice)}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold leading-none">
+                                      {displayMetrics.discountPercent}% OFF
+                                    </span>
+                                    <span className="text-[11px] font-bold text-emerald-700">
+                                      {lang === 'hi'
+                                        ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
+                                        : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
+                                    </span>
                                   </span>
-                                </span>
-                              ) : (
-                                <span>
-                                  {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
-                                </span>
-                              )}
-                            </>
-                          )}
+                                </>
+                              );
+                            }
+
+                            return (
+                              <>
+                                {m.u && <span>{m.u} ·</span>}
+                                {discountPrice !== undefined && discountPrice < regularPrice ? (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <span className="text-[#092C68] font-bold">₹{discountPrice}</span>
+                                    <span className="line-through text-xs text-[#999999]">
+                                      ₹{regularPrice}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span>
+                                    {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                           {m.needsPriceReview && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -3935,9 +4086,18 @@ export function Storefront({
                             {info.displayName}
                           </div>
                           <div className="text-xs text-[#7a6a5a] tabular-nums">
-                            {info.custom
-                              ? t('priceTBD')
-                              : `₹${info.price} × ${qty} = ₹${info.price * qty}`}
+                            {info.custom ? (
+                              t('priceTBD')
+                            ) : (
+                              <>
+                                {'displayPrice' in info && info.displayPrice ? (
+                                  <span className="line-through text-[#999999] mr-1.5">
+                                    ₹{formatRupeeAmount(info.displayPrice)}
+                                  </span>
+                                ) : null}
+                                {`₹${info.price} × ${qty} = ₹${info.price * qty}`}
+                              </>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -4413,38 +4573,94 @@ export function Storefront({
                 {previewDescription}
               </p>
             )}
-            <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums flex items-center justify-center gap-2">
-              {looseItemMatch ? (
-                discountPrice !== undefined && discountPrice < regularPrice ? (
-                  <>
+            <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums flex items-center justify-center gap-2 flex-wrap">
+              {(() => {
+                const previewDisplayMetrics =
+                  !looseItemMatch && previewItem.shopId !== 'grocery' && stdItem
+                    ? getDisplayPriceMetrics(
+                        'displayPrice' in stdItem ? stdItem.displayPrice : undefined,
+                        stdItem.f
+                      )
+                    : null;
+
+                if (looseItemMatch) {
+                  return discountPrice !== undefined && discountPrice < regularPrice ? (
+                    <>
+                      <span className="font-bold text-[#092C68]">
+                        ₹{formatLoosePrice(discountPrice)} / {looseItemMatch.unit}
+                      </span>
+                      <span className="line-through text-xs text-[#999999]">
+                        ₹{formatLoosePrice(regularPrice)}
+                      </span>
+                    </>
+                  ) : (
                     <span className="font-bold text-[#092C68]">
-                      ₹{formatLoosePrice(discountPrice)} / {looseItemMatch.unit}
+                      ₹{formatLoosePrice(looseItemMatch.price)} / {looseItemMatch.unit}
                     </span>
-                    <span className="line-through text-xs text-[#999999]">
-                      ₹{formatLoosePrice(regularPrice)}
-                    </span>
-                  </>
-                ) : (
-                  <span className="font-bold text-[#092C68]">
-                    ₹{formatLoosePrice(looseItemMatch.price)} / {looseItemMatch.unit}
+                  );
+                }
+
+                if (stdItem?.h) {
+                  return (
+                    <>
+                      <span>{`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}</span>
+                      {previewDisplayMetrics && (
+                        <>
+                          <span className="line-through text-xs text-[#999999]">
+                            ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
+                            {previewDisplayMetrics.discountPercent}% OFF
+                          </span>
+                          <span className="text-xs font-bold text-emerald-700">
+                            {lang === 'hi'
+                              ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
+                              : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
+                          </span>
+                        </>
+                      )}
+                    </>
+                  );
+                }
+
+                if (previewDisplayMetrics) {
+                  return (
+                    <>
+                      <span className="font-extrabold text-[#092C68] text-base">
+                        ₹{formatRupeeAmount(previewDisplayMetrics.sellingPrice)}
+                      </span>
+                      <span className="line-through text-xs text-[#999999]">
+                        ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
+                        {previewDisplayMetrics.discountPercent}% OFF
+                      </span>
+                      <span className="text-xs font-bold text-emerald-700">
+                        {lang === 'hi'
+                          ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
+                          : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
+                      </span>
+                    </>
+                  );
+                }
+
+                if (discountPrice !== undefined && discountPrice < regularPrice) {
+                  return (
+                    <>
+                      <span className="font-bold text-[#092C68]">₹{discountPrice}</span>
+                      <span className="line-through text-xs text-[#999999]">₹{regularPrice}</span>
+                    </>
+                  );
+                }
+
+                return (
+                  <span>
+                    {stdItem?.f !== null && stdItem?.f !== undefined
+                      ? `₹${stdItem.f}`
+                      : t('priceTBD')}
                   </span>
-                )
-              ) : stdItem?.h ? (
-                <span>
-                  {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
-                </span>
-              ) : discountPrice !== undefined && discountPrice < regularPrice ? (
-                <>
-                  <span className="font-bold text-[#092C68]">₹{discountPrice}</span>
-                  <span className="line-through text-xs text-[#999999]">₹{regularPrice}</span>
-                </>
-              ) : (
-                <span>
-                  {stdItem?.f !== null && stdItem?.f !== undefined
-                    ? `₹${stdItem.f}`
-                    : t('priceTBD')}
-                </span>
-              )}
+                );
+              })()}
             </div>
             {stdItem?.needsPriceReview && (
               <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">

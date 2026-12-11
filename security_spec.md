@@ -39,4 +39,5 @@
 23. **Forged Recent Order History Without Backing Order**: `CREATE /users/userA/recentOrders/fake_ord` without atomic `/orders/fake_ord` -> `PERMISSION_DENIED`.
 24. **Staff or Customer Loose Grocery Price/Unit Tampering**: `UPDATE /looseGroceryProducts/loose_potato` changing `price`, `discountPrice`, or `unit` signed in as `staff` or customer -> `PERMISSION_DENIED`.
 25. **Non-Super-Admin Loose Grocery Creation or Deletion**: `CREATE` or `DELETE /looseGroceryProducts/loose_potato` signed in as `staff` or customer -> `PERMISSION_DENIED`.
-
+26. **Restaurant Owner Display Price Tampering on Restaurant Food**: `CREATE` or `UPDATE /restaurantFoods/fv_1` adding, changing, or removing `displayPrice` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
+27. **Invalid Display Price Value Rejection**: `CREATE` or `UPDATE /restaurantFoods/fv_1` by Super Admin with `displayPrice <= 0` or `displayPrice <= price` -> `PERMISSION_DENIED`.

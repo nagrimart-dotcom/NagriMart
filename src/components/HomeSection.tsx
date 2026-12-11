@@ -3,6 +3,7 @@ import { ArrowRight, Clock, HelpCircle, Megaphone, Sparkles, Store, Utensils } f
 import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
+import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
 import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
@@ -374,6 +375,7 @@ export const HomeSection = React.memo(function HomeSection({
                 liveRest?.logo;
               const priceHalf = liveDish?.h ?? ad.itemHalfPrice;
               const priceFull = liveDish?.f ?? ad.itemPrice;
+              const displayMetrics = getDisplayPriceMetrics(liveDish?.displayPrice, priceFull);
               const itemKey = `${ad.restaurantId}|${ad.itemId || ''}`;
               const fullQty = ad.itemId ? cart[`${itemKey}|Full`] || 0 : 0;
               const halfQty = ad.itemId ? cart[`${itemKey}|Half`] || 0 : 0;
@@ -455,8 +457,29 @@ export const HomeSection = React.memo(function HomeSection({
                   </div>
 
                   <div className="p-3 pt-1 space-y-2">
-                    <div className="text-xs sm:text-sm font-extrabold text-[#092C68] tabular-nums">
-                      {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
+                    <div className="space-y-0.5 tabular-nums">
+                      <div className="flex items-baseline gap-1.5 flex-wrap text-xs sm:text-sm font-extrabold text-[#092C68]">
+                        <span>
+                          {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
+                        </span>
+                        {displayMetrics && (
+                          <>
+                            <span className="text-[11px] font-normal line-through text-[#888888]">
+                              ₹{formatRupeeAmount(displayMetrics.displayPrice)}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                              {displayMetrics.discountPercent}% OFF
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      {displayMetrics && (
+                        <div className="text-[10px] font-bold text-emerald-700">
+                          {lang === 'hi'
+                            ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
+                            : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
+                        </div>
+                      )}
                     </div>
 
                     {!isAvailable || !ad.itemId || !onAddToCart ? (

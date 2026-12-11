@@ -731,6 +731,10 @@
           "type": "number",
           "description": "Optional discounted selling price in INR."
         },
+        "displayPrice": {
+          "type": "number",
+          "description": "Optional original/MRP strikethrough display price in INR managed exclusively by Super Admin (must exceed selling price)."
+        },
         "unit": {
           "type": "string",
           "maxLength": 40,

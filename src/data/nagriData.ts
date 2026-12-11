@@ -9,6 +9,7 @@ export interface MenuItem {
   u?: string;
   h?: number | null;
   f?: number | null;
+  displayPrice?: number;
   priceNote?: string;
   needsPriceReview?: boolean;
 }

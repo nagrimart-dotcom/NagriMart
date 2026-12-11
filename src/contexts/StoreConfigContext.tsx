@@ -204,6 +204,7 @@ export interface RestaurantFoodDoc {
   price: number;
   halfPrice?: number;
   discountPrice?: number;
+  displayPrice?: number;
   unit?: string;
   imageUrl?: string;
   available: boolean;
@@ -223,6 +224,8 @@ export interface LiveRestaurantFood extends Omit<MenuItem, 'id'> {
   description?: string;
   regularPrice: number;
   discountPrice?: number;
+  displayPrice?: number;
+  rawDisplayPrice?: number;
   imageUrl?: string;
   available: boolean;
   stockQty?: number;
@@ -512,6 +515,8 @@ interface UpsertRestaurantFoodPayload {
   price: number;
   halfPrice?: number;
   discountPrice?: number;
+  displayPrice?: number;
+  hasExplicitDisplayPrice?: boolean;
   unit?: string;
   imageUrl?: string;
   hasExplicitImageUrl?: boolean;
@@ -863,6 +868,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               price: d.price,
               halfPrice: typeof d.halfPrice === 'number' ? d.halfPrice : undefined,
               discountPrice: typeof d.discountPrice === 'number' ? d.discountPrice : undefined,
+              displayPrice:
+                typeof d.displayPrice === 'number' &&
+                Number.isFinite(d.displayPrice) &&
+                d.displayPrice > 0
+                  ? d.displayPrice
+                  : undefined,
               unit: typeof d.unit === 'string' ? d.unit : undefined,
               imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
               available: d.available,
@@ -1340,6 +1351,17 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           : Boolean(m.needsPriceReview);
         const effectiveFull =
           needsReview && regularPrice === 0 ? null : discountPrice ?? regularPrice;
+        const rawDisplayPrice =
+          ov?.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
+            ? ov.displayPrice
+            : undefined;
+        const validDisplayPrice =
+          rawDisplayPrice !== undefined &&
+          effectiveFull !== null &&
+          effectiveFull > 0 &&
+          rawDisplayPrice > effectiveFull
+            ? rawDisplayPrice
+            : undefined;
 
         const resolvedPhoto =
           ov && ov.imageUrl !== undefined
@@ -1366,6 +1388,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
+          displayPrice: validDisplayPrice,
+          rawDisplayPrice,
           imageUrl: resolvedPhoto || undefined,
           available: ov ? ov.available : true,
           stockQty: ov?.stockQty,
@@ -1394,6 +1418,17 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         const needsReview = Boolean(ov.needsPriceReview && regularPrice === 0);
         const effectiveFull =
           needsReview && regularPrice === 0 ? null : discountPrice ?? regularPrice;
+        const rawDisplayPrice =
+          ov.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
+            ? ov.displayPrice
+            : undefined;
+        const validDisplayPrice =
+          rawDisplayPrice !== undefined &&
+          effectiveFull !== null &&
+          effectiveFull > 0 &&
+          rawDisplayPrice > effectiveFull
+            ? rawDisplayPrice
+            : undefined;
 
         if (ov.imageUrl) {
           photos[ov.itemId] = ov.imageUrl;
@@ -1413,6 +1448,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
+          displayPrice: validDisplayPrice,
+          rawDisplayPrice,
           imageUrl: ov.imageUrl || undefined,
           available: ov.available,
           stockQty: ov.stockQty,
@@ -2421,6 +2458,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         ? Math.max(0, Math.min(100000, Math.round(payload.stockQty)))
         : undefined;
 
+    if (!isSuperAdmin && payload.hasExplicitDisplayPrice) {
+      throw new Error('Unauthorized: Only Super Admin can manage Display Price.');
+    }
+
     if (!isSuperAdmin) {
       try {
         if (existingOv) {
@@ -2494,6 +2535,29 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
+
+    if (payload.hasExplicitDisplayPrice) {
+      if (payload.displayPrice !== undefined) {
+        const cleanDisplay = Math.round(Number(payload.displayPrice) * 100) / 100;
+        const activeSellingPrice = cleanDiscount > 0 ? cleanDiscount : cleanPrice;
+        if (
+          !Number.isFinite(cleanDisplay) ||
+          cleanDisplay <= 0 ||
+          cleanDisplay > 100000 ||
+          cleanPrice <= 0 ||
+          cleanDisplay <= cleanPrice ||
+          cleanDisplay <= activeSellingPrice
+        ) {
+          throw new Error(
+            'Invalid Display Price: Must be a positive number higher than the Selling Price.'
+          );
+        }
+        record.displayPrice = cleanDisplay;
+      }
+      // If payload.displayPrice is undefined while hasExplicitDisplayPrice is true, omit field so setDoc removes it
+    } else if (existingOv?.displayPrice !== undefined) {
+      record.displayPrice = existingOv.displayPrice;
+    }
 
     if (cleanQty !== undefined) {
       record.stockQty = cleanQty;

@@ -28,6 +28,7 @@ import type {
   StoreSettingsState,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
+import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
 import groceryCartImg from '../../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import heroFoodImg from '../../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 
@@ -205,6 +206,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
   const regularPrice = 'regularPrice' in item ? item.regularPrice : Number(item.f ?? 0);
   const discountPrice = 'discountPrice' in item ? item.discountPrice : undefined;
   const hasDiscount = discountPrice !== undefined && discountPrice < regularPrice;
+  const rawDisplayPrice =
+    shopId !== 'grocery' && 'displayPrice' in item ? item.displayPrice : undefined;
+  const displayMetrics =
+    shopId !== 'grocery' ? getDisplayPriceMetrics(rawDisplayPrice, item.f) : null;
 
   return (
     <article
@@ -307,20 +312,53 @@ export const MobileProductCard = React.memo(function MobileProductCard({
 
       {/* Price & Add Controls */}
       <div className="p-2.5 pt-1 space-y-2">
-        <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
-          {item.h ? (
-            <span className="text-xs font-extrabold text-[#10254A]">
-              ₹{item.h} / ₹{item.f ?? '--'}
-            </span>
-          ) : hasDiscount ? (
-            <>
-              <span className="text-sm font-extrabold text-[#10254A]">₹{discountPrice}</span>
-              <span className="text-[11px] line-through text-[#777777]">₹{regularPrice}</span>
-            </>
-          ) : (
-            <span className="text-sm font-extrabold text-[#10254A]">
-              {item.f !== null && item.f !== undefined ? `₹${item.f}` : priceTbdLabel}
-            </span>
+        <div className="space-y-0.5 tabular-nums">
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            {item.h ? (
+              <>
+                <span className="text-xs font-extrabold text-[#10254A]">
+                  ₹{item.h} / ₹{item.f ?? '--'}
+                </span>
+                {displayMetrics && (
+                  <>
+                    <span className="text-[11px] line-through text-[#777777]">
+                      ₹{formatRupeeAmount(displayMetrics.displayPrice)}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                      {displayMetrics.discountPercent}% OFF
+                    </span>
+                  </>
+                )}
+              </>
+            ) : displayMetrics ? (
+              <>
+                <span className="text-sm font-extrabold text-[#10254A]">
+                  ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
+                </span>
+                <span className="text-[11px] line-through text-[#777777]">
+                  ₹{formatRupeeAmount(displayMetrics.displayPrice)}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                  {displayMetrics.discountPercent}% OFF
+                </span>
+              </>
+            ) : hasDiscount ? (
+              <>
+                <span className="text-sm font-extrabold text-[#10254A]">₹{discountPrice}</span>
+                <span className="text-[11px] line-through text-[#777777]">₹{regularPrice}</span>
+              </>
+            ) : (
+              <span className="text-sm font-extrabold text-[#10254A]">
+                {item.f !== null && item.f !== undefined ? `₹${item.f}` : priceTbdLabel}
+              </span>
+            )}
+          </div>
+          {displayMetrics && (
+            <div className="text-[10px] font-bold text-emerald-700">
+              {lang === 'hi'
+                ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
+                : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
+            </div>
           )}
         </div>
 
