@@ -1,4 +1,3 @@
-import { EMOJI } from '../data/nagriData';
 import { formatRupeeAmount } from './displayPrice';
 
 export interface WhatsAppOrderItemInput {
@@ -43,52 +42,6 @@ export interface WhatsAppOrderResult {
   summary: string;
   hasCustom: boolean;
   totals: WhatsAppOrderTotals;
-}
-
-const KEYWORD_EMOJIS: Array<[RegExp, string]> = [
-  [/pizza/i, '🍕'],
-  [/burger/i, '🍔'],
-  [/fries|chips|finger/i, '🍟'],
-  [/sandwich/i, '🥪'],
-  [/pasta|macaroni/i, '🍝'],
-  [/noodle|chowmein|chumin|hakka|maggi/i, '🍜'],
-  [/soup/i, '🍲'],
-  [/coffee|espresso|latte|tea|chai/i, '☕'],
-  [/cold drink|coke|pepsi|sprite|fanta|thums|mojito|lagoon|shake|lassi|juice|butter milk|buttermilk|soda|beverage/i, '🥤'],
-  [/ice cream|kulfi|dessert|brownie|cake/i, '🍦'],
-  [/chocolate|kitkat|cadbury|dairy milk/i, '🍫'],
-  [/biscuit|cookie|rusk/i, '🍪'],
-  [/paneer/i, '🧀'],
-  [/kofta/i, '🥘'],
-  [/mushroom/i, '🍄'],
-  [/dal|lentil/i, '🫕'],
-  [/biryani|pulow|pulao|rice/i, '🍚'],
-  [/roti|naan|kulcha|chapati/i, '🫓'],
-  [/paratha/i, '🥞'],
-  [/dosa|idli|uttapam/i, '🫓'],
-  [/salad|papad/i, '🥗'],
-  [/raita|curd|milk|dahi|butter|ghee/i, '🥛'],
-  [/chilli|chili|mirch/i, '🌶️'],
-  [/manchurian|crispy|dragon/i, '🥡'],
-  [/potato|aloo|aalu/i, '🥔'],
-  [/tomato|tamatar|ketchup|sauce/i, '🍅'],
-  [/onion|pyaz|piyaz/i, '🧅'],
-  [/bhindi|karela|gobhi|veg|palak|matar|matter|chana|sabzi|sabji/i, '🥦'],
-  [/honey/i, '🍯'],
-  [/garlic|ginger|lemon/i, '🧄'],
-  [/atta|flour|wheat|besan|sugar|salt|oil/i, '🌾'],
-];
-
-export function resolveItemEmoji(name: string, category?: string, shopId?: string): string {
-  for (const [pattern, emoji] of KEYWORD_EMOJIS) {
-    if (pattern.test(name)) {
-      return emoji;
-    }
-  }
-  if (category && EMOJI[category]) {
-    return EMOJI[category];
-  }
-  return shopId === 'grocery' ? '🛒' : '🍽️';
 }
 
 export function roundCurrency(value: number): number {
@@ -206,7 +159,7 @@ export function buildWhatsAppOrderMessage(
   const defaultCustomerText = lang === 'hi' ? 'ग्राहक' : 'Not provided';
 
   const lines: string[] = [];
-  lines.push('🛒 *NEW ORDER – NAGRI MART*');
+  lines.push('*NEW ORDER - NAGRI MART*');
   lines.push('');
   lines.push(`Customer Name: ${customerName || defaultCustomerText}`);
   lines.push(`Phone: ${customerPhone || notProvidedText}`);
@@ -237,10 +190,9 @@ export function buildWhatsAppOrderMessage(
     }
 
     for (const item of entries) {
-      const emoji = resolveItemEmoji(item.name, item.category, item.shopId);
       if (item.custom) {
         hasCustom = true;
-        lines.push(`${emoji} ${item.name} × ${item.qty}`);
+        lines.push(`${item.name} × ${item.qty}`);
         lines.push('Price to be confirmed');
         summaryLines.push(`${shopName}: ${item.qty} x ${item.name} – price to be confirmed`);
         continue;
@@ -257,7 +209,7 @@ export function buildWhatsAppOrderMessage(
       const lineOriginal = roundCurrency(unitOriginal * item.qty);
       const lineSaved = roundCurrency(Math.max(0, lineOriginal - lineSelling));
 
-      lines.push(`${emoji} ${item.name} × ${item.qty}`);
+      lines.push(`${item.name} × ${item.qty}`);
       if (lineSaved > 0) {
         const origStr = formatRupeeAmount(lineOriginal);
         const sellStr = formatRupeeAmount(lineSelling);
@@ -275,7 +227,7 @@ export function buildWhatsAppOrderMessage(
   }
 
   lines.push('');
-  lines.push('━━━━━━━━━━━━━━');
+  lines.push('--------------------');
 
   if (totals.totalSavings > 0) {
     lines.push(`Original Total: ~₹${formatRupeeAmount(totals.originalTotal)}~`);
@@ -295,7 +247,7 @@ export function buildWhatsAppOrderMessage(
   }
 
   if (totals.totalSavings > 0) {
-    lines.push(`🎉 YOU SAVED ₹${formatRupeeAmount(totals.totalSavings)}!`);
+    lines.push(`YOU SAVED ₹${formatRupeeAmount(totals.totalSavings)}!`);
   }
 
   if (hasCustom) {
@@ -303,11 +255,11 @@ export function buildWhatsAppOrderMessage(
   }
 
   const { dateStr, timeStr } = formatIstOrderDateTime(orderDate);
-  lines.push('━━━━━━━━━━━━━━');
-  lines.push(`📅 Order Date: ${dateStr}`);
-  lines.push(`🕒 Order Time: ${timeStr}`);
+  lines.push('--------------------');
+  lines.push(`Order Date: ${dateStr}`);
+  lines.push(`Order Time: ${timeStr}`);
   if (deliveryOtp) {
-    lines.push(`🔐 DELIVERY OTP: ${deliveryOtp}`);
+    lines.push(`DELIVERY OTP: ${deliveryOtp}`);
   }
 
   return {

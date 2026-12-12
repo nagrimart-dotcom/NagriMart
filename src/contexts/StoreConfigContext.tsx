@@ -12,6 +12,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   CAT_HI,
@@ -27,6 +28,13 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { SW_CAT_IMG, SW_LOGO_URL, SW_MENU, SW_PHOTOS } from '../data/secondWifeData';
+import { BUILTIN_FOOD_VEG_BASELINE } from '../data/foodVegBaseline';
+import {
+  classifyFoodsBatchWithAI,
+  classifyFoodWithAI,
+  type FoodClassificationSource,
+  type FoodDietaryClassification,
+} from '../services/foodClassifier';
 import {
   getPresetsForLooseUnit,
   INITIAL_LOOSE_GROCERY,
@@ -71,6 +79,7 @@ export interface StoreSettingsState {
   announcementHi: string;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
+  nonVegSectionEnabled: boolean;
 }
 
 export interface GroceryProductDoc {
@@ -161,6 +170,7 @@ export interface LooseCategorySummary {
 
 export type PublicSubscriptionStatus = 'active' | 'expired' | 'deactivated' | 'cancelled' | 'none';
 export type SubscriptionPlanTier = 'trial' | 'basic' | 'standard' | 'premium' | 'custom';
+export type RestaurantFoodType = 'veg' | 'non_veg';
 
 export interface RestaurantDoc {
   restaurantId: string;
@@ -184,6 +194,7 @@ export interface RestaurantDoc {
   deleted?: boolean;
   isCustom?: boolean;
   sortOrder?: number;
+  foodType?: RestaurantFoodType;
   ownerEmail?: string;
   ownerUserId?: string;
   subscriptionStatus?: PublicSubscriptionStatus;
@@ -214,6 +225,9 @@ export interface RestaurantFoodDoc {
   needsPriceReview?: boolean;
   priceNote?: string;
   isCustom?: boolean;
+  vegClassification?: FoodDietaryClassification;
+  vegClassificationSource?: FoodClassificationSource;
+  vegClassificationReason?: string;
 }
 
 export interface LiveRestaurantFood extends Omit<MenuItem, 'id'> {
@@ -233,6 +247,9 @@ export interface LiveRestaurantFood extends Omit<MenuItem, 'id'> {
   deleted: boolean;
   isCustom: boolean;
   hasOverride: boolean;
+  vegClassification: FoodDietaryClassification;
+  vegClassificationSource?: FoodClassificationSource;
+  vegClassificationReason?: string;
 }
 
 export interface LiveRestaurant {
@@ -257,6 +274,7 @@ export interface LiveRestaurant {
   deleted: boolean;
   isCustom: boolean;
   sortOrder: number;
+  foodType: RestaurantFoodType;
   ownerEmail?: string;
   ownerUserId?: string;
   subscriptionStatus?: PublicSubscriptionStatus;
@@ -448,6 +466,7 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   announcementHi: '',
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
+  nonVegSectionEnabled: false,
 };
 
 interface UpsertGroceryPayload {
@@ -502,6 +521,7 @@ interface UpsertRestaurantPayload {
   enabled: boolean;
   isCustom?: boolean;
   sortOrder?: number;
+  foodType?: RestaurantFoodType;
 }
 
 interface UpsertRestaurantFoodPayload {
@@ -526,6 +546,10 @@ interface UpsertRestaurantFoodPayload {
   needsPriceReview?: boolean;
   priceNote?: string;
   isCustom?: boolean;
+  vegClassification?: FoodDietaryClassification;
+  vegClassificationSource?: FoodClassificationSource;
+  vegClassificationReason?: string;
+  hasExplicitVegClassification?: boolean;
 }
 
 interface UpsertCategoryPayload {
@@ -605,6 +629,19 @@ interface StoreConfigContextValue {
     stockQty?: number
   ) => Promise<void>;
   deleteRestaurantFood: (foodDocId: string, isCustom: boolean) => Promise<void>;
+  setFoodVegClassification: (
+    item: LiveRestaurantFood,
+    classification: FoodDietaryClassification,
+    reason?: string
+  ) => Promise<void>;
+  runBatchFoodVegClassificationAI: (
+    items: LiveRestaurantFood[]
+  ) => Promise<{
+    processed: number;
+    classified: number;
+    pendingReview: number;
+    skippedLocked: number;
+  }>;
   // Category CRUD
   upsertCategory: (payload: UpsertCategoryPayload) => Promise<string>;
   deleteCategory: (category: LiveCategoryItem) => Promise<void>;
@@ -822,6 +859,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
               sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+              foodType: d.foodType === 'non_veg' ? 'non_veg' : 'veg',
               ownerEmail: typeof d.ownerEmail === 'string' ? d.ownerEmail : undefined,
               ownerUserId: typeof d.ownerUserId === 'string' ? d.ownerUserId : undefined,
               subscriptionStatus,
@@ -884,6 +922,21 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                 typeof d.needsPriceReview === 'boolean' ? d.needsPriceReview : undefined,
               priceNote: typeof d.priceNote === 'string' ? d.priceNote : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
+              vegClassification:
+                d.vegClassification === 'veg' ||
+                d.vegClassification === 'non_veg' ||
+                d.vegClassification === 'pending_review'
+                  ? d.vegClassification
+                  : undefined,
+              vegClassificationSource:
+                d.vegClassificationSource === 'ai' ||
+                d.vegClassificationSource === 'super_admin'
+                  ? d.vegClassificationSource
+                  : undefined,
+              vegClassificationReason:
+                typeof d.vegClassificationReason === 'string'
+                  ? d.vegClassificationReason
+                  : undefined,
             };
           }
         });
@@ -987,6 +1040,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof data.cloudinaryUploadPreset === 'string'
               ? data.cloudinaryUploadPreset.trim()
               : '',
+          nonVegSectionEnabled:
+            typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : false,
         });
       },
       (err) => {
@@ -1395,6 +1450,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
         const defaultHindi =
           restId === 'fv' ? DISH_HI[String(m.id)] || m.nh : m.nh;
+        const baseline = BUILTIN_FOOD_VEG_BASELINE[foodDocId];
+        const resolvedVegClass: FoodDietaryClassification =
+          ov?.vegClassification || baseline?.classification || 'pending_review';
+        const resolvedVegSource: FoodClassificationSource | undefined =
+          ov?.vegClassificationSource || baseline?.source || 'ai';
+        const resolvedVegReason =
+          ov?.vegClassificationReason ?? baseline?.reason;
 
         allMenu.push({
           id: m.id,
@@ -1421,6 +1483,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           priceNote: ov?.priceNote !== undefined ? ov.priceNote : m.priceNote,
           isCustom: false,
           hasOverride: Boolean(ov),
+          vegClassification: resolvedVegClass,
+          vegClassificationSource: resolvedVegSource,
+          vegClassificationReason: resolvedVegReason,
         });
       }
 
@@ -1482,6 +1547,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           priceNote: ov.priceNote,
           isCustom: true,
           hasOverride: true,
+          vegClassification: ov.vegClassification || 'pending_review',
+          vegClassificationSource:
+            ov.vegClassificationSource || (ov.vegClassification ? 'ai' : undefined),
+          vegClassificationReason: ov.vegClassificationReason,
         });
       }
 
@@ -1526,6 +1595,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       enabled: boolean;
       isCustom: boolean;
       sortOrder: number;
+      foodType: RestaurantFoodType;
       ownerEmail?: string;
       ownerUserId?: string;
       subscriptionStatus?: PublicSubscriptionStatus;
@@ -1573,6 +1643,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         enabled: ov ? ov.enabled : true,
         isCustom: false,
         sortOrder: ov?.sortOrder ?? base.sortOrder,
+        foodType: ov?.foodType || 'veg',
         ownerEmail: ov?.ownerEmail,
         ownerUserId: ov?.ownerUserId,
         subscriptionStatus: ov?.subscriptionStatus,
@@ -1605,6 +1676,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         enabled: ov.enabled,
         isCustom: true,
         sortOrder: ov.sortOrder ?? 100,
+        foodType: ov.foodType || 'veg',
         ownerEmail: ov.ownerEmail,
         ownerUserId: ov.ownerUserId,
         subscriptionStatus: ov.subscriptionStatus,
@@ -1652,6 +1724,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         deleted: false,
         isCustom: entry.isCustom,
         sortOrder: entry.sortOrder,
+        foodType: entry.foodType,
         ownerEmail: entry.ownerEmail,
         ownerUserId: entry.ownerUserId,
         subscriptionStatus: entry.subscriptionStatus,
@@ -2206,6 +2279,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
+      foodType: payload.foodType || existingOv?.foodType || 'veg',
       ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
       ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
       ...(existingOv?.subscriptionStatus ? { subscriptionStatus: existingOv.subscriptionStatus } : {}),
@@ -2539,19 +2613,72 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     if (!isSuperAdmin && payload.hasExplicitDisplayPrice) {
       throw new Error('Unauthorized: Only Super Admin can manage Display Price.');
     }
+    if (!isSuperAdmin && payload.hasExplicitVegClassification) {
+      throw new Error('Unauthorized: Only Super Admin can override Veg/Non-Veg status.');
+    }
+
+    const restMeta = restaurantDocs[cleanRestId];
+    const restDisplayName =
+      restMeta?.name ||
+      (cleanRestId === 'fv' ? 'Foodyvilla' : cleanRestId === 'sw' ? 'Second Wife' : cleanRestId);
+    const restFoodType = restMeta?.foodType || 'veg';
+    const baseline = BUILTIN_FOOD_VEG_BASELINE[cleanDocId];
+    const cleanName = payload.name.trim().slice(0, 120) || 'Dish';
+    const cleanDesc = (payload.description || '').trim().slice(0, 300);
+    const cleanCat = payload.category.trim().slice(0, 80) || 'Specials';
+    const existingItemLive = getFoodItemState(cleanRestId, cleanItemId);
+    const resolvedPhotoForAI = payload.hasExplicitImageUrl
+      ? (payload.imageUrl || '').trim().slice(0, 1000)
+      : existingOv?.imageUrl || existingItemLive?.imageUrl || '';
+
+    const isSuperAdminLocked = existingOv?.vegClassificationSource === 'super_admin';
+    const isNewItem = !existingOv && !payload.foodDocId;
+    const textChanged = Boolean(
+      existingOv
+        ? existingOv.name.trim() !== cleanName ||
+            (existingOv.description || '').trim() !== cleanDesc ||
+            existingOv.category.trim() !== cleanCat
+        : existingItemLive
+        ? existingItemLive.n.trim() !== cleanName ||
+          (existingItemLive.description || '').trim() !== cleanDesc
+        : true
+    );
 
     if (!isSuperAdmin) {
       try {
         if (existingOv) {
+          let aiPatch: Record<string, string> = {};
+          if (!isSuperAdminLocked && (textChanged || !existingOv.vegClassification)) {
+            const aiRes = await classifyFoodWithAI({
+              foodDocId: cleanDocId,
+              name: cleanName,
+              nameHi: payload.nameHi,
+              description: cleanDesc,
+              category: existingOv.category,
+              restaurantId: cleanRestId,
+              restaurantName: restDisplayName,
+              restaurantFoodType: restFoodType,
+              unit: existingOv.unit,
+              priceNote: existingOv.priceNote,
+              imageUrl: existingOv.imageUrl || existingItemLive?.imageUrl,
+            });
+            aiPatch = {
+              vegClassification: aiRes.classification,
+              vegClassificationSource: 'ai',
+              vegClassificationReason: aiRes.reason.slice(0, 240),
+            };
+          }
+
           await updateDoc(doc(db, 'restaurantFoods', cleanDocId), {
             name: payload.name.trim().slice(0, 120) || existingOv.name,
             nameHi: (payload.nameHi || '').trim().slice(0, 120),
-            description: (payload.description || '').trim().slice(0, 300),
+            description: cleanDesc,
             price: cleanPrice,
             halfPrice: cleanHalf,
             discountPrice: cleanDiscount,
             available: Boolean(payload.available),
             ...(cleanQty !== undefined ? { stockQty: cleanQty } : {}),
+            ...aiPatch,
             updatedByUid: user.uid,
             updatedAt: serverTimestamp(),
           });
@@ -2564,13 +2691,33 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           throw new Error('Unauthorized: Only Super Admin can add new products.');
         }
 
+        let vegClass: FoodDietaryClassification = baseline?.classification || 'pending_review';
+        let vegReason = baseline?.reason || '';
+        if (textChanged || !baseline) {
+          const aiRes = await classifyFoodWithAI({
+            foodDocId: cleanDocId,
+            name: payload.name.trim().slice(0, 120) || seedItem.n.slice(0, 120),
+            nameHi: payload.nameHi,
+            description: cleanDesc,
+            category: seedItem.rawCategory,
+            restaurantId: cleanRestId,
+            restaurantName: restDisplayName,
+            restaurantFoodType: restFoodType,
+            unit: seedItem.u,
+            priceNote: seedItem.priceNote,
+            imageUrl: seedItem.imageUrl,
+          });
+          vegClass = aiRes.classification;
+          vegReason = aiRes.reason;
+        }
+
         await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
           foodDocId: cleanDocId,
           restaurantId: cleanRestId,
           itemId: String(seedItem.id),
           name: payload.name.trim().slice(0, 120) || seedItem.n.slice(0, 120),
           nameHi: (payload.nameHi || '').trim().slice(0, 120),
-          description: (payload.description || '').trim().slice(0, 300),
+          description: cleanDesc,
           category: seedItem.rawCategory.slice(0, 80) || 'Specials',
           price: cleanPrice,
           halfPrice: cleanHalf,
@@ -2583,6 +2730,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           needsPriceReview: Boolean(seedItem.needsPriceReview),
           ...(seedItem.priceNote ? { priceNote: seedItem.priceNote.slice(0, 160) } : {}),
           isCustom: false,
+          vegClassification: vegClass,
+          vegClassificationSource: 'ai',
+          ...(vegReason ? { vegClassificationReason: vegReason.slice(0, 240) } : {}),
           updatedByUid: user.uid,
           updatedAt: serverTimestamp(),
         });
@@ -2592,14 +2742,48 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       }
     }
 
+    let resolvedVegClass: FoodDietaryClassification | undefined =
+      existingOv?.vegClassification || baseline?.classification;
+    let resolvedVegSource: FoodClassificationSource | undefined =
+      existingOv?.vegClassificationSource || baseline?.source;
+    let resolvedVegReason: string | undefined =
+      existingOv?.vegClassificationReason ?? baseline?.reason;
+
+    if (payload.hasExplicitVegClassification && payload.vegClassification) {
+      resolvedVegClass = payload.vegClassification;
+      resolvedVegSource = payload.vegClassificationSource || 'super_admin';
+      resolvedVegReason =
+        (payload.vegClassificationReason || '').trim().slice(0, 240) ||
+        (resolvedVegSource === 'super_admin'
+          ? 'Manually set by Nagri Mart Super Admin.'
+          : 'Classified by AI.');
+    } else if (!isSuperAdminLocked && (isNewItem || textChanged || !resolvedVegClass)) {
+      const aiRes = await classifyFoodWithAI({
+        foodDocId: cleanDocId,
+        name: cleanName,
+        nameHi: payload.nameHi,
+        description: cleanDesc,
+        category: cleanCat,
+        restaurantId: cleanRestId,
+        restaurantName: restDisplayName,
+        restaurantFoodType: restFoodType,
+        unit: payload.unit,
+        priceNote: payload.priceNote,
+        imageUrl: resolvedPhotoForAI,
+      });
+      resolvedVegClass = aiRes.classification;
+      resolvedVegSource = 'ai';
+      resolvedVegReason = aiRes.reason.slice(0, 240);
+    }
+
     const record: Record<string, unknown> = {
       foodDocId: cleanDocId,
       restaurantId: cleanRestId,
       itemId: cleanItemId,
-      name: payload.name.trim().slice(0, 120) || 'Dish',
+      name: cleanName,
       nameHi: (payload.nameHi || '').trim().slice(0, 120),
-      description: (payload.description || '').trim().slice(0, 300),
-      category: payload.category.trim().slice(0, 80) || 'Specials',
+      description: cleanDesc,
+      category: cleanCat,
       price: cleanPrice,
       halfPrice: cleanHalf,
       discountPrice: cleanDiscount,
@@ -2610,6 +2794,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       needsPriceReview: Boolean(payload.needsPriceReview),
       priceNote: (payload.priceNote || '').trim().slice(0, 160),
       isCustom: Boolean(payload.isCustom ?? (!payload.foodDocId || Boolean(existingOv?.isCustom))),
+      ...(resolvedVegClass ? { vegClassification: resolvedVegClass } : {}),
+      ...(resolvedVegSource ? { vegClassificationSource: resolvedVegSource } : {}),
+      ...(resolvedVegReason ? { vegClassificationReason: resolvedVegReason.slice(0, 240) } : {}),
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
@@ -2748,6 +2935,158 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, docPath);
     }
+  };
+
+  const setFoodVegClassification = async (
+    item: LiveRestaurantFood,
+    classification: FoodDietaryClassification,
+    reason?: string
+  ) => {
+    requireSuperAdmin();
+    const cleanDocId = sanitizeFirestoreId(item.foodDocId, 80);
+    const docPath = `restaurantFoods/${cleanDocId}`;
+    const existingOv = foodDocs[cleanDocId];
+    const cleanReason =
+      (reason || '').trim().slice(0, 240) ||
+      (classification === 'veg'
+        ? 'Manually verified as Vegetarian by Super Admin.'
+        : classification === 'non_veg'
+        ? 'Manually verified as Non-Vegetarian by Super Admin.'
+        : 'Marked as Pending Review by Super Admin.');
+
+    try {
+      if (existingOv) {
+        await updateDoc(doc(db, 'restaurantFoods', cleanDocId), {
+          vegClassification: classification,
+          vegClassificationSource: 'super_admin',
+          vegClassificationReason: cleanReason,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
+          foodDocId: cleanDocId,
+          restaurantId: item.restaurantId,
+          itemId: String(item.id),
+          name: item.n.slice(0, 120),
+          nameHi: (item.nh || '').slice(0, 120),
+          ...(item.description ? { description: item.description.slice(0, 300) } : {}),
+          category: item.rawCategory.slice(0, 80),
+          price: item.regularPrice,
+          ...(item.h ? { halfPrice: item.h } : {}),
+          ...(item.discountPrice ? { discountPrice: item.discountPrice } : {}),
+          ...(item.rawDisplayPrice ? { displayPrice: item.rawDisplayPrice } : {}),
+          ...(item.u ? { unit: item.u.slice(0, 40) } : {}),
+          available: item.available,
+          ...(item.stockQty !== undefined ? { stockQty: item.stockQty } : {}),
+          enabled: item.enabled,
+          deleted: false,
+          needsPriceReview: Boolean(item.needsPriceReview),
+          ...(item.priceNote ? { priceNote: item.priceNote.slice(0, 160) } : {}),
+          isCustom: item.isCustom,
+          vegClassification: classification,
+          vegClassificationSource: 'super_admin',
+          vegClassificationReason: cleanReason,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const runBatchFoodVegClassificationAI = async (items: LiveRestaurantFood[]) => {
+    requireSuperAdmin();
+    const eligible = items.filter((it) => it.vegClassificationSource !== 'super_admin');
+    const skippedLocked = items.length - eligible.length;
+    if (eligible.length === 0) {
+      return { processed: 0, classified: 0, pendingReview: 0, skippedLocked };
+    }
+
+    const restLookup = new Map(allRestaurants.map((r) => [r.id, r]));
+    const requestItems = eligible.map((it) => {
+      const rest = restLookup.get(it.restaurantId);
+      return {
+        foodDocId: it.foodDocId,
+        name: it.n,
+        nameHi: it.nh,
+        description: it.description,
+        category: it.rawCategory,
+        restaurantId: it.restaurantId,
+        restaurantName: rest?.name || it.restaurantId,
+        restaurantFoodType: rest?.foodType || 'veg',
+        unit: it.u,
+        priceNote: it.priceNote,
+        imageUrl: it.imageUrl,
+      };
+    });
+
+    const aiResults = await classifyFoodsBatchWithAI(requestItems);
+    let classified = 0;
+    let pendingReview = 0;
+
+    for (let i = 0; i < eligible.length; i += 250) {
+      const batch = writeBatch(db);
+      const slice = eligible.slice(i, i + 250);
+      slice.forEach((item, offset) => {
+        const res = aiResults[i + offset];
+        if (!res) return;
+        if (res.classification === 'pending_review') {
+          pendingReview += 1;
+        } else {
+          classified += 1;
+        }
+        const cleanDocId = sanitizeFirestoreId(item.foodDocId, 80);
+        const existingOv = foodDocs[cleanDocId];
+        if (existingOv?.vegClassificationSource === 'super_admin') return;
+        const ref = doc(db, 'restaurantFoods', cleanDocId);
+        if (existingOv) {
+          batch.update(ref, {
+            vegClassification: res.classification,
+            vegClassificationSource: 'ai',
+            vegClassificationReason: res.reason.slice(0, 240),
+            updatedByUid: user!.uid,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(ref, {
+            foodDocId: cleanDocId,
+            restaurantId: item.restaurantId,
+            itemId: String(item.id),
+            name: item.n.slice(0, 120),
+            nameHi: (item.nh || '').slice(0, 120),
+            ...(item.description ? { description: item.description.slice(0, 300) } : {}),
+            category: item.rawCategory.slice(0, 80),
+            price: item.regularPrice,
+            ...(item.h ? { halfPrice: item.h } : {}),
+            ...(item.discountPrice ? { discountPrice: item.discountPrice } : {}),
+            ...(item.rawDisplayPrice ? { displayPrice: item.rawDisplayPrice } : {}),
+            ...(item.u ? { unit: item.u.slice(0, 40) } : {}),
+            available: item.available,
+            ...(item.stockQty !== undefined ? { stockQty: item.stockQty } : {}),
+            enabled: item.enabled,
+            deleted: false,
+            needsPriceReview: Boolean(item.needsPriceReview),
+            ...(item.priceNote ? { priceNote: item.priceNote.slice(0, 160) } : {}),
+            isCustom: item.isCustom,
+            vegClassification: res.classification,
+            vegClassificationSource: 'ai',
+            vegClassificationReason: res.reason.slice(0, 240),
+            updatedByUid: user!.uid,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+      await batch.commit();
+    }
+
+    return {
+      processed: eligible.length,
+      classified,
+      pendingReview,
+      skippedLocked,
+    };
   };
 
   // Category CRUD (Strictly Super Admin only)
@@ -2966,6 +3305,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     upsertRestaurantFood,
     toggleFoodStock,
     deleteRestaurantFood,
+    setFoodVegClassification,
+    runBatchFoodVegClassificationAI,
     upsertCategory,
     deleteCategory,
     updateStoreSettings,
@@ -2988,6 +3329,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     upsertRestaurantFood,
     toggleFoodStock,
     deleteRestaurantFood,
+    setFoodVegClassification,
+    runBatchFoodVegClassificationAI,
     upsertCategory,
     deleteCategory,
     updateStoreSettings,
@@ -3028,6 +3371,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.toggleFoodStock(...args)) as StoreConfigContextValue['toggleFoodStock'],
       deleteRestaurantFood: ((...args) =>
         actionsRef.current.deleteRestaurantFood(...args)) as StoreConfigContextValue['deleteRestaurantFood'],
+      setFoodVegClassification: ((...args) =>
+        actionsRef.current.setFoodVegClassification(...args)) as StoreConfigContextValue['setFoodVegClassification'],
+      runBatchFoodVegClassificationAI: ((...args) =>
+        actionsRef.current.runBatchFoodVegClassificationAI(...args)) as StoreConfigContextValue['runBatchFoodVegClassificationAI'],
       upsertCategory: ((...args) =>
         actionsRef.current.upsertCategory(...args)) as StoreConfigContextValue['upsertCategory'],
       deleteCategory: ((...args) =>

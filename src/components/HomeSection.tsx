@@ -4,6 +4,7 @@ import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
 import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
+import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
@@ -419,6 +420,12 @@ export const HomeSection = React.memo(function HomeSection({
                         <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
                           {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
                         </span>
+
+                        <FoodDietBadgeOverlay
+                          classification={liveDish?.vegClassification}
+                          size="md"
+                          hasBottomBanner={!isAvailable}
+                        />
 
                         {!isAvailable && (
                           <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5">

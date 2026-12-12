@@ -29,6 +29,7 @@ import type {
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
 import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
+import { FoodDietBadgeOverlay } from '../FoodDietBadgeOverlay';
 import groceryCartImg from '../../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import heroFoodImg from '../../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 
@@ -190,6 +191,8 @@ export const MobileProductCard = React.memo(function MobileProductCard({
     shopId !== 'grocery' && 'displayPrice' in item ? item.displayPrice : undefined;
   const displayMetrics =
     shopId !== 'grocery' ? getDisplayPriceMetrics(rawDisplayPrice, item.f) : null;
+  const vegClassification =
+    shopId !== 'grocery' && 'vegClassification' in item ? item.vegClassification : undefined;
 
   return (
     <article
@@ -268,6 +271,14 @@ export const MobileProductCard = React.memo(function MobileProductCard({
                 }`}
               />
             </button>
+
+            {shopId !== 'grocery' && (
+              <FoodDietBadgeOverlay
+                classification={vegClassification}
+                size="md"
+                hasBottomBanner={!isAvailable}
+              />
+            )}
 
             {!isAvailable && (
               <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
@@ -516,6 +527,17 @@ export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
                 <h3 className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-1">
                   {displayTitle}
                 </h3>
+                {r.foodType !== 'non_veg' && (
+                  <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E] inline-flex items-center gap-1">
+                    <img
+                      src="/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png"
+                      alt="Veg"
+                      referrerPolicy="no-referrer"
+                      className="w-3 h-3 object-contain shrink-0"
+                    />
+                    <span>{lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}</span>
+                  </div>
+                )}
                 <div className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 tabular-nums">
                   {cuisineLabel}
                 </div>
