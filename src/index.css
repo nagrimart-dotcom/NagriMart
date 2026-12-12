@@ -1,16 +1,45 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --nm-navy: #092C68;
+    --nm-navy: #092558;
+    --nm-header: #092558;
+    --nm-btn-primary: #0A2558;
     --nm-orange: #FF8500;
+    --nm-gold: #D4A44A;
     --nm-blue: #1685E8;
-    --nm-green: #3d7a3a;
-    --nm-bg: #FFF7E9;
-    --nm-ink: #092C68;
-    --nm-muted: #666666;
-    --nm-border: #EADFCB;
+    --nm-green: #16A34A;
+    --nm-bg: #FAF6EF;
+    --nm-surface: #FFFFFF;
+    --nm-surface-alt: #F3ECE0;
+    --nm-ink: #092558;
+    --nm-muted: #64748B;
+    --nm-border: #EAE4D8;
+    --nm-banner-bg: #F7E8CC;
+    --nm-banner-border: #E2C896;
     --nm-wa: #25d366;
+    --nm-shadow-card: 0 4px 16px rgba(9, 37, 88, 0.06);
+  }
+
+  :root.dark {
+    --nm-navy: #1B3261;
+    --nm-header: #091120;
+    --nm-btn-primary: #1B3261;
+    --nm-orange: #FF941A;
+    --nm-gold: #D4A44A;
+    --nm-blue: #3B82F6;
+    --nm-green: #22C55E;
+    --nm-bg: #0C1322;
+    --nm-surface: #131C2E;
+    --nm-surface-alt: #182235;
+    --nm-ink: #F8FAFC;
+    --nm-muted: #94A3B8;
+    --nm-border: #22304A;
+    --nm-banner-bg: #1A1916;
+    --nm-banner-border: #63502A;
+    --nm-wa: #25d366;
+    --nm-shadow-card: 0 4px 18px rgba(4, 9, 20, 0.35);
   }
 
   html {
@@ -36,6 +65,7 @@
     user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
   *,

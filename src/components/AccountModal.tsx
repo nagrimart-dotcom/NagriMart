@@ -8,6 +8,7 @@ import {
   SavedOrder,
   syncAndPruneRecentOrders,
 } from '../services/recentOrders';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 export type { OrderStatus, SavedOrder };
 
@@ -165,54 +166,59 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         if (e.target === e.currentTarget && !showDeleteConfirm) onClose();
       }}
     >
-      <div className="bg-[#fffaf3] w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#eadfce]">
+      <div className="bg-[#FAF6EF] dark:bg-[#0C1322] w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#EAE4D8] dark:border-[#22304A]">
           <div className="flex items-center gap-3 min-w-0">
             {profile?.photoURL ? (
               <img
                 src={profile.photoURL}
                 alt={profile.displayName}
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-full object-cover border border-[#eadfce] shrink-0"
+                className="w-11 h-11 rounded-full object-cover border-2 border-[#D4A44A]/70 shrink-0"
               />
             ) : (
-              <div className="w-11 h-11 rounded-full bg-[#0b2a6b] text-white font-display font-bold flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-full bg-[#092558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A] text-white font-display font-bold flex items-center justify-center shrink-0">
                 {(profile?.displayName || 'N').charAt(0).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <h2 className="font-display font-bold text-base text-[#0b2a6b] truncate">
+              <h2 className="font-display font-bold text-base text-[#092558] dark:text-white truncate">
                 {profile?.displayName}
               </h2>
-              <p className="text-xs text-[#7a6a5a] truncate">{profile?.email}</p>
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8] truncate">{profile?.email}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-10 h-10 rounded-xl border border-[#eadfce] bg-white flex items-center justify-center text-[#7a6a5a] hover:text-[#2a1d12] cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-[12px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] flex items-center justify-center text-slate-500 dark:text-[#94A3B8] hover:text-[#092558] dark:hover:text-white cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Theme & Appearance Selector */}
+        <div className="mt-4 p-4 rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A]">
+          <ThemeSwitcher lang={lang} variant="settings" />
         </div>
 
         {/* Saved Delivery Details */}
         {modalError && (
           <div
             role="alert"
-            className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
+            className="mt-4 p-3 rounded-[14px] bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-xs text-red-800 dark:text-red-200"
           >
             {modalError}
           </div>
         )}
         <form onSubmit={handleSaveProfile} className="mt-5 space-y-3">
-          <h3 className="font-display font-bold text-sm text-[#0b2a6b]">
+          <h3 className="font-display font-bold text-sm text-[#092558] dark:text-white">
             {lang === 'hi' ? 'डिलीवरी लोकेशन और संपर्क' : 'Saved Location & Contact'}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#7a6a5a] mb-1">
+              <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1">
                 {lang === 'hi' ? 'पूरा नाम' : 'Full Name'}
               </label>
               <input
@@ -221,11 +227,11 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#7a6a5a] mb-1">
+              <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1">
                 {lang === 'hi' ? 'मोबाइल नंबर' : 'Phone Number'}
               </label>
               <input
@@ -234,13 +240,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder="+91 ..."
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
               />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#7a6a5a] mb-1">
+              <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1">
                 {lang === 'hi' ? 'गली / मकान नंबर' : 'Street / House No.'}
               </label>
               <input
@@ -249,11 +255,11 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder={lang === 'hi' ? 'वार्ड / गली / लैंडमार्क' : 'Street / House No.'}
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#7a6a5a] mb-1">
+              <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1">
                 {lang === 'hi' ? 'मोहल्ला / क्षेत्र' : 'Locality / Area'}
               </label>
               <input
@@ -262,22 +268,22 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 placeholder={lang === 'hi' ? 'मेन मार्केट, नगरी' : 'Locality / Area'}
                 value={locality}
                 onChange={(e) => setLocality(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
               />
             </div>
           </div>
           {combinedPreview && (
-            <p className="text-xs text-[#7a6a5a]">
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'WhatsApp पर पता: ' : 'WhatsApp Location: '}
-              <span className="font-medium text-[#2a1d12]">{combinedPreview}</span>
+              <span className="font-medium text-[#092558] dark:text-slate-200">{combinedPreview}</span>
             </p>
           )}
           <div className="flex items-center justify-between gap-3 pt-1">
-            <span className="text-xs font-semibold text-[#3d7a3a]">{savedMsg}</span>
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{savedMsg}</span>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 rounded-xl bg-[#0b2a6b] text-white text-xs font-semibold hover:bg-[#092154] transition-colors disabled:opacity-60 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white border border-transparent dark:border-[#D4A44A] text-xs font-semibold hover:bg-[#092154] dark:hover:bg-[#23407A] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {saving
                 ? lang === 'hi'
@@ -291,13 +297,13 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
         </form>
 
         {/* Recent Orders */}
-        <div className="mt-6 pt-5 border-t border-[#eadfce]">
+        <div className="mt-6 pt-5 border-t border-[#EAE4D8] dark:border-[#22304A]">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h3 className="font-display font-bold text-sm text-[#0b2a6b]">
+              <h3 className="font-display font-bold text-sm text-[#092558] dark:text-white">
                 {lang === 'hi' ? 'आपके पिछले ऑर्डर' : 'Your Recent Orders'}
               </h3>
-              <p className="text-[11px] text-[#7a6a5a]">
+              <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                 {lang === 'hi'
                   ? 'पिछले 30 दिनों का इतिहास स्वचालित रूप से सुरक्षित रहता है'
                   : 'Automatically keeps orders from the last 30 days'}
@@ -310,7 +316,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                   setHistorySuccessMsg('');
                   setShowDeleteConfirm(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-red-950/40 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/70 transition-colors cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{lang === 'hi' ? 'सारा इतिहास हटाएं' : 'Delete All History'}</span>
@@ -321,19 +327,19 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           {historySuccessMsg && (
             <div
               role="status"
-              className="mb-3 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"
+              className="mb-3 flex items-center gap-2 rounded-[14px] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span>{historySuccessMsg}</span>
             </div>
           )}
 
           {ordersLoading ? (
-            <p className="text-sm text-[#7a6a5a] py-4">
+            <p className="text-sm text-slate-500 dark:text-[#94A3B8] py-4">
               {lang === 'hi' ? 'ऑर्डर लोड हो रहे हैं...' : 'Loading your orders...'}
             </p>
           ) : orders.length === 0 ? (
-            <p className="text-sm text-[#7a6a5a] py-4 bg-white rounded-xl border border-[#eadfce] px-4">
+            <p className="text-sm text-slate-500 dark:text-[#94A3B8] py-4 bg-white dark:bg-[#131C2E] rounded-[16px] border border-[#EAE4D8] dark:border-[#22304A] px-4">
               {lang === 'hi'
                 ? 'कोई हालिया ऑर्डर इतिहास नहीं मिला।'
                 : 'No recent order history found.'}
@@ -343,10 +349,10 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
               {orders.map((ord) => (
                 <div
                   key={ord.id}
-                  className="bg-white border border-[#eadfce] rounded-xl p-3.5 text-sm"
+                  className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[18px] p-3.5 text-sm"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-xs text-[#7a6a5a]">
+                    <span className="text-xs text-slate-500 dark:text-[#94A3B8]">
                       {ord.createdAt
                         ? ord.createdAt.toDate().toLocaleString()
                         : lang === 'hi'
@@ -359,12 +365,12 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                     <span
                       className={`text-xs font-semibold ${
                         ord.status === 'cancelled'
-                          ? 'text-red-700'
+                          ? 'text-red-700 dark:text-red-400'
                           : ord.status === 'delivered'
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : ord.status === 'preparing' || ord.status === 'confirmed'
-                          ? 'text-[#092C68]'
-                          : 'text-[#3d7a3a]'
+                          ? 'text-[#092558] dark:text-[#60A5FA]'
+                          : 'text-emerald-700 dark:text-emerald-400'
                       }`}
                     >
                       {ord.status === 'cancelled'
@@ -389,15 +395,15 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                     </span>
                   </div>
                   {(ord.phone || ord.address) && (
-                    <p className="text-xs text-[#7a6a5a] mb-1.5">
+                    <p className="text-xs text-slate-500 dark:text-[#94A3B8] mb-1.5">
                       {[ord.phone, ord.address].filter(Boolean).join(' · ')}
                     </p>
                   )}
-                  <p className="text-xs text-[#2a1d12] whitespace-pre-line leading-relaxed mb-2">
+                  <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed mb-2">
                     {ord.itemsSummary}
                   </p>
                   {ord.offerDiscount !== undefined && ord.offerDiscount > 0 && (
-                    <div className="text-xs font-semibold text-emerald-700 mb-1.5 tabular-nums">
+                    <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5 tabular-nums">
                       {ord.couponCode
                         ? lang === 'hi'
                           ? `कूपन छूट (${ord.couponCode}): -₹${ord.offerDiscount}`
@@ -407,8 +413,8 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                         : `Offer Discount: -₹${ord.offerDiscount}`}
                     </div>
                   )}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#eadfce]">
-                    <span className="font-display font-bold text-[#0b2a6b] tabular-nums">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
+                    <span className="font-display font-bold text-[#092558] dark:text-white tabular-nums">
                       {lang === 'hi' ? 'कुल' : 'Total'}: ₹{ord.total}
                     </span>
                     {ord.status === 'sent_to_whatsapp' && (
@@ -416,7 +422,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                         type="button"
                         disabled={cancellingId === ord.id}
                         onClick={() => handleCancelOrder(ord.id)}
-                        className="text-xs font-semibold text-red-700 hover:underline cursor-pointer disabled:opacity-50"
+                        className="text-xs font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer disabled:opacity-50"
                       >
                         {cancellingId === ord.id
                           ? lang === 'hi'
@@ -434,11 +440,11 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           )}
         </div>
 
-        <div className="mt-6 pt-4 border-t border-[#eadfce] flex justify-end">
+        <div className="mt-6 pt-4 border-t border-[#EAE4D8] dark:border-[#22304A] flex justify-end">
           <button
             type="button"
             onClick={handleSignOut}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#eadfce] bg-white text-sm font-semibold text-[#2a1d12] hover:border-red-300 hover:text-red-700 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-sm font-semibold text-[#092558] dark:text-slate-100 hover:border-red-300 dark:hover:border-red-700 hover:text-red-700 dark:hover:text-red-400 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>{lang === 'hi' ? 'साइन आउट' : 'Sign out'}</span>
@@ -452,26 +458,26 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-history-dialog-title"
-          className="fixed inset-0 z-[60] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !deletingHistory) {
               setShowDeleteConfirm(false);
             }
           }}
         >
-          <div className="bg-[#fffaf3] w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl">
+          <div className="bg-[#FAF6EF] dark:bg-[#131C2E] w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+              <div className="w-10 h-10 rounded-[12px] bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/60 flex items-center justify-center text-red-700 dark:text-red-300 shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h4
                   id="delete-history-dialog-title"
-                  className="font-display font-bold text-base text-[#0b2a6b]"
+                  className="font-display font-bold text-base text-[#092558] dark:text-white"
                 >
                   {lang === 'hi' ? 'सारा इतिहास हटाएं' : 'Delete All History'}
                 </h4>
-                <p className="mt-1.5 text-sm text-[#2a1d12] leading-relaxed">
+                <p className="mt-1.5 text-sm text-slate-600 dark:text-[#94A3B8] leading-relaxed">
                   {lang === 'hi'
                     ? 'क्या आप वाकई अपना सारा हालिया ऑर्डर इतिहास हटाना चाहते हैं? यह क्रिया पूर्ववत नहीं की जा सकती।'
                     : 'Are you sure you want to delete all your recent order history? This action cannot be undone.'}
@@ -484,7 +490,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 type="button"
                 disabled={deletingHistory}
                 onClick={() => setShowDeleteConfirm(false)}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm font-semibold text-[#2a1d12] hover:bg-[#f7efe3] transition-colors disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-sm font-semibold text-[#092558] dark:text-slate-200 hover:bg-[#F7EFE3] dark:hover:bg-[#1E2B45] transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
               </button>
@@ -492,7 +498,7 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                 type="button"
                 disabled={deletingHistory}
                 onClick={handleConfirmDeleteAllHistory}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full bg-red-700 text-white text-sm font-semibold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {deletingHistory
                   ? lang === 'hi'

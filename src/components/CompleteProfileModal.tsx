@@ -41,12 +41,12 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
-      <div className="bg-[#fffaf3] border border-[#eadfce] rounded-2xl max-w-md w-full p-6 shadow-sm">
-        <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-[#FAF6EF] dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[24px] max-w-md w-full p-6 shadow-xl">
+        <h2 className="font-display text-xl font-bold text-[#092558] dark:text-white">
           {lang === 'hi' ? 'अपनी डिलीवरी जानकारी जोड़ें' : 'Add your delivery details'}
         </h2>
-        <p className="text-sm text-[#7a6a5a] mt-1 mb-5">
+        <p className="text-sm text-slate-600 dark:text-[#94A3B8] mt-1 mb-5">
           {lang === 'hi'
             ? 'आपका नाम, फ़ोन नंबर और गली/मोहल्ले का पता WhatsApp ऑर्डर मैसेज में अपने आप जुड़ जाएगा।'
             : 'Your name, phone number, and street/locality will be included automatically when you send an order on WhatsApp.'}
@@ -54,7 +54,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
+            <label className="block text-xs font-semibold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'आपका नाम' : 'Full Name'}
             </label>
             <input
@@ -63,12 +63,12 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
+            <label className="block text-xs font-semibold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'मोबाइल नंबर' : 'Phone Number'}
             </label>
             <input
@@ -78,12 +78,12 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे 9876543210' : 'e.g. 9876543210'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
+            <label className="block text-xs font-semibold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'गली / मकान नंबर' : 'Street / House No.'}
             </label>
             <input
@@ -93,12 +93,12 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               value={street}
               onChange={(e) => setStreet(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे वार्ड 4, बस स्टैंड के पास' : 'e.g. Ward 4, Near Bus Stand'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-base sm:text-sm text-[#2a1d12] focus:border-[#092C68] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0b2a6b] mb-1">
+            <label className="block text-xs font-semibold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'मोहल्ला / क्षेत्र (लोकैलिटी)' : 'Locality / Area'}
             </label>
             <input
@@ -108,14 +108,14 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे मेन मार्केट, नगरी' : 'e.g. Main Market, Nagri'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-white text-sm text-[#2a1d12] focus:border-[#0b2a6b] outline-none"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
             />
           </div>
 
           {saveError && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
+              className="p-3 rounded-[14px] bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-xs text-red-800 dark:text-red-200"
             >
               {saveError}
             </div>
@@ -124,7 +124,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
           <button
             type="submit"
             disabled={saving}
-            className="w-full mt-2 py-3 rounded-xl bg-[#0b2a6b] text-white font-display font-bold text-sm hover:bg-[#092154] transition-colors disabled:opacity-60 cursor-pointer"
+            className="w-full mt-2 py-3 rounded-full bg-[#0A2558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A] text-white font-display font-bold text-sm hover:bg-[#081d47] dark:hover:bg-[#23407A] transition-colors disabled:opacity-60 cursor-pointer"
           >
             {saving
               ? lang === 'hi'
@@ -138,7 +138,7 @@ export function CompleteProfileModal({ lang, onDone }: CompleteProfileModalProps
           <button
             type="button"
             onClick={onDone}
-            className="w-full py-2 text-xs font-medium text-[#7a6a5a] hover:text-[#2a1d12] cursor-pointer"
+            className="w-full py-2 text-xs font-medium text-slate-500 dark:text-[#94A3B8] hover:text-[#092558] dark:hover:text-white cursor-pointer"
           >
             {lang === 'hi' ? 'बाद में जोड़ें' : 'Skip for now'}
           </button>

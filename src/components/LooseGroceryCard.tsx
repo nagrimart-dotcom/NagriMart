@@ -123,94 +123,98 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
 
   return (
     <article
-      className={`bg-white rounded-2xl border shadow-[0_6px_16px_rgba(16,45,99,0.06)] overflow-hidden flex flex-col justify-between transition-colors ${
+      className={`bg-white dark:bg-[#131C2E] rounded-[20px] border shadow-[0_4px_16px_rgba(9,37,88,0.06)] dark:shadow-[0_4px_18px_rgba(4,9,20,0.35)] overflow-hidden flex flex-col justify-between transition-colors ${
         isAvailable
-          ? 'border-[#EADFCB]'
-          : 'border-red-200 bg-red-50/25 opacity-85'
+          ? 'border-[#EAE4D8] dark:border-[#22304A]'
+          : 'border-red-300 dark:border-red-900/60 bg-red-50/25 dark:bg-red-950/20 opacity-85'
       }`}
     >
       <div>
         {/* Product Image + Wishlist + Status Badge */}
-        <div
-          className={`relative w-full bg-[#FFF8F0] border-b border-[#EADFCB]/60 overflow-hidden ${
-            compact ? 'aspect-[4/3]' : 'aspect-[16/10]'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={onImageClick}
-            aria-label={`${item.n}${item.nh ? ` (${item.nh})` : ''}`}
-            className="w-full h-full flex items-center justify-center p-2 cursor-pointer"
+        <div className="p-2 pb-0">
+          <div
+            className={`relative w-full rounded-[14px] bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8]/60 dark:border-[#22304A] overflow-hidden ${
+              compact ? 'aspect-[4/3]' : 'aspect-[16/10]'
+            }`}
           >
-            {photo && !isBrokenImage ? (
-              <img
-                src={photo}
-                alt={primaryName}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={onImageError}
-                className={`w-full h-full object-contain rounded-lg ${
-                  isAvailable ? '' : 'grayscale opacity-60'
+            <button
+              type="button"
+              onClick={onImageClick}
+              aria-label={`${item.n}${item.nh ? ` (${item.nh})` : ''}`}
+              className="w-full h-full flex items-center justify-center p-1.5 cursor-pointer"
+            >
+              {photo && !isBrokenImage ? (
+                <img
+                  src={photo}
+                  alt={primaryName}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={onImageError}
+                  className={`w-full h-full object-contain rounded-[10px] ${
+                    isAvailable ? '' : 'grayscale opacity-60'
+                  }`}
+                />
+              ) : (
+                <div className="w-full h-full rounded-[10px] bg-gradient-to-br from-[#FAF6EF] to-[#F3E8D4] dark:from-[#131C2E] dark:to-[#182235] flex flex-col items-center justify-center text-[#092558]/50 dark:text-slate-400 gap-1">
+                  <ShoppingBag className="w-6 h-6 text-[#FF8500]" />
+                  <span className="text-[10px] font-bold text-[#64748B] dark:text-slate-400">
+                    {lang === 'hi' ? 'फोटो देखें' : 'Tap for photo'}
+                  </span>
+                </div>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleWishlist();
+              }}
+              aria-label={
+                isWishlisted
+                  ? lang === 'hi'
+                    ? 'विशलिस्ट से हटाएँ'
+                    : 'Remove from wishlist'
+                  : lang === 'hi'
+                  ? 'विशलिस्ट में जोड़ें'
+                  : 'Add to wishlist'
+              }
+              className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/95 dark:bg-[#131C2E]/90 shadow-sm border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            >
+              <Heart
+                className={`w-4 h-4 transition-colors ${
+                  isWishlisted
+                    ? 'fill-rose-500 text-rose-500'
+                    : 'text-[#64748B] dark:text-slate-300'
                 }`}
               />
-            ) : (
-              <div className="w-full h-full rounded-xl bg-gradient-to-br from-[#FFF8F0] to-[#FFEAD0] flex flex-col items-center justify-center text-[#102D63]/50 gap-1">
-                <ShoppingBag className="w-6 h-6 text-[#FF8500]" />
-                <span className="text-[10px] font-bold text-[#777777]">
-                  {lang === 'hi' ? 'फोटो देखें' : 'Tap for photo'}
-                </span>
+            </button>
+
+            {!isAvailable ? (
+              <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
+                {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
               </div>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleWishlist();
-            }}
-            aria-label={
-              isWishlisted
-                ? lang === 'hi'
-                  ? 'विशलिस्ट से हटाएँ'
-                  : 'Remove from wishlist'
-                : lang === 'hi'
-                ? 'विशलिस्ट में जोड़ें'
-                : 'Add to wishlist'
-            }
-            className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/95 shadow-sm border border-[#EADFCB]/70 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
-          >
-            <Heart
-              className={`w-4 h-4 transition-colors ${
-                isWishlisted ? 'fill-rose-500 text-rose-500' : 'text-[#777777]'
-              }`}
-            />
-          </button>
-
-          {!isAvailable ? (
-            <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
-              {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
-            </div>
-          ) : inCartPackCount > 0 ? (
-            <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-[#218838] text-white text-[10px] font-extrabold shadow-sm tabular-nums">
-              {inCartPackCount} {lang === 'hi' ? 'कार्ट में' : 'in cart'}
-            </div>
-          ) : null}
+            ) : inCartPackCount > 0 ? (
+              <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold shadow-sm tabular-nums">
+                {inCartPackCount} {lang === 'hi' ? 'कार्ट में' : 'in cart'}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Name (English + Hindi) & Rate Per Unit */}
-        <div className={`${compact ? 'p-2.5 pb-1.5' : 'p-3.5 pb-2'} space-y-1`}>
+        <div className={`${compact ? 'px-3 pt-2.5 pb-1' : 'px-3.5 pt-3 pb-1.5'} space-y-1`}>
           <div className="min-w-0">
             <h3
-              className={`font-display font-bold text-[#10254A] leading-snug line-clamp-1 ${
-                compact ? 'text-[13px]' : 'text-[15px]'
+              className={`font-display font-bold text-[#092558] dark:text-white leading-snug line-clamp-1 ${
+                compact ? 'text-[13.5px]' : 'text-[15px]'
               }`}
             >
               {primaryName}
             </h3>
             {secondaryName && (
-              <div className="text-[11px] font-semibold text-[#666666] truncate">
+              <div className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 truncate">
                 {secondaryName}
               </div>
             )}
@@ -218,21 +222,21 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
 
           <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
             <span
-              className={`font-extrabold text-[#092C68] ${
+              className={`font-extrabold text-[#092558] dark:text-white ${
                 compact ? 'text-xs' : 'text-sm'
               }`}
             >
               ₹{formatLoosePrice(item.price)} / {item.unit}
             </span>
             {hasDiscount && (
-              <span className="text-[11px] line-through text-[#888888]">
+              <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
                 ₹{formatLoosePrice(item.regularPrice)}/{item.unit}
               </span>
             )}
           </div>
 
           {item.stockNote && (
-            <div className="text-[11px] font-medium text-[#1685E8] truncate">
+            <div className="text-[11px] font-medium text-[#1685E8] dark:text-[#60A5FA] truncate">
               {item.stockNote}
             </div>
           )}
@@ -240,7 +244,7 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
       </div>
 
       {/* Weight / Quantity Selector + Auto Price + Add to Cart */}
-      <div className={`${compact ? 'p-2.5 pt-1' : 'p-3.5 pt-1.5'} space-y-2`}>
+      <div className={`${compact ? 'p-3 pt-1' : 'p-3.5 pt-1.5'} space-y-2`}>
         {/* Preset Quantity Chips + Custom Toggle */}
         <div className="flex flex-wrap gap-1">
           {item.presets.map((preset, idx) => {
@@ -254,12 +258,12 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
                   setIsCustomMode(false);
                   setSelectedPresetIdx(idx);
                 }}
-                className={`px-2 py-1 rounded-lg font-bold tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
+                className={`px-2.5 py-1 rounded-full font-bold tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
                   compact ? 'text-[10px]' : 'text-[11px]'
                 } ${
                   active
-                    ? 'bg-[#092C68] text-white shadow-xs'
-                    : 'bg-[#FFF8F0] border border-[#EADFCB] text-[#10254A] hover:border-[#092C68]'
+                    ? 'bg-[#092558] dark:bg-[#1B3261] text-white shadow-xs'
+                    : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-[#092558] dark:hover:border-[#3B82F6]'
                 }`}
               >
                 {preset.label}
@@ -270,12 +274,12 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
             type="button"
             disabled={!isAvailable}
             onClick={() => setIsCustomMode((prev) => !prev)}
-            className={`px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+            className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer disabled:opacity-50 ${
               compact ? 'text-[10px]' : 'text-[11px]'
             } ${
               isCustomMode
                 ? 'bg-[#FF8500] text-white shadow-xs'
-                : 'bg-white border border-dashed border-[#FF8500] text-[#FF8500] hover:bg-[#FFF7E9]'
+                : 'bg-white dark:bg-[#131C2E] border border-dashed border-[#FF8500] text-[#FF8500] hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
             }`}
           >
             {lang === 'hi' ? 'कस्टम' : 'Custom'}
@@ -284,7 +288,7 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
 
         {/* Custom Quantity Input */}
         {isCustomMode && isAvailable && (
-          <div className="flex items-center gap-1.5 bg-[#FFF8F0] border border-[#EADFCB] rounded-xl p-1.5">
+          <div className="flex items-center gap-1.5 bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-1.5">
             <input
               type="number"
               min="0.01"
@@ -294,13 +298,13 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
               onChange={(e) => setCustomQtyStr(e.target.value)}
               aria-label={lang === 'hi' ? 'मात्रा दर्ज करें' : 'Enter custom quantity'}
               placeholder="Qty"
-              className="w-full min-w-0 px-2 py-1 rounded-lg bg-white border border-[#EADFCB] text-xs font-bold text-[#092C68] tabular-nums outline-none focus:border-[#092C68]"
+              className="w-full min-w-0 px-2.5 py-1 rounded-xl bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
             />
             <select
               value={customUnit}
               onChange={(e) => setCustomUnit(e.target.value as LooseUnit)}
               aria-label={lang === 'hi' ? 'इकाई चुनें' : 'Select measurement unit'}
-              className="px-1.5 py-1 rounded-lg bg-white border border-[#EADFCB] text-xs font-bold text-[#092C68] outline-none shrink-0"
+              className="px-2 py-1 rounded-xl bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-white outline-none shrink-0"
             >
               {compatibleUnits.map((u) => (
                 <option key={u} value={u}>
@@ -313,20 +317,20 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
 
         {/* Live Total Price Row + Add Button */}
         {!isAvailable ? (
-          <div className="w-full py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold text-center">
+          <div className="w-full py-2 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[11px] font-bold text-center">
             {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
           </div>
         ) : (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[#FFF8F0] border border-[#EADFCB]/80 text-xs tabular-nums">
-              <span className="text-[#666666] font-semibold truncate">
+            <div className="flex items-center justify-between gap-1 px-2.5 py-1 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8]/80 dark:border-[#22304A] text-xs tabular-nums">
+              <span className="text-[#64748B] dark:text-slate-400 font-semibold truncate">
                 {activeQty > 0
                   ? formatLooseQuantityLabel(activeQty, activeUnit)
                   : lang === 'hi'
                   ? 'मात्रा चुनें'
                   : 'Enter qty'}
               </span>
-              <span className="font-display font-extrabold text-[#092C68] shrink-0">
+              <span className="font-display font-extrabold text-[#092558] dark:text-white shrink-0">
                 ₹{formatLoosePrice(totalPrice)}
               </span>
             </div>
@@ -335,10 +339,10 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
               type="button"
               disabled={activeQty <= 0}
               onClick={handleAdd}
-              className={`w-full h-9 rounded-xl font-display font-bold text-xs flex items-center justify-center gap-1 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`w-full h-9 rounded-full font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${
                 justAdded
-                  ? 'bg-[#218838] text-white'
-                  : 'bg-[#102D63] hover:bg-[#173C78] active:scale-[0.98] text-white'
+                  ? 'bg-[#16A34A] text-white'
+                  : 'bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/35 active:scale-[0.98] text-white'
               }`}
             >
               {justAdded ? (
@@ -348,11 +352,11 @@ export const LooseGroceryCard = React.memo(function LooseGroceryCard({
                 </>
               ) : (
                 <>
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {lang === 'hi' ? 'कार्ट में जोड़ें' : 'Add'} · ₹
                     {formatLoosePrice(totalPrice)}
                   </span>
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
                 </>
               )}
             </button>

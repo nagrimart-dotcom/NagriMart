@@ -420,15 +420,35 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
   const statusBadge = (eff: EffectiveSubscriptionStatus) => {
     const map: Record<EffectiveSubscriptionStatus, { cls: string; en: string; hi: string }> = {
-      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', en: 'Active', hi: 'सक्रिय' },
-      expired: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Expired', hi: 'समाप्त' },
-      deactivated: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Deactivated', hi: 'निष्क्रिय' },
-      cancelled: { cls: 'bg-slate-200 text-slate-800 border-slate-300', en: 'Cancelled', hi: 'रद्द' },
-      none: { cls: 'bg-amber-50 text-amber-900 border-amber-200', en: 'No Subscription', hi: 'कोई प्लान नहीं' },
+      active: {
+        cls: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700/50',
+        en: 'Active',
+        hi: 'सक्रिय',
+      },
+      expired: {
+        cls: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 border-red-200 dark:border-red-700/50',
+        en: 'Expired',
+        hi: 'समाप्त',
+      },
+      deactivated: {
+        cls: 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-200 border-orange-200 dark:border-orange-700/50',
+        en: 'Deactivated',
+        hi: 'निष्क्रिय',
+      },
+      cancelled: {
+        cls: 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700',
+        en: 'Cancelled',
+        hi: 'रद्द',
+      },
+      none: {
+        cls: 'bg-amber-50 dark:bg-amber-900/30 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-700/50',
+        en: 'No Subscription',
+        hi: 'कोई प्लान नहीं',
+      },
     };
     const item = map[eff];
     return (
-      <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold ${item.cls}`}>
+      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold ${item.cls}`}>
         {lang === 'hi' ? item.hi : item.en}
       </span>
     );
@@ -449,10 +469,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
   return (
     <div className="space-y-5">
       {/* Header & Navigation */}
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4 transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+            <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white flex items-center gap-2">
               <Crown className="w-5 h-5 text-[#FF8500]" />
               <span>
                 {lang === 'hi'
@@ -460,7 +480,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                   : 'Subscription & Sponsored Access Management'}
               </span>
             </h3>
-            <p className="text-xs text-[#666666] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
               {lang === 'hi'
                 ? 'WhatsApp/फ़ोन द्वारा ऑफ़लाइन पुष्टि के बाद रेस्टोरेंट्स को Basic, Standard, Premium या एक-बार Free Trial प्लान असाइन करें।'
                 : 'Manually assign Basic, Standard, Premium, or one-time Free Trial plans after offline WhatsApp/phone confirmation.'}
@@ -473,7 +493,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 type="button"
                 disabled={busy}
                 onClick={() => openManageModal(allRestaurants[0], 'assigned')}
-                className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Crown className="w-3.5 h-3.5 text-[#FF8500]" />
                 <span>{lang === 'hi' ? 'सदस्यता असाइन करें' : 'Assign Subscription'}</span>
@@ -483,7 +503,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
               type="button"
               disabled={busy}
               onClick={() => void initializeDefaultAdPricingPlans()}
-              className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#FF8500]" />
               <span>
@@ -497,51 +517,51 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
         {/* Overview KPI Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-            <div className="text-[11px] font-bold text-[#666666]">
+          <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'सक्रिय सदस्यताएँ' : 'Active Subscriptions'}
             </div>
-            <div className="font-display font-extrabold text-xl text-emerald-700 tabular-nums mt-0.5">
+            <div className="font-display font-extrabold text-xl text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
               {overview.activeCount}
-              <span className="text-xs font-semibold text-[#666666]">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 {' '}
                 / {allRestaurants.length}
               </span>
             </div>
           </div>
 
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-            <div className="text-[11px] font-bold text-[#666666]">
+          <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'समाप्त / रुकी हुई' : 'Expired / Inactive'}
             </div>
-            <div className="font-display font-extrabold text-xl text-red-700 tabular-nums mt-0.5">
+            <div className="font-display font-extrabold text-xl text-red-700 dark:text-red-400 tabular-nums mt-0.5">
               {overview.expiredCount + overview.inactiveCount}
             </div>
           </div>
 
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-            <div className="text-[11px] font-bold text-[#666666]">
+          <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'फ्री ट्रायल सक्रिय' : 'Active Free Trials'}
             </div>
-            <div className="font-display font-extrabold text-xl text-[#1685E8] tabular-nums mt-0.5">
+            <div className="font-display font-extrabold text-xl text-[#1685E8] dark:text-sky-400 tabular-nums mt-0.5">
               {overview.trialCount}
             </div>
           </div>
 
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-            <div className="text-[11px] font-bold text-[#666666]">
+          <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'प्लान वितरण (B / S / P)' : 'Basic / Std / Prem'}
             </div>
-            <div className="font-display font-extrabold text-lg text-[#092C68] tabular-nums mt-0.5">
+            <div className="font-display font-extrabold text-lg text-[#092558] dark:text-white tabular-nums mt-0.5">
               {overview.basicCount} / {overview.standardCount} / {overview.premiumCount}
             </div>
           </div>
 
-          <div className="bg-[#FFF7E9] border border-emerald-200 rounded-xl p-3 col-span-2 sm:col-span-1">
-            <div className="text-[11px] font-bold text-emerald-700">
+          <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-emerald-200 dark:border-emerald-700/50 rounded-2xl p-3.5 col-span-2 sm:col-span-1">
+            <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
               {lang === 'hi' ? 'कुल सदस्यता राजस्व' : 'Total Subscription Revenue'}
             </div>
-            <div className="font-display font-extrabold text-xl text-emerald-700 tabular-nums mt-0.5">
+            <div className="font-display font-extrabold text-xl text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
               ₹{overview.totalRevenue}
             </div>
           </div>
@@ -549,8 +569,8 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
         {/* Upcoming Expirations Notice */}
         {overview.expiringSoon.length > 0 && (
-          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-start gap-2 text-xs text-amber-950">
+          <div className="bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-start gap-2 text-xs text-[#092558] dark:text-amber-100">
               <AlertTriangle className="w-4 h-4 text-[#FF8500] shrink-0 mt-0.5" />
               <div>
                 <strong>
@@ -569,10 +589,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
           <button
             type="button"
             onClick={() => setSubTab('restaurants')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               subTab === 'restaurants'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] border border-[#EADFCB] text-[#092C68] hover:bg-[#FFEAD0]'
+                ? 'bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A] text-white'
+                : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#F7E8CC] dark:hover:bg-[#22304A]'
             }`}
           >
             <Store className="w-3.5 h-3.5" />
@@ -586,10 +606,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
           <button
             type="button"
             onClick={() => setSubTab('plans')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               subTab === 'plans'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] border border-[#EADFCB] text-[#092C68] hover:bg-[#FFEAD0]'
+                ? 'bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A] text-white'
+                : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#F7E8CC] dark:hover:bg-[#22304A]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -603,10 +623,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
           <button
             type="button"
             onClick={() => setSubTab('history')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               subTab === 'history'
-                ? 'bg-[#092C68] text-white'
-                : 'bg-[#FFF7E9] border border-[#EADFCB] text-[#092C68] hover:bg-[#FFEAD0]'
+                ? 'bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A] text-white'
+                : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#F7E8CC] dark:hover:bg-[#22304A]'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -621,10 +641,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+          className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
+              ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-200'
+              : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-800 dark:text-red-200'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -635,9 +655,9 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
       {/* TAB 1: RESTAURANTS SUBSCRIPTION LIST */}
       {subTab === 'restaurants' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-3.5 flex flex-col sm:flex-row gap-2.5">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5 flex flex-col sm:flex-row gap-2.5 transition-colors">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={search}
@@ -647,14 +667,14 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     ? 'रेस्टोरेंट नाम, ईमेल या प्लान खोजें...'
                     : 'Search restaurant name, owner email, or plan...'
                 }
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full pl-9 pr-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
 
             <select
               value={filter}
               onChange={(e) => setFilter(e.target.value as RestaurantFilter)}
-              className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs sm:text-sm font-bold text-[#092C68] outline-none"
+              className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs sm:text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             >
               <option value="all">{lang === 'hi' ? 'सभी रेस्टोरेंट' : 'All Restaurants'}</option>
               <option value="active">{lang === 'hi' ? 'सक्रिय सदस्यता' : 'Active Subscriptions'}</option>
@@ -679,27 +699,27 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
               return (
                 <div
                   key={rest.id}
-                  className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-display font-extrabold text-base text-[#092C68]">
+                      <span className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                         {lang === 'hi' ? rest.nameHi || rest.name : rest.name}
                       </span>
                       {statusBadge(eff)}
                       {sub && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#FFD9AE] text-[11px] font-extrabold text-[#092C68]">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[11px] font-extrabold text-[#092558] dark:text-slate-200">
                           {lang === 'hi' ? sub.planNameHi || sub.planName : sub.planName} ·{' '}
                           {sub.allowedSlots} {sub.allowedSlots === 1 ? 'Slot' : 'Slots'}
                         </span>
                       )}
                       {trialUsed ? (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold inline-flex items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold inline-flex items-center gap-1">
                           <Lock className="w-3 h-3" />
                           {lang === 'hi' ? 'ट्रायल प्रयुक्त' : 'Trial Used'}
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-bold inline-flex items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-700/50 text-[11px] font-bold inline-flex items-center gap-1">
                           <Gift className="w-3 h-3" />
                           {lang === 'hi' ? 'फ्री ट्रायल उपलब्ध' : 'Trial Eligible'}
                         </span>
@@ -707,14 +727,14 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     </div>
 
                     {sub ? (
-                      <div className="text-xs text-[#555555] flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                      <div className="text-xs text-slate-600 dark:text-[#94A3B8] flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
                         <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#092C68]" />
+                          <Calendar className="w-3.5 h-3.5 text-[#092558] dark:text-[#D4A44A]" />
                           {new Date(sub.startAtMs).toLocaleDateString()} →{' '}
-                          <strong>{new Date(sub.expiresAtMs).toLocaleDateString()}</strong>
+                          <strong className="text-[#092558] dark:text-white">{new Date(sub.expiresAtMs).toLocaleDateString()}</strong>
                         </span>
                         {eff === 'active' && (
-                          <span className="text-emerald-700 font-bold inline-flex items-center gap-1">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
                             {daysLeft} {lang === 'hi' ? 'दिन शेष' : 'day(s) left'}
                           </span>
@@ -722,18 +742,18 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         <span className="inline-flex items-center gap-1">
                           <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
                           {lang === 'hi' ? 'स्लॉट:' : 'Slots:'}{' '}
-                          <strong>
+                          <strong className="text-[#092558] dark:text-white">
                             {usedSlots} / {sub.allowedSlots}
                           </strong>
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <CreditCard className="w-3.5 h-3.5 text-[#092C68]" />₹{sub.paymentAmount} (
+                          <CreditCard className="w-3.5 h-3.5 text-[#092558] dark:text-[#D4A44A]" />₹{sub.paymentAmount} (
                           {sub.paymentMethod})
                           {sub.transactionId ? ` · #${sub.transactionId}` : ''}
                         </span>
                       </div>
                     ) : (
-                      <div className="text-xs text-[#666666]">
+                      <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
                         {lang === 'hi'
                           ? 'अभी तक कोई सदस्यता असाइन नहीं की गई है।'
                           : 'No advertising subscription assigned yet.'}
@@ -746,7 +766,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     <button
                       type="button"
                       onClick={() => openManageModal(rest)}
-                      className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>
@@ -764,7 +784,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       <button
                         type="button"
                         onClick={() => openManageModal(rest, 'trial_activated')}
-                        className="px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3.5 py-2 rounded-full border border-blue-200 dark:border-blue-700/50 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-900 dark:text-blue-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Gift className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'फ्री ट्रायल दें' : 'Start Free Trial'}</span>
@@ -778,7 +798,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         onClick={() =>
                           void handleQuickLifecycleAction(rest, 'deactivated', 'Deactivated by Super Admin')
                         }
-                        className="px-3 py-2 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3.5 py-2 rounded-full border border-orange-300 dark:border-orange-700/60 bg-orange-50 dark:bg-orange-900/30 hover:bg-orange-100 dark:hover:bg-orange-900/50 text-orange-900 dark:text-orange-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <PauseCircle className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'निष्क्रिय करें' : 'Deactivate'}</span>
@@ -792,7 +812,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         onClick={() =>
                           void handleQuickLifecycleAction(rest, 'reactivated', 'Reactivated by Super Admin')
                         }
-                        className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3.5 py-2 rounded-full border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <PlayCircle className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'पुनः सक्रिय करें' : 'Reactivate'}</span>
@@ -805,7 +825,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         setHistoryRestFilter(rest.id);
                         setSubTab('history');
                       }}
-                      className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] inline-flex items-center gap-1 cursor-pointer"
+                      className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <History className="w-3.5 h-3.5" />
                       <span>{lang === 'hi' ? 'इतिहास' : 'History'}</span>
@@ -821,13 +841,13 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
       {/* TAB 2: PREDEFINED 4 SUBSCRIPTION PLAN SETTINGS */}
       {subTab === 'plans' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5">
-            <h4 className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 transition-colors">
+            <h4 className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
               {lang === 'hi'
                 ? 'मानक सदस्यता प्लान सेटिंग्स (Basic, Standard, Premium, Free Trial)'
                 : 'Subscription Plan Settings (Basic, Standard, Premium & Free Trial)'}
             </h4>
-            <p className="text-xs text-[#666666] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
               {lang === 'hi'
                 ? 'इन चार पूर्व-निर्धारित प्लान की कीमत, अवधि, स्लॉट सीमा, विवरण और सक्रिय स्थिति संपादित करें।'
                 : 'Edit price, duration in days, allowed sponsored product slots, description, and active status for the four predefined plans.'}
@@ -837,10 +857,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
           {editingPlan && (
             <form
               onSubmit={handleSavePlan}
-              className="bg-white border-2 border-[#FF8500] rounded-2xl p-4 sm:p-5 space-y-3.5"
+              className="bg-white dark:bg-[#131C2E] border-2 border-[#FF8500] rounded-[20px] p-4 sm:p-5 space-y-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h4 className="font-display font-bold text-sm sm:text-base text-[#092C68]">
+                <h4 className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'प्लान संपादित करें:' : 'Edit Plan Settings:'}{' '}
                   <span className="text-[#FF8500]">
                     {lang === 'hi' ? editingPlan.labelHi || editingPlan.label : editingPlan.label}
@@ -849,7 +869,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 <button
                   type="button"
                   onClick={() => setEditingPlanId(null)}
-                  className="text-xs font-bold text-[#666666] underline cursor-pointer"
+                  className="text-xs font-bold text-slate-600 dark:text-[#94A3B8] underline cursor-pointer"
                 >
                   {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                 </button>
@@ -857,7 +877,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'प्लान कीमत (₹) *' : 'Plan Price (₹) *'}
                   </label>
                   <input
@@ -868,12 +888,12 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     disabled={editingPlan.isTrial}
                     value={editingPlan.isTrial ? '0' : planPrice}
                     onChange={(e) => setPlanPrice(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none disabled:opacity-60"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] disabled:opacity-60"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'अवधि (दिन) *' : 'Duration (Days) *'}
                   </label>
                   <input
@@ -883,12 +903,12 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     max={365}
                     value={planDays}
                     onChange={(e) => setPlanDays(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'अनुमत प्रायोजित स्लॉट *' : 'Allowed Product Slots *'}
                   </label>
                   <input
@@ -898,14 +918,14 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     max={50}
                     value={planSlots}
                     onChange={(e) => setPlanSlots(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'विवरण (English)' : 'Plan Description (English)'}
                   </label>
                   <input
@@ -914,11 +934,11 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     value={planDesc}
                     onChange={(e) => setPlanDesc(e.target.value)}
                     placeholder="Short plan description..."
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'विवरण (हिन्दी)' : 'Plan Description (Hindi)'}
                   </label>
                   <input
@@ -927,18 +947,18 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     value={planDescHi}
                     onChange={(e) => setPlanDescHi(e.target.value)}
                     placeholder="संक्षिप्त विवरण..."
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={planIsActive}
                     onChange={(e) => setPlanIsActive(e.target.checked)}
-                    className="w-4 h-4 accent-[#092C68]"
+                    className="w-4 h-4 accent-[#0A2558] dark:accent-[#D4A44A]"
                   />
                   <span>{lang === 'hi' ? 'प्लान सक्रिय / उपलब्ध है' : 'Plan Active / Available'}</span>
                 </label>
@@ -946,7 +966,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>{lang === 'hi' ? 'प्लान सेव करें' : 'Save Plan Changes'}</span>
@@ -959,21 +979,21 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
             {predefinedSubscriptionPlans.map((plan) => (
               <div
                 key={plan.planId}
-                className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
+                className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-4 flex flex-col justify-between gap-3 transition-colors ${
                   editingPlanId === plan.planId
                     ? 'border-[#FF8500] ring-2 ring-[#FF8500]/20'
                     : plan.isActive
-                    ? 'border-[#EADFCB]'
-                    : 'border-slate-200 opacity-75'
+                    ? 'border-[#EAE4D8] dark:border-[#22304A]'
+                    : 'border-slate-200 dark:border-[#22304A] opacity-75'
                 }`}
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#FFD9AE] text-[10px] font-extrabold uppercase text-[#FF8500] mb-1">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-extrabold uppercase text-[#FF8500] mb-1">
                         {plan.isTrial ? 'One-Time Free Trial' : plan.planTier}
                       </span>
-                      <div className="font-display font-extrabold text-base text-[#092C68]">
+                      <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                         {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
                       </div>
                     </div>
@@ -981,7 +1001,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       ₹{plan.price}
                     </div>
                   </div>
-                  <div className="text-xs font-semibold text-[#092C68] tabular-nums">
+                  <div className="text-xs font-semibold text-[#092558] dark:text-slate-200 tabular-nums">
                     {plan.durationDays} {lang === 'hi' ? 'दिन' : 'Days'} ·{' '}
                     <strong>{plan.productSlots}</strong>{' '}
                     {lang === 'hi'
@@ -991,7 +1011,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       : 'Sponsored Product Slots'}
                   </div>
                   {(plan.description || plan.descriptionHi) && (
-                    <p className="text-[11px] text-[#666666]">
+                    <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi'
                         ? plan.descriptionHi || plan.description
                         : plan.description || plan.descriptionHi}
@@ -999,7 +1019,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
                   <button
                     type="button"
                     disabled={busy}
@@ -1009,10 +1029,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         isActive: !plan.isActive,
                       })
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
                       plan.isActive
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-700'
+                        ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     {plan.isActive
@@ -1027,7 +1047,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                   <button
                     type="button"
                     onClick={() => loadPlanToEdit(plan)}
-                    className="px-3 py-1 rounded-lg border border-[#EADFCB] text-xs font-bold text-[#092C68] hover:bg-[#FFF7E9] cursor-pointer inline-flex items-center gap-1"
+                    className="px-3.5 py-1 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] cursor-pointer inline-flex items-center gap-1 transition-colors"
                   >
                     <Edit3 className="w-3 h-3" />
                     <span>{lang === 'hi' ? 'बदलें' : 'Edit'}</span>
@@ -1041,10 +1061,10 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
       {/* TAB 3: SUBSCRIPTION & PAYMENT HISTORY LEDGER */}
       {subTab === 'history' && (
-        <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4 transition-colors">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={search}
@@ -1054,14 +1074,14 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     ? 'रेस्टोरेंट, ट्रांज़ैक्शन ID या नोट खोजें...'
                     : 'Search restaurant, transaction ID, or notes...'
                 }
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full pl-9 pr-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
 
             <select
               value={historyRestFilter}
               onChange={(e) => setHistoryRestFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs sm:text-sm font-bold text-[#092C68] outline-none"
+              className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs sm:text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             >
               <option value="all">{lang === 'hi' ? 'सभी रेस्टोरेंट' : 'All Restaurants'}</option>
               {allRestaurants.map((r) => (
@@ -1073,7 +1093,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
           </div>
 
           {filteredHistory.length === 0 ? (
-            <p className="text-xs text-[#666666] py-6 text-center">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] py-6 text-center">
               {lang === 'hi'
                 ? 'अभी तक कोई सदस्यता इतिहास दर्ज नहीं है।'
                 : 'No subscription history records logged yet.'}
@@ -1082,7 +1102,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#EADFCB] text-[#666666]">
+                  <tr className="border-b border-[#EAE4D8] dark:border-[#22304A] text-slate-600 dark:text-[#94A3B8]">
                     <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'तिथि' : 'Date'}</th>
                     <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurant'}</th>
                     <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'कार्य' : 'Action'}</th>
@@ -1094,28 +1114,28 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 </thead>
                 <tbody>
                   {filteredHistory.map((h) => (
-                    <tr key={h.historyId} className="border-b border-[#EADFCB]/60 last:border-0">
-                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-[#555555]">
+                    <tr key={h.historyId} className="border-b border-[#EAE4D8]/60 dark:border-[#22304A]/60 last:border-0">
+                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-slate-600 dark:text-[#94A3B8]">
                         {h.createdAtMs ? new Date(h.createdAtMs).toLocaleDateString() : '—'}
                       </td>
-                      <td className="py-2.5 pr-3 font-bold text-[#092C68]">{h.restaurantName}</td>
+                      <td className="py-2.5 pr-3 font-bold text-[#092558] dark:text-white">{h.restaurantName}</td>
                       <td className="py-2.5 pr-3">
-                        <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[10px] font-extrabold uppercase text-[#092C68]">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-extrabold uppercase text-[#092558] dark:text-slate-200">
                           {h.action.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <span className="font-semibold text-[#092C68]">{h.planName}</span> ·{' '}
+                      <td className="py-2.5 pr-3 text-slate-600 dark:text-[#94A3B8]">
+                        <span className="font-semibold text-[#092558] dark:text-white">{h.planName}</span> ·{' '}
                         {h.allowedSlots} slots ({h.durationDays}d)
                       </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-[#555555]">
+                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-slate-600 dark:text-[#94A3B8]">
                         {new Date(h.startAtMs).toLocaleDateString()} –{' '}
                         {new Date(h.expiresAtMs).toLocaleDateString()}
                       </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums font-bold text-emerald-700">
+                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
                         ₹{h.paymentAmount} ({h.paymentMethod})
                       </td>
-                      <td className="py-2.5 text-[#555555]">
+                      <td className="py-2.5 text-slate-600 dark:text-[#94A3B8]">
                         {h.transactionId ? `#${h.transactionId} ` : ''}
                         {h.adminNotes || ''}
                       </td>
@@ -1131,29 +1151,29 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
       {/* ASSIGN / MANAGE SUBSCRIPTION MODAL */}
       {managingRest && (
         <div
-          className="fixed inset-0 z-[75] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setManagingRest(null);
           }}
         >
-          <div className="bg-white w-full sm:max-w-2xl max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-3xl border border-[#EADFCB] p-5 sm:p-6 space-y-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EADFCB]">
+          <div className="bg-white dark:bg-[#131C2E] w-full sm:max-w-2xl max-h-[90dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] p-5 sm:p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A]">
               <div>
-                <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092C68]">
+                <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'सदस्यता असाइन / प्रबंधित करें' : 'Assign / Manage Subscription'} —{' '}
                   {managingRest.name}
                 </h4>
-                <p className="text-xs text-[#666666] mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
                   {managingRest.ownerEmail || managingRest.id}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setManagingRest(null)}
-                className="w-8 h-8 rounded-lg bg-[#FFF7E9] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center cursor-pointer"
                 aria-label="Close modal"
               >
-                <X className="w-4 h-4 text-[#092C68]" />
+                <X className="w-4 h-4 text-[#092558] dark:text-slate-200" />
               </button>
             </div>
 
@@ -1161,7 +1181,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
               {/* 1. Select Restaurant & Action */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'रेस्टोरेंट चुनें' : 'Select Restaurant'}
                   </label>
                   <select
@@ -1170,7 +1190,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       const nextRest = allRestaurants.find((r) => r.id === e.target.value);
                       if (nextRest) openManageModal(nextRest);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   >
                     {allRestaurants.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -1181,7 +1201,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#092C68] mb-1">
+                  <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'कार्रवाई' : 'Action'}
                   </label>
                   <select
@@ -1200,7 +1220,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                         }
                       }
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   >
                     <option value="assigned">
                       {lang === 'hi' ? 'नया प्लान असाइन करें' : 'Assign Subscription'}
@@ -1227,7 +1247,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
               {/* 2. Select Plan (4 Predefined Plans Only) */}
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'प्लान चुनें' : 'Select Plan'}
                 </label>
                 <select
@@ -1238,7 +1258,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     );
                     if (found) applyPlanToAssignForm(found);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   {predefinedSubscriptionPlans.map((p) => {
                     const disabledTrial = p.isTrial && managingTrialAlreadyUsed;
@@ -1261,9 +1281,9 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
               {/* 3. Read-Only Plan Summary from Selected Plan Settings */}
               {selectedAssignPlan && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#FFF7E9] border border-[#FFD9AE] rounded-xl p-3 tabular-nums">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] rounded-2xl p-3.5 tabular-nums">
                   <div>
-                    <div className="text-[10px] font-bold text-[#666666] uppercase">
+                    <div className="text-[10px] font-bold text-slate-600 dark:text-[#94A3B8] uppercase">
                       {lang === 'hi' ? 'प्लान कीमत' : 'Plan Price'}
                     </div>
                     <div className="font-display font-extrabold text-base text-[#FF8500]">
@@ -1271,26 +1291,26 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold text-[#666666] uppercase">
+                    <div className="text-[10px] font-bold text-slate-600 dark:text-[#94A3B8] uppercase">
                       {lang === 'hi' ? 'अवधि' : 'Duration'}
                     </div>
-                    <div className="font-display font-extrabold text-base text-[#092C68]">
+                    <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                       {selectedAssignPlan.durationDays} {lang === 'hi' ? 'दिन' : 'days'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold text-[#666666] uppercase">
+                    <div className="text-[10px] font-bold text-slate-600 dark:text-[#94A3B8] uppercase">
                       {lang === 'hi' ? 'प्रायोजित स्लॉट' : 'Product Slots'}
                     </div>
-                    <div className="font-display font-extrabold text-base text-[#092C68]">
+                    <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                       {selectedAssignPlan.productSlots}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold text-[#666666] uppercase">
+                    <div className="text-[10px] font-bold text-slate-600 dark:text-[#94A3B8] uppercase">
                       {lang === 'hi' ? 'समाप्ति तिथि' : 'Auto Expiry Date'}
                     </div>
-                    <div className="font-display font-extrabold text-sm text-emerald-700 mt-0.5">
+                    <div className="font-display font-extrabold text-sm text-emerald-700 dark:text-emerald-400 mt-0.5">
                       {new Date(calculatedExpiryMs).toLocaleDateString()}
                     </div>
                   </div>
@@ -1299,7 +1319,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
               {/* Free Trial Duplicate Notice */}
               {selectedAssignPlan?.isTrial && managingTrialAlreadyUsed && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs font-bold text-red-800 flex items-center gap-2">
+                <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700/50 rounded-2xl p-3 text-xs font-bold text-red-800 dark:text-red-200 flex items-center gap-2">
                   <Lock className="w-4 h-4 shrink-0" />
                   <span>
                     {lang === 'hi'
@@ -1312,7 +1332,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
               {/* 4. Start Date, Payment Method & Optional Reference */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'प्रारंभ तिथि' : 'Start Date'}
                   </label>
                   <input
@@ -1320,12 +1340,12 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     required
                     value={startDateStr}
                     onChange={(e) => setStartDateStr(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'भुगतान माध्यम' : 'Payment Method'}
                   </label>
                   <select
@@ -1334,7 +1354,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     onChange={(e) =>
                       setPaymentMethod(e.target.value as SubscriptionPaymentMethod)
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] disabled:opacity-70"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] disabled:opacity-70"
                   >
                     <option value="UPI">UPI</option>
                     <option value="Cash">Cash</option>
@@ -1345,7 +1365,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'भुगतान संदर्भ (वैकल्पिक)' : 'Payment Reference (optional)'}
                   </label>
                   <input
@@ -1354,13 +1374,13 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                     value={transactionId}
                     onChange={(e) => setTransactionId(e.target.value)}
                     placeholder="UTR / Cash receipt #"
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68]"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'नोट्स (वैकल्पिक)' : 'Admin Notes (optional)'}
                 </label>
                 <input
@@ -1373,11 +1393,11 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       ? 'WhatsApp पुष्टि विवरण...'
                       : 'WhatsApp confirmation details...'
                   }
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68]"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
                 <div className="flex items-center gap-2">
                   {managingSub && getEffectiveSubscriptionStatus(managingSub, nowMs) === 'active' && (
                     <button
@@ -1386,7 +1406,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       onClick={() =>
                         void handleQuickLifecycleAction(managingRest, 'deactivated', adminNotes)
                       }
-                      className="px-3 py-2 rounded-xl border border-orange-300 bg-orange-50 text-orange-900 text-xs font-bold cursor-pointer"
+                      className="px-3.5 py-2 rounded-full border border-orange-300 dark:border-orange-700/60 bg-orange-50 dark:bg-orange-900/30 text-orange-900 dark:text-orange-200 text-xs font-bold cursor-pointer"
                     >
                       {lang === 'hi' ? 'निष्क्रिय करें' : 'Deactivate'}
                     </button>
@@ -1398,7 +1418,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       onClick={() =>
                         void handleQuickLifecycleAction(managingRest, 'cancelled', adminNotes)
                       }
-                      className="px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      className="px-3.5 py-2 rounded-full border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>{lang === 'hi' ? 'सदस्यता रद्द करें' : 'Cancel Subscription'}</span>
@@ -1410,7 +1430,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                   <button
                     type="button"
                     onClick={() => setManagingRest(null)}
-                    className="px-4 py-2 rounded-xl border border-[#EADFCB] text-xs font-bold text-[#092C68] cursor-pointer"
+                    className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
                   >
                     {lang === 'hi' ? 'बंद करें' : 'Close'}
                   </button>
@@ -1422,7 +1442,7 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                       (selectedAssignPlan.isTrial && managingTrialAlreadyUsed) ||
                       !selectedAssignPlan.isActive
                     }
-                    className="px-5 py-2.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs sm:text-sm font-display font-bold cursor-pointer disabled:opacity-50"
+                    className="px-5 py-2.5 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs sm:text-sm font-display font-bold cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     {busy
                       ? lang === 'hi'
@@ -1438,8 +1458,8 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
 
             {/* Per-Restaurant Subscription History */}
             {managingHistory.length > 0 && (
-              <div className="pt-3 border-t border-[#EADFCB] space-y-2">
-                <h5 className="font-display font-bold text-xs text-[#092C68] uppercase tracking-wide">
+              <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-2">
+                <h5 className="font-display font-bold text-xs text-[#092558] dark:text-white uppercase tracking-wide">
                   {lang === 'hi'
                     ? 'इस रेस्टोरेंट का पिछला इतिहास'
                     : 'Recent History for This Restaurant'}
@@ -1448,13 +1468,13 @@ export function AdminSubscriptionsManager({ lang }: AdminSubscriptionsManagerPro
                   {managingHistory.slice(0, 10).map((h) => (
                     <div
                       key={h.historyId}
-                      className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
+                      className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl px-3.5 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-[#94A3B8]"
                     >
                       <div>
-                        <strong className="text-[#092C68] uppercase">{h.action}</strong> ·{' '}
+                        <strong className="text-[#092558] dark:text-white uppercase">{h.action}</strong> ·{' '}
                         {h.planName} ({h.allowedSlots} slots, {h.durationDays}d)
                       </div>
-                      <div className="tabular-nums font-bold text-emerald-700">
+                      <div className="tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
                         ₹{h.paymentAmount} ({h.paymentMethod}) ·{' '}
                         {h.createdAtMs ? new Date(h.createdAtMs).toLocaleDateString() : ''}
                       </div>

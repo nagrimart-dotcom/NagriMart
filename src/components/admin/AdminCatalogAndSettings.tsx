@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   collection,
   limit,
@@ -29,6 +29,8 @@ import {
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
 import { isCloudinaryConfigured } from '../../utils/imageUpload';
+import { AdminPagination } from './AdminPagination';
+import { ContextualEditPopover } from './ContextualEditPopover';
 import { ImageUploadField } from './ImageUploadField';
 
 /* =========================================================
@@ -67,8 +69,10 @@ export function CategoriesPanel({
     lockedRestaurantId || allRestaurants[0]?.id || 'fv'
   );
   const [formState, setFormState] = useState<CategoryFormState | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<LiveCategoryItem | null>(null);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -89,8 +93,17 @@ export function CategoriesPanel({
     });
   }, [allCategories, effectiveScope, effectiveRestFilter]);
 
-  const openAdd = () => {
+  const closeForm = () => {
+    setFormState(null);
+    setAnchorEl(null);
+    setFormError(null);
+  };
+
+  const openAdd = (e?: React.MouseEvent<HTMLButtonElement>) => {
     setFeedback(null);
+    setFormError(null);
+    setConfirmDelete(null);
+    setAnchorEl(e?.currentTarget || null);
     setFormState({
       scope: effectiveScope,
       restaurantId: effectiveScope === 'restaurant' ? effectiveRestFilter : undefined,
@@ -104,8 +117,12 @@ export function CategoriesPanel({
     });
   };
 
-  const openEdit = (cat: LiveCategoryItem) => {
+  const openEdit = (cat: LiveCategoryItem, e?: React.MouseEvent<HTMLButtonElement>) => {
     setFeedback(null);
+    setFormError(null);
+    setConfirmDelete(null);
+    const cardEl = (e?.currentTarget.closest('[data-admin-card]') as HTMLElement | null) || e?.currentTarget || null;
+    setAnchorEl(cardEl);
     setFormState({
       categoryId: cat.categoryId,
       scope: cat.scope,
@@ -124,10 +141,11 @@ export function CategoriesPanel({
     e.preventDefault();
     if (!formState || !canManage) return;
     if (!formState.name.trim()) {
-      setFeedback({ type: 'err', text: lang === 'hi' ? 'कैटेगरी नाम आवश्यक है।' : 'Category name is required.' });
+      setFormError(lang === 'hi' ? 'कैटेगरी नाम आवश्यक है।' : 'Category name is required.');
       return;
     }
     setSaving(true);
+    setFormError(null);
     setFeedback(null);
     try {
       await upsertCategory({
@@ -148,12 +166,9 @@ export function CategoriesPanel({
           ? `"${formState.name}" कैटेगरी सेव हो गई ✓`
           : `Saved category "${formState.name}" ✓`,
       });
-      setFormState(null);
+      closeForm();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save category.',
-      });
+      setFormError(err instanceof Error ? err.message : 'Failed to save category.');
     } finally {
       setSaving(false);
     }
@@ -184,22 +199,22 @@ export function CategoriesPanel({
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirmDelete || !canManage) return;
+  const handleDelete = async (target: LiveCategoryItem) => {
+    if (!canManage) return;
     if (
       lockedRestaurantId &&
-      (confirmDelete.scope !== 'restaurant' || confirmDelete.restaurantId !== lockedRestaurantId)
+      (target.scope !== 'restaurant' || target.restaurantId !== lockedRestaurantId)
     ) {
       return;
     }
     setSaving(true);
     try {
-      await deleteCategory(confirmDelete);
+      await deleteCategory(target);
       setFeedback({
         type: 'ok',
         text: lang === 'hi'
-          ? `"${confirmDelete.name}" हटाई गई ✓`
-          : `Removed category "${confirmDelete.name}" ✓`,
+          ? `"${target.name}" हटाई गई ✓`
+          : `Removed category "${target.name}" ✓`,
       });
       setConfirmDelete(null);
     } catch (err) {
@@ -220,10 +235,10 @@ export function CategoriesPanel({
             <button
               type="button"
               onClick={() => setScopeTab('grocery')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
                 scopeTab === 'grocery'
-                  ? 'bg-[#092C68] text-white'
-                  : 'bg-white border border-[#EADFCB] text-[#092C68]'
+                  ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A]'
+                  : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
               }`}
             >
               {lang === 'hi' ? 'किराना कैटेगरी' : 'Grocery Categories'}
@@ -231,10 +246,10 @@ export function CategoriesPanel({
             <button
               type="button"
               onClick={() => setScopeTab('restaurant')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
                 scopeTab === 'restaurant'
-                  ? 'bg-[#092C68] text-white'
-                  : 'bg-white border border-[#EADFCB] text-[#092C68]'
+                  ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A]'
+                  : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
               }`}
             >
               {lang === 'hi' ? 'रेस्टोरेंट कैटेगरी' : 'Restaurant Categories'}
@@ -244,7 +259,7 @@ export function CategoriesPanel({
               <select
                 value={restFilter}
                 onChange={(e) => setRestFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold text-[#092C68] outline-none"
+                className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-xs font-bold text-[#092558] dark:text-white outline-none"
               >
                 {allRestaurants.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -255,7 +270,7 @@ export function CategoriesPanel({
             )}
           </div>
         ) : (
-          <div className="text-xs font-bold text-[#092C68] bg-white border border-[#EADFCB] rounded-xl px-3.5 py-2">
+          <div className="text-xs font-bold text-[#092558] dark:text-white bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-full px-3.5 py-2">
             {lang === 'hi' ? 'रेस्टोरेंट फूड कैटेगरी:' : 'Food Categories:'} {visibleCategories.length}
           </div>
         )}
@@ -263,8 +278,8 @@ export function CategoriesPanel({
         {canManage && (
           <button
             type="button"
-            onClick={openAdd}
-            className="px-4 py-2.5 rounded-2xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 shrink-0 cursor-pointer"
+            onClick={(e) => openAdd(e)}
+            className="px-4 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{lang === 'hi' ? 'नई कैटेगरी जोड़ें' : 'Add Category'}</span>
@@ -276,206 +291,222 @@ export function CategoriesPanel({
         <p
           className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
+              ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
           }`}
         >
           {feedback.text}
         </p>
       )}
 
-      {formState && canManage && (
-        <form
-          onSubmit={handleSave}
-          className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-4 shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <h4 className="font-display font-extrabold text-base text-[#092C68]">
-              {formState.categoryId
-                ? lang === 'hi'
-                  ? 'कैटेगरी संपादित करें'
-                  : 'Edit Category'
-                : lang === 'hi'
-                ? 'नई कैटेगरी बनाएँ'
-                : 'Add New Category'}
-            </h4>
-            <button
-              type="button"
-              onClick={() => setFormState(null)}
-              className="p-1.5 rounded-lg text-[#666666] hover:bg-[#FFF7E9] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      <ContextualEditPopover
+        isOpen={Boolean(formState && canManage)}
+        anchorEl={anchorEl}
+        widthPx={560}
+        onClose={closeForm}
+        title={
+          formState?.categoryId
+            ? lang === 'hi'
+              ? 'कैटेगरी संपादित करें'
+              : 'Edit Category'
+            : lang === 'hi'
+            ? 'नई कैटेगरी बनाएँ'
+            : 'Add New Category'
+        }
+      >
+        {formState && (
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'कैटेगरी नाम (English) *' : 'Category Name (English) *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={formState.name}
+                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
+                />
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'कैटेगरी नाम (English) *' : 'Category Name (English) *'}
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={formState.name}
-                onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
-              />
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'हिन्दी नाम (वैकल्पिक)' : 'Hindi Name (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={formState.nameHi}
+                  onChange={(e) => setFormState({ ...formState, nameHi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'क्रम संख्या' : 'Sort Order'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000}
+                  value={formState.sortOrder}
+                  onChange={(e) => setFormState({ ...formState, sortOrder: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'हिन्दी नाम (वैकल्पिक)' : 'Hindi Name (Optional)'}
-              </label>
-              <input
-                type="text"
-                maxLength={80}
-                value={formState.nameHi}
-                onChange={(e) => setFormState({ ...formState, nameHi: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'क्रम संख्या' : 'Sort Order'}
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={1000}
-                value={formState.sortOrder}
-                onChange={(e) => setFormState({ ...formState, sortOrder: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
-              />
-            </div>
-          </div>
-
-          <ImageUploadField
-            lang={lang}
-            label={lang === 'hi' ? 'कैटेगरी कवर इमेज' : 'Category Image'}
-            folder="categories"
-            entityKey={formState.categoryId || formState.name || 'category'}
-            value={formState.imageUrl}
-            onChange={(url) =>
-              setFormState({ ...formState, imageUrl: url, imageChanged: true })
-            }
-            maxDimension={600}
-          />
-
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={formState.enabled}
-              onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
-              className="w-4 h-4 accent-[#092C68]"
+            <ImageUploadField
+              lang={lang}
+              label={lang === 'hi' ? 'कैटेगरी कवर इमेज' : 'Category Image'}
+              folder="categories"
+              entityKey={formState.categoryId || formState.name || 'category'}
+              value={formState.imageUrl}
+              onChange={(url) =>
+                setFormState({ ...formState, imageUrl: url, imageChanged: true })
+              }
+              maxDimension={600}
             />
-            <span>{lang === 'hi' ? 'स्टोर पर दिखाएँ (Enabled)' : 'Enabled on Storefront'}</span>
-          </label>
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setFormState(null)}
-              className="px-4 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold text-[#666666] cursor-pointer"
-            >
-              {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : 'Save Category'}
-            </button>
-          </div>
-        </form>
-      )}
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formState.enabled}
+                onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
+                className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
+              />
+              <span>{lang === 'hi' ? 'स्टोर पर दिखाएँ (Enabled)' : 'Enabled on Storefront'}</span>
+            </label>
 
-      {confirmDelete && (
-        <div className="bg-red-50 border-2 border-red-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs sm:text-sm text-red-900">
-            <span className="font-bold">Confirm Delete Category: </span>
-            <span>"{confirmDelete.name}"</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(null)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-bold text-[#092C68] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleDelete()}
-              className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Yes, Delete
-            </button>
-          </div>
-        </div>
-      )}
+            {formError && (
+              <p className="text-xs font-semibold px-3 py-2 rounded-xl border bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300">
+                {formError}
+              </p>
+            )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {visibleCategories.map((cat) => (
-          <div
-            key={cat.categoryId}
-            className={`bg-white border rounded-2xl p-3 flex items-center justify-between gap-3 ${
-              cat.enabled ? 'border-[#EADFCB]' : 'border-slate-300 opacity-75'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-12 h-12 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] flex items-center justify-center p-1 overflow-hidden shrink-0">
-                {cat.imageUrl ? (
-                  <img
-                    src={cat.imageUrl}
-                    alt={cat.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain rounded-lg"
-                  />
-                ) : (
-                  <span className="text-lg">{cat.scope === 'grocery' ? '🛒' : '🍴'}</span>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeForm}
+                className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-xs font-bold text-slate-600 dark:text-[#94A3B8] cursor-pointer"
+              >
+                {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Save Category'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ContextualEditPopover>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
+        {visibleCategories.map((cat) => {
+          const isEditing = formState?.categoryId === cat.categoryId;
+          const isConfirmingDelete = confirmDelete?.categoryId === cat.categoryId;
+          return (
+            <div
+              key={cat.categoryId}
+              data-admin-card="category"
+              className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-3 space-y-2 transition-colors ${
+                isEditing
+                  ? 'border-[#092558] dark:border-[#D4A44A] ring-2 ring-[#092558]/20 dark:ring-[#D4A44A]/20 shadow-sm'
+                  : cat.enabled
+                  ? 'border-[#EAE4D8] dark:border-[#22304A]'
+                  : 'border-slate-300 dark:border-slate-700 opacity-75'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-1 overflow-hidden shrink-0">
+                    {cat.imageUrl ? (
+                      <img
+                        src={cat.imageUrl}
+                        alt={cat.name}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain rounded-lg"
+                      />
+                    ) : (
+                      <span className="text-lg">{cat.scope === 'grocery' ? '🛒' : '🍴'}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm text-[#092558] dark:text-white truncate">
+                      {lang === 'hi' ? cat.nameHi || cat.name : cat.name}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                      {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
+                    </div>
+                  </div>
+                </div>
+
+                {canManage && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleEnabled(cat)}
+                      className="p-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-[#092558] dark:text-slate-200 cursor-pointer"
+                    >
+                      {cat.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => openEdit(cat, e)}
+                      className={`p-1.5 rounded-full border cursor-pointer ${
+                        isEditing
+                          ? 'bg-[#0A2558] dark:bg-[#1B3261] border-[#0A2558] dark:border-[#D4A44A] text-white'
+                          : 'border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-[#092558] dark:text-slate-200'
+                      }`}
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(isConfirmingDelete ? null : cat)}
+                      className="p-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#182235] text-red-700 dark:text-red-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="font-display font-bold text-sm text-[#092C68] truncate">
-                  {lang === 'hi' ? cat.nameHi || cat.name : cat.name}
-                </div>
-                <div className="text-xs text-[#666666] tabular-nums">
-                  {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
-                </div>
-              </div>
-            </div>
 
-            {canManage && (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleToggleEnabled(cat)}
-                  className="p-1.5 rounded-xl border border-[#EADFCB] bg-white text-[#092C68] cursor-pointer"
-                >
-                  {cat.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEdit(cat)}
-                  className="p-1.5 rounded-xl border border-[#EADFCB] bg-white text-[#092C68] cursor-pointer"
-                >
-                  <Edit3 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(cat)}
-                  className="p-1.5 rounded-xl border border-red-200 bg-white text-red-700 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
+              {isConfirmingDelete && canManage && (
+                <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800/60 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-red-900 dark:text-red-200 truncate">
+                    {lang === 'hi' ? `"${cat.name}" हटाएँ?` : `Delete "${cat.name}"?`}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(null)}
+                      className="px-2.5 py-1 rounded-full bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-800/60 text-[11px] font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
+                    >
+                      {lang === 'hi' ? 'नहीं' : 'Cancel'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleDelete(cat)}
+                      className="px-2.5 py-1 rounded-full bg-red-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {lang === 'hi' ? 'हटाएँ' : 'Delete'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -484,6 +515,109 @@ export function CategoriesPanel({
 /* =========================================================
    2. UNIFIED PRODUCT STOCK CONTROL PANEL
    ========================================================= */
+interface StockControlRowItem {
+  key: string;
+  kind: 'grocery' | 'loose' | 'food';
+  shopName: string;
+  restaurantId?: string;
+  itemId: string;
+  name: string;
+  category: string;
+  available: boolean;
+  stockQty?: number;
+  price: number | null;
+  unitSuffix?: string;
+  stockNote?: string;
+}
+
+const STOCK_PAGE_SIZE = 30;
+
+const StockControlRow = React.memo(function StockControlRow({
+  row,
+  isBusy,
+  onSaveQty,
+  onToggle,
+}: {
+  row: StockControlRowItem;
+  isBusy: boolean;
+  onSaveQty: (row: StockControlRowItem, rawQty: string) => void;
+  onToggle: (row: StockControlRowItem, rawQty?: string) => void;
+}) {
+  const initialQty = row.stockQty !== undefined ? String(row.stockQty) : '';
+  const [qtyDraft, setQtyDraft] = useState(initialQty);
+
+  useEffect(() => {
+    setQtyDraft(initialQty);
+  }, [initialQty]);
+
+  const isDirty = qtyDraft !== initialQty && qtyDraft.trim() !== '';
+
+  return (
+    <div
+      className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-3 flex flex-wrap items-center justify-between gap-2 ${
+        row.available
+          ? 'border-[#EAE4D8] dark:border-[#22304A]'
+          : 'border-red-300 dark:border-red-800/70 bg-red-50/40 dark:bg-red-900/20'
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="font-display font-bold text-sm text-[#092558] dark:text-white truncate">
+          {row.name}
+        </div>
+        <div className="text-xs text-slate-600 dark:text-[#94A3B8] flex items-center gap-1.5">
+          <span className="font-semibold text-[#FF8500]">{row.shopName}</span>
+          <span>· {row.category}</span>
+          {row.price !== null && (
+            <span>
+              · ₹{row.price}
+              {row.unitSuffix || ''}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        <input
+          type="number"
+          min={0}
+          max={100000}
+          value={qtyDraft}
+          onChange={(e) => setQtyDraft(e.target.value)}
+          placeholder="Qty"
+          className="w-16 px-2.5 py-1 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white tabular-nums"
+        />
+        {isDirty && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => onSaveQty(row, qtyDraft)}
+            className="px-3 py-1 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            Set
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onToggle(row, qtyDraft)}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+            row.available
+              ? 'bg-emerald-600 text-white'
+              : 'bg-red-600 text-white'
+          }`}
+        >
+          {row.available ? (
+            <CheckCircle2 className="w-3.5 h-3.5" />
+          ) : (
+            <XCircle className="w-3.5 h-3.5" />
+          )}
+          <span>{row.available ? 'In Stock' : 'Out'}</span>
+        </button>
+      </div>
+    </div>
+  );
+});
+
 export function StockControlPanel({
   lang,
 }: {
@@ -501,25 +635,16 @@ export function StockControlPanel({
   const [scopeFilter, setScopeFilter] = useState<'all' | 'grocery' | 'loose_grocery' | string>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'low'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [qtyInputs, setQtyInputs] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    setPage(1);
+  }, [scopeFilter, stockFilter, searchQuery]);
+
   const unifiedRows = useMemo(() => {
-    const rows: Array<{
-      key: string;
-      kind: 'grocery' | 'loose' | 'food';
-      shopName: string;
-      restaurantId?: string;
-      itemId: string;
-      name: string;
-      category: string;
-      available: boolean;
-      stockQty?: number;
-      price: number | null;
-      unitSuffix?: string;
-      stockNote?: string;
-    }> = [];
+    const rows: StockControlRowItem[] = [];
 
     if (scopeFilter === 'all' || scopeFilter === 'loose_grocery') {
       allLooseGroceryItems.forEach((lg) => {
@@ -583,99 +708,109 @@ export function StockControlPanel({
     });
   }, [allGroceryItems, allLooseGroceryItems, allRestaurants, scopeFilter, stockFilter, searchQuery, lang]);
 
-  const handleToggle = async (row: (typeof unifiedRows)[number]) => {
-    setBusyKey(row.key);
-    setFeedback(null);
-    const parsedQty = qtyInputs[row.key]?.trim()
-      ? Number(qtyInputs[row.key])
-      : row.stockQty;
-    try {
-      if (row.kind === 'loose') {
-        await toggleLooseGroceryStock(
-          row.itemId,
-          !row.available,
-          Number.isFinite(parsedQty) ? parsedQty : undefined,
-          row.stockNote
-        );
-      } else if (row.kind === 'grocery') {
-        await updateGroceryProduct(row.itemId, {
-          available: !row.available,
-          price: row.price ?? 0,
-          stockNote: row.stockNote,
-          stockQty: Number.isFinite(parsedQty) ? parsedQty : undefined,
-        });
-      } else if (row.restaurantId) {
-        await toggleFoodStock(
-          row.restaurantId,
-          row.itemId,
-          !row.available,
-          Number.isFinite(parsedQty) ? parsedQty : undefined
-        );
-      }
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Stock update failed.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
+  const totalPages = Math.max(1, Math.ceil(unifiedRows.length / STOCK_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * STOCK_PAGE_SIZE;
+    return unifiedRows.slice(start, start + STOCK_PAGE_SIZE);
+  }, [unifiedRows, safePage]);
 
-  const handleSaveQty = async (row: (typeof unifiedRows)[number]) => {
-    const raw = qtyInputs[row.key];
-    if (raw === undefined || raw.trim() === '') return;
-    const qty = Math.max(0, Math.min(100000, Math.round(Number(raw))));
-    if (!Number.isFinite(qty)) return;
-    setBusyKey(row.key);
-    setFeedback(null);
-    try {
-      if (row.kind === 'loose') {
-        await toggleLooseGroceryStock(
-          row.itemId,
-          qty > 0 ? row.available : false,
-          qty,
-          row.stockNote
-        );
-      } else if (row.kind === 'grocery') {
-        await updateGroceryProduct(row.itemId, {
-          available: qty > 0 ? row.available : false,
-          price: row.price ?? 0,
-          stockNote: row.stockNote,
-          stockQty: qty,
-        });
-      } else if (row.restaurantId) {
-        await toggleFoodStock(
-          row.restaurantId,
-          row.itemId,
-          qty > 0 ? row.available : false,
-          qty
-        );
+  const handleToggle = useCallback(
+    async (row: StockControlRowItem, rawQty?: string) => {
+      setBusyKey(row.key);
+      setFeedback(null);
+      const parsedQty = rawQty && rawQty.trim() !== '' ? Number(rawQty) : row.stockQty;
+      try {
+        if (row.kind === 'loose') {
+          await toggleLooseGroceryStock(
+            row.itemId,
+            !row.available,
+            Number.isFinite(parsedQty) ? parsedQty : undefined,
+            row.stockNote
+          );
+        } else if (row.kind === 'grocery') {
+          await updateGroceryProduct(row.itemId, {
+            available: !row.available,
+            price: row.price ?? 0,
+            stockNote: row.stockNote,
+            stockQty: Number.isFinite(parsedQty) ? parsedQty : undefined,
+          });
+        } else if (row.restaurantId) {
+          await toggleFoodStock(
+            row.restaurantId,
+            row.itemId,
+            !row.available,
+            Number.isFinite(parsedQty) ? parsedQty : undefined
+          );
+        }
+      } catch (err) {
+        setFeedback(err instanceof Error ? err.message : 'Stock update failed.');
+      } finally {
+        setBusyKey(null);
       }
-      setFeedback(`Updated stock quantity for "${row.name}" to ${qty} ✓`);
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to save stock quantity.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
+    },
+    [toggleLooseGroceryStock, updateGroceryProduct, toggleFoodStock]
+  );
+
+  const handleSaveQty = useCallback(
+    async (row: StockControlRowItem, rawQty: string) => {
+      if (rawQty.trim() === '') return;
+      const qty = Math.max(0, Math.min(100000, Math.round(Number(rawQty))));
+      if (!Number.isFinite(qty)) return;
+      setBusyKey(row.key);
+      setFeedback(null);
+      try {
+        if (row.kind === 'loose') {
+          await toggleLooseGroceryStock(
+            row.itemId,
+            qty > 0 ? row.available : false,
+            qty,
+            row.stockNote
+          );
+        } else if (row.kind === 'grocery') {
+          await updateGroceryProduct(row.itemId, {
+            available: qty > 0 ? row.available : false,
+            price: row.price ?? 0,
+            stockNote: row.stockNote,
+            stockQty: qty,
+          });
+        } else if (row.restaurantId) {
+          await toggleFoodStock(
+            row.restaurantId,
+            row.itemId,
+            qty > 0 ? row.available : false,
+            qty
+          );
+        }
+        setFeedback(`Updated stock quantity for "${row.name}" to ${qty} ✓`);
+      } catch (err) {
+        setFeedback(err instanceof Error ? err.message : 'Failed to save stock quantity.');
+      } finally {
+        setBusyKey(null);
+      }
+    },
+    [toggleLooseGroceryStock, updateGroceryProduct, toggleFoodStock]
+  );
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-3 sm:p-4 space-y-3">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3 sm:p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className="relative sm:col-span-5">
-            <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-500 dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={lang === 'hi' ? 'प्रोडक्ट या डिश खोजें...' : 'Search any product or dish...'}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full pl-9 pr-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             />
           </div>
           <div className="sm:col-span-4">
             <select
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             >
               <option value="all">{lang === 'hi' ? 'सभी स्टोर आइटम' : 'All Grocery & Restaurants'}</option>
               <option value="loose_grocery">{lang === 'hi' ? 'केवल खुला किराना' : 'Loose Grocery & Essentials'}</option>
@@ -691,7 +826,7 @@ export function StockControlPanel({
             <select
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value as 'all' | 'out' | 'low')}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             >
               <option value="all">{lang === 'hi' ? 'सभी स्टॉक' : 'All Stock'} ({unifiedRows.length})</option>
               <option value="out">{lang === 'hi' ? 'आउट ऑफ स्टॉक' : 'Out of Stock Only'}</option>
@@ -700,83 +835,31 @@ export function StockControlPanel({
           </div>
         </div>
         {feedback && (
-          <p className="text-xs font-semibold text-[#092C68] bg-[#FFF7E9] px-3 py-2 rounded-xl border border-[#EADFCB]">
+          <p className="text-xs font-semibold text-[#092558] dark:text-white bg-[#FAF6EF] dark:bg-[#182235] px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A]">
             {feedback}
           </p>
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        {unifiedRows.slice(0, 120).map((row) => {
-          const isBusy = busyKey === row.key;
-          const qtyVal = qtyInputs[row.key] ?? (row.stockQty !== undefined ? String(row.stockQty) : '');
-          return (
-            <div
-              key={row.key}
-              className={`bg-white border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 ${
-                row.available ? 'border-[#EADFCB]' : 'border-red-300 bg-red-50/40'
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="font-display font-bold text-sm text-[#092C68] truncate">
-                  {row.name}
-                </div>
-                <div className="text-xs text-[#666666] flex items-center gap-1.5">
-                  <span className="font-semibold text-[#FF8500]">{row.shopName}</span>
-                  <span>· {row.category}</span>
-                  {row.price !== null && (
-                    <span>
-                      · ₹{row.price}
-                      {row.unitSuffix || ''}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <input
-                  type="number"
-                  min={0}
-                  max={100000}
-                  value={qtyVal}
-                  onChange={(e) =>
-                    setQtyInputs((prev) => ({ ...prev, [row.key]: e.target.value }))
-                  }
-                  placeholder="Qty"
-                  className="w-16 px-2 py-1 rounded-lg border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] tabular-nums"
-                />
-                {qtyInputs[row.key] !== undefined && (
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleSaveQty(row)}
-                    className="px-2.5 py-1 rounded-lg bg-[#092C68] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Set
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleToggle(row)}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
-                    row.available
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-red-600 text-white'
-                  }`}
-                >
-                  {row.available ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <XCircle className="w-3.5 h-3.5" />
-                  )}
-                  <span>{row.available ? 'In Stock' : 'Out'}</span>
-                </button>
-              </div>
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2.5">
+        {paginatedRows.map((row) => (
+          <StockControlRow
+            key={row.key}
+            row={row}
+            isBusy={busyKey === row.key}
+            onSaveQty={(r, qty) => void handleSaveQty(r, qty)}
+            onToggle={(r, qty) => void handleToggle(r, qty)}
+          />
+        ))}
       </div>
+
+      <AdminPagination
+        lang={lang}
+        page={safePage}
+        totalItems={unifiedRows.length}
+        pageSize={STOCK_PAGE_SIZE}
+        onPageChange={setPage}
+      />
     </div>
   );
 }
@@ -864,16 +947,16 @@ export function DeliverySettingsPanel({
 
   return (
     <form onSubmit={handleSave} className="space-y-4 max-w-3xl">
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#FFF7E9] text-[#FF8500] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] text-[#FF8500] flex items-center justify-center shrink-0">
             <Truck className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-display font-extrabold text-base text-[#092C68]">
+            <h3 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
               {lang === 'hi' ? 'डिलीवरी चार्ज नियंत्रण' : 'Delivery Charge Control'}
             </h3>
-            <p className="text-xs text-[#666666]">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? '₹0 सेट करने पर फ़्री डिलीवरी दिखेगी। किराना और रेस्टोरेंट के लिए अलग-अलग चार्ज तय करें — एक ही शुल्क दोबारा नहीं जुड़ेगा।'
                 : 'Set ₹0 for Free Delivery. Separate single charges apply per category (Grocery / Restaurant) — never double-charged across multiple restaurants.'}
@@ -882,16 +965,16 @@ export function DeliverySettingsPanel({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="p-3.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] space-y-2">
+          <div className="p-3.5 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-bold text-[#092C68]">
+              <label className="text-xs font-bold text-[#092558] dark:text-slate-200">
                 {lang === 'hi' ? 'किराना डिलीवरी चार्ज (₹)' : 'Grocery Delivery Charge (₹)'}
               </label>
               <button
                 type="button"
                 disabled={!isSuperAdmin}
                 onClick={() => setGroceryCharge('0')}
-                className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
               >
                 {lang === 'hi' ? 'फ़्री करें (₹0)' : 'Set Free (₹0)'}
               </button>
@@ -904,20 +987,20 @@ export function DeliverySettingsPanel({
               disabled={!isSuperAdmin}
               value={groceryCharge}
               onChange={(e) => setGroceryCharge(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-base font-bold text-[#092C68] tabular-nums outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-base font-bold text-[#092558] dark:text-white tabular-nums outline-none"
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] space-y-2">
+          <div className="p-3.5 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-bold text-[#092C68]">
+              <label className="text-xs font-bold text-[#092558] dark:text-slate-200">
                 {lang === 'hi' ? 'रेस्टोरेंट डिलीवरी चार्ज (₹)' : 'Restaurant Delivery Charge (₹)'}
               </label>
               <button
                 type="button"
                 disabled={!isSuperAdmin}
                 onClick={() => setRestaurantCharge('0')}
-                className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
               >
                 {lang === 'hi' ? 'फ़्री करें (₹0)' : 'Set Free (₹0)'}
               </button>
@@ -930,12 +1013,12 @@ export function DeliverySettingsPanel({
               disabled={!isSuperAdmin}
               value={restaurantCharge}
               onChange={(e) => setRestaurantCharge(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-base font-bold text-[#092C68] tabular-nums outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-base font-bold text-[#092558] dark:text-white tabular-nums outline-none"
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] space-y-1.5">
-            <label className="block text-xs font-bold text-[#092C68]">
+          <div className="p-3.5 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] space-y-1.5">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200">
               {lang === 'hi' ? 'फ़्री डिलीवरी न्यूनतम ऑर्डर (₹, 0 = बंद)' : 'Free Delivery Threshold (₹, 0 = off)'}
             </label>
             <input
@@ -946,17 +1029,17 @@ export function DeliverySettingsPanel({
               disabled={!isSuperAdmin}
               value={freeThreshold}
               onChange={(e) => setFreeThreshold(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-sm font-bold text-[#092C68] tabular-nums outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white tabular-nums outline-none"
             />
-            <p className="text-[11px] text-[#666666]">
+            <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? 'इस राशि से ऊपर सबटोटल होने पर डिलीवरी अपने आप ₹0 हो जाएगी।'
                 : 'Orders with subtotal at or above this amount automatically get Free Delivery.'}
             </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] space-y-1.5">
-            <label className="block text-xs font-bold text-[#092C68]">
+          <div className="p-3.5 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] space-y-1.5">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200">
               {lang === 'hi' ? 'न्यूनतम ऑर्डर राशि (₹, 0 = कोई सीमा नहीं)' : 'Minimum Order Amount (₹, 0 = none)'}
             </label>
             <input
@@ -967,9 +1050,9 @@ export function DeliverySettingsPanel({
               disabled={!isSuperAdmin}
               value={minOrder}
               onChange={(e) => setMinOrder(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-white text-sm font-bold text-[#092C68] tabular-nums outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white tabular-nums outline-none"
             />
-            <p className="text-[11px] text-[#666666]">
+            <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? 'चेकआउट के लिए न्यूनतम ऑर्डर राशि।'
                 : 'Minimum subtotal required before customer can place order.'}
@@ -978,14 +1061,14 @@ export function DeliverySettingsPanel({
         </div>
 
         {/* Optional Area/Location Overrides */}
-        <div className="pt-3 border-t border-[#EADFCB] space-y-3">
+        <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-3">
           <div>
-            <h4 className="font-display font-bold text-sm text-[#092C68]">
+            <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white">
               {lang === 'hi'
                 ? 'क्षेत्र / मोहल्ला आधारित डिलीवरी चार्ज (वैकल्पिक)'
                 : 'Area / Location-Based Delivery Charges (Optional)'}
             </h4>
-            <p className="text-xs text-[#666666]">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? 'यदि ग्राहक का मोहल्ला यहाँ दर्ज क्षेत्र से मेल खाता है तो वही एक बार चार्ज लागू होगा।'
                 : 'When a customer locality matches an area below, that single delivery fee overrides the default fee.'}
@@ -1000,7 +1083,7 @@ export function DeliverySettingsPanel({
                 value={newAreaName}
                 onChange={(e) => setNewAreaName(e.target.value)}
                 placeholder={lang === 'hi' ? 'क्षेत्र नाम (जैसे Main Market)' : 'Area name (e.g., Main Market)'}
-                className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
               />
               <input
                 type="number"
@@ -1009,12 +1092,12 @@ export function DeliverySettingsPanel({
                 value={newAreaCharge}
                 onChange={(e) => setNewAreaCharge(e.target.value)}
                 placeholder="₹ Charge"
-                className="w-28 px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                className="w-28 px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none"
               />
               <button
                 type="button"
                 onClick={handleAddAreaRule}
-                className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer"
               >
                 {lang === 'hi' ? 'जोड़ें' : 'Add Area'}
               </button>
@@ -1026,7 +1109,7 @@ export function DeliverySettingsPanel({
               {areaRules.map((rule) => (
                 <div
                   key={rule.area}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] text-xs font-bold text-[#092C68]"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-100"
                 >
                   <span>
                     {rule.area}: ₹{rule.charge}
@@ -1037,7 +1120,7 @@ export function DeliverySettingsPanel({
                       onClick={() =>
                         setAreaRules((prev) => prev.filter((r) => r.area !== rule.area))
                       }
-                      className="text-red-600 hover:text-red-800 cursor-pointer"
+                      className="text-red-600 dark:text-red-400 hover:text-red-800 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1052,8 +1135,8 @@ export function DeliverySettingsPanel({
           <p
             className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
               feedback.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
             }`}
           >
             {feedback.text}
@@ -1065,7 +1148,7 @@ export function DeliverySettingsPanel({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
+              className="px-5 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
             >
               {saving
                 ? lang === 'hi'
@@ -1100,14 +1183,71 @@ interface AdminOrderRow {
   createdAtText: string;
 }
 
+const ORDERS_PAGE_SIZE = 25;
+
+const OrderRowCard = React.memo(function OrderRowCard({
+  ord,
+  isBusy,
+  onStatusChange,
+}: {
+  ord: AdminOrderRow;
+  isBusy: boolean;
+  onStatusChange: (orderId: string, nextStatus: OrderLifecycleStatus) => void;
+}) {
+  return (
+    <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white">
+            {ord.customerName} · ₹{ord.total}
+          </div>
+          <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
+            {ord.createdAtText || 'Recent'} · {ord.itemCount} items · Subtotal ₹{ord.subtotal} + Delivery ₹{ord.deliveryCharge}
+          </div>
+        </div>
+
+        <select
+          disabled={isBusy}
+          value={ord.status}
+          onChange={(e) =>
+            onStatusChange(ord.id, e.target.value as OrderLifecycleStatus)
+          }
+          className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none cursor-pointer"
+        >
+          <option value="sent_to_whatsapp">Sent to WhatsApp</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="preparing">Preparing</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+
+      {(ord.phone || ord.address) && (
+        <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
+          {[ord.phone, ord.address].filter(Boolean).join(' · ')}
+        </div>
+      )}
+
+      <pre className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-xl p-2.5 max-h-32 overflow-y-auto">
+        {ord.itemsSummary}
+      </pre>
+    </div>
+  );
+});
+
 export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
   const { updateOrderStatus } = useStoreConfig();
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | OrderLifecycleStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, searchQuery]);
 
   useEffect(() => {
     const q = query(collection(db, 'orders'), limit(100));
@@ -1167,29 +1307,39 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
     });
   }, [orders, statusFilter, searchQuery]);
 
-  const handleStatusChange = async (orderId: string, nextStatus: OrderLifecycleStatus) => {
-    setBusyId(orderId);
-    setErrorMsg(null);
-    try {
-      await updateOrderStatus(orderId, nextStatus);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update order status.');
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ORDERS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safePage - 1) * ORDERS_PAGE_SIZE;
+    return filtered.slice(start, start + ORDERS_PAGE_SIZE);
+  }, [filtered, safePage]);
+
+  const handleStatusChange = useCallback(
+    async (orderId: string, nextStatus: OrderLifecycleStatus) => {
+      setBusyId(orderId);
+      setErrorMsg(null);
+      try {
+        await updateOrderStatus(orderId, nextStatus);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Could not update order status.');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [updateOrderStatus]
+  );
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
         <div className="relative sm:col-span-7">
-          <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-500 dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={lang === 'hi' ? 'ग्राहक नाम, नंबर या आइटम खोजें...' : 'Search by customer, phone, or items...'}
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+            className="w-full pl-9 pr-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
           />
         </div>
         <div className="sm:col-span-5">
@@ -1198,7 +1348,7 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
             onChange={(e) =>
               setStatusFilter(e.target.value as 'all' | OrderLifecycleStatus)
             }
-            className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+            className="w-full px-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
           >
             <option value="all">{lang === 'hi' ? 'सभी ऑर्डर' : 'All Orders'} ({orders.length})</option>
             <option value="sent_to_whatsapp">Sent to WhatsApp</option>
@@ -1211,63 +1361,36 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
       </div>
 
       {errorMsg && (
-        <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+        <p className="text-xs font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800/60 rounded-xl px-3 py-2">
           {errorMsg}
         </p>
       )}
 
       {loading ? (
-        <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center text-sm text-[#666666]">
+        <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center text-sm text-slate-600 dark:text-[#94A3B8]">
           {lang === 'hi' ? 'ऑर्डर लोड हो रहे हैं...' : 'Loading orders...'}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center text-sm text-[#666666]">
+        <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center text-sm text-slate-600 dark:text-[#94A3B8]">
           {lang === 'hi' ? 'कोई ऑर्डर नहीं मिला।' : 'No matching orders found.'}
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((ord) => (
-            <div
+          {paginatedOrders.map((ord) => (
+            <OrderRowCard
               key={ord.id}
-              className="bg-white border border-[#EADFCB] rounded-2xl p-4 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="font-display font-bold text-sm sm:text-base text-[#092C68]">
-                    {ord.customerName} · ₹{ord.total}
-                  </div>
-                  <div className="text-xs text-[#666666]">
-                    {ord.createdAtText || 'Recent'} · {ord.itemCount} items · Subtotal ₹{ord.subtotal} + Delivery ₹{ord.deliveryCharge}
-                  </div>
-                </div>
-
-                <select
-                  disabled={busyId === ord.id}
-                  value={ord.status}
-                  onChange={(e) =>
-                    void handleStatusChange(ord.id, e.target.value as OrderLifecycleStatus)
-                  }
-                  className="px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none cursor-pointer"
-                >
-                  <option value="sent_to_whatsapp">Sent to WhatsApp</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="preparing">Preparing</option>
-                  <option value="delivered">Delivered</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-
-              {(ord.phone || ord.address) && (
-                <div className="text-xs text-[#555555]">
-                  {[ord.phone, ord.address].filter(Boolean).join(' · ')}
-                </div>
-              )}
-
-              <pre className="text-xs text-[#2a1d12] whitespace-pre-wrap font-sans bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-2.5 max-h-32 overflow-y-auto">
-                {ord.itemsSummary}
-              </pre>
-            </div>
+              ord={ord}
+              isBusy={busyId === ord.id}
+              onStatusChange={(id, status) => void handleStatusChange(id, status)}
+            />
           ))}
+          <AdminPagination
+            lang={lang}
+            page={safePage}
+            totalItems={filtered.length}
+            pageSize={ORDERS_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </div>
@@ -1405,16 +1528,18 @@ export function WebsiteSettingsPanel({
   return (
     <div className="space-y-4 max-w-3xl">
       <div
-        className={`rounded-2xl border-2 p-5 bg-white ${
-          storeSettings.orderingEnabled ? 'border-emerald-300' : 'border-[#FF8500]'
+        className={`rounded-[20px] border-2 p-5 bg-white dark:bg-[#131C2E] ${
+          storeSettings.orderingEnabled
+            ? 'border-emerald-300 dark:border-emerald-700/60'
+            : 'border-[#FF8500]'
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#666666]">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'ग्राहक ऑर्डरिंग स्थिति' : 'Customer Ordering Status'}
             </div>
-            <h3 className="font-display font-extrabold text-xl text-[#092C68] mt-1">
+            <h3 className="font-display font-extrabold text-xl text-[#092558] dark:text-white mt-1">
               {storeSettings.orderingEnabled
                 ? lang === 'hi'
                   ? 'स्टोर ऑर्डर स्वीकार कर रहा है'
@@ -1430,7 +1555,7 @@ export function WebsiteSettingsPanel({
               type="button"
               disabled={saving}
               onClick={() => void handleToggleOrdering()}
-              className={`px-5 py-3 rounded-xl font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 ${
+              className={`px-5 py-3 rounded-full font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 ${
                 storeSettings.orderingEnabled
                   ? 'bg-[#FF8500] hover:bg-[#e57800] text-white'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -1454,10 +1579,10 @@ export function WebsiteSettingsPanel({
 
       <form
         onSubmit={handleSave}
-        className="bg-white border border-[#EADFCB] rounded-2xl p-5 space-y-4"
+        className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-5 space-y-4"
       >
         <div>
-          <label className="block text-xs font-bold text-[#092C68] mb-1">
+          <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
             {lang === 'hi' ? 'WhatsApp ऑर्डर नंबर (कंट्री कोड सहित)' : 'WhatsApp Order Number (with Country Code)'}
           </label>
           <input
@@ -1467,13 +1592,13 @@ export function WebsiteSettingsPanel({
             value={whatsappNumber}
             onChange={(e) => setWhatsappNumber(e.target.value)}
             placeholder="916263608042"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               Website Announcement Banner (English, Optional)
             </label>
             <textarea
@@ -1483,11 +1608,11 @@ export function WebsiteSettingsPanel({
               value={announcementEn}
               onChange={(e) => setAnnouncementEn(e.target.value)}
               placeholder="e.g., Fresh weekend biryani & free grocery delivery above ₹299!"
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               वेबसाइट घोषणा संदेश (हिन्दी, वैकल्पिक)
             </label>
             <textarea
@@ -1497,14 +1622,14 @@ export function WebsiteSettingsPanel({
               value={announcementHi}
               onChange={(e) => setAnnouncementHi(e.target.value)}
               placeholder="जैसे: आज ₹299 से ऊपर किराना ऑर्डर पर फ्री डिलीवरी!"
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               Paused Store Notice (English)
             </label>
             <textarea
@@ -1513,11 +1638,11 @@ export function WebsiteSettingsPanel({
               disabled={!isSuperAdmin}
               value={closedMsgEn}
               onChange={(e) => setClosedMsgEn(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               ऑर्डर बंद होने का संदेश (हिन्दी)
             </label>
             <textarea
@@ -1526,25 +1651,25 @@ export function WebsiteSettingsPanel({
               disabled={!isSuperAdmin}
               value={closedMsgHi}
               onChange={(e) => setClosedMsgHi(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             />
           </div>
         </div>
 
         {/* Free External Image Hosting (Cloudinary Unsigned Upload) */}
-        <div className="pt-3 border-t border-[#EADFCB] space-y-3">
+        <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#FFF7E9] text-[#FF8500] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FAF6EF] dark:bg-[#182235] text-[#FF8500] flex items-center justify-center shrink-0">
                 <CloudUpload className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-display font-bold text-sm text-[#092C68]">
+                <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white">
                   {lang === 'hi'
                     ? 'इमेज होस्टिंग (Cloudinary फ्री प्लान)'
                     : 'Image Hosting (Cloudinary Free Tier)'}
                 </h4>
-                <p className="text-[11px] text-[#666666]">
+                <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                   {lang === 'hi'
                     ? 'Firebase Spark प्लान पर बिना Blaze अपग्रेड किए सभी प्रोडक्ट, कैटेगरी और रेस्टोरेंट इमेज अपलोड करें।'
                     : 'Upload Grocery, Loose Grocery, Restaurant, Menu, Category & Offer images on Firebase Spark without upgrading to Blaze.'}
@@ -1552,10 +1677,10 @@ export function WebsiteSettingsPanel({
               </div>
             </div>
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                 cloudinaryReady
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                  : 'bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-700/50'
               }`}
             >
               {cloudinaryReady
@@ -1570,7 +1695,7 @@ export function WebsiteSettingsPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 Cloudinary Cloud Name
               </label>
               <input
@@ -1580,11 +1705,11 @@ export function WebsiteSettingsPanel({
                 value={cloudinaryCloudName}
                 onChange={(e) => setCloudinaryCloudName(e.target.value)}
                 placeholder="e.g. nagrimart_cdn"
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-medium text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-medium text-[#092558] dark:text-white outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 Unsigned Upload Preset
               </label>
               <input
@@ -1594,12 +1719,12 @@ export function WebsiteSettingsPanel({
                 value={cloudinaryUploadPreset}
                 onChange={(e) => setCloudinaryUploadPreset(e.target.value)}
                 placeholder="e.g. nagrimart_unsigned"
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-medium text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-medium text-[#092558] dark:text-white outline-none"
               />
             </div>
           </div>
 
-          <p className="text-[11px] text-[#555555] bg-[#FFF7E9] border border-[#EADFCB] rounded-xl px-3 py-2 leading-relaxed">
+          <p className="text-[11px] text-slate-600 dark:text-[#94A3B8] bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-xl px-3 py-2 leading-relaxed">
             {lang === 'hi'
               ? 'फ्री सेटअप: cloudinary.com पर मुफ्त अकाउंट बनाएँ → Dashboard से Cloud Name कॉपी करें → Settings → Upload → Add upload preset में Signing Mode को "Unsigned" चुनें और यहाँ पेस्ट कर सेव करें।'
               : 'Free Setup: Create a free Cloudinary account → copy Cloud Name from Dashboard → Settings → Upload → Add upload preset (set Signing Mode to "Unsigned") → paste both values here and save.'}
@@ -1610,8 +1735,8 @@ export function WebsiteSettingsPanel({
           <p
             className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
               feedback.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
             }`}
           >
             {feedback.text}
@@ -1623,7 +1748,7 @@ export function WebsiteSettingsPanel({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
+              className="px-5 py-2.5 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
             >
               {saving
                 ? lang === 'hi'

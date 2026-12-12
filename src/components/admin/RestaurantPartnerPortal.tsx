@@ -319,14 +319,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
   if (!adminRestaurantId || !myRestaurant) {
     return (
-      <div className="bg-white border border-amber-300 rounded-2xl p-6 text-center space-y-2">
-        <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
-        <h3 className="font-display font-bold text-base text-[#092C68]">
+      <div className="bg-white dark:bg-[#131C2E] border border-amber-300 dark:border-amber-700/60 rounded-[20px] p-6 text-center space-y-2">
+        <AlertTriangle className="w-8 h-8 text-amber-600 dark:text-amber-400 mx-auto" />
+        <h3 className="font-display font-bold text-base text-[#092558] dark:text-white">
           {lang === 'hi'
             ? 'आपका अकाउंट किसी सक्रिय रेस्टोरेंट से जुड़ा नहीं है'
             : 'Restaurant Account Not Linked'}
         </h3>
-        <p className="text-xs text-[#666666] max-w-md mx-auto">
+        <p className="text-xs text-slate-600 dark:text-[#94A3B8] max-w-md mx-auto">
           {lang === 'hi'
             ? 'कृपया सुपर एडमिन से अपने रेस्टोरेंट ID को जोड़ने के लिए संपर्क करें।'
             : 'Please ask the NagriMart Super Admin to assign your Restaurant Owner account to a restaurant.'}
@@ -386,15 +386,35 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
   const subStatusChip = (st: EffectiveSubscriptionStatus) => {
     const map: Record<EffectiveSubscriptionStatus, { cls: string; en: string; hi: string }> = {
-      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', en: 'Active', hi: 'सक्रिय' },
-      expired: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Expired', hi: 'समाप्त' },
-      deactivated: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Deactivated', hi: 'निष्क्रिय' },
-      cancelled: { cls: 'bg-slate-200 text-slate-800 border-slate-300', en: 'Cancelled', hi: 'रद्द' },
-      none: { cls: 'bg-amber-50 text-amber-900 border-amber-200', en: 'No Active Plan', hi: 'कोई प्लान नहीं' },
+      active: {
+        cls: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60',
+        en: 'Active',
+        hi: 'सक्रिय',
+      },
+      expired: {
+        cls: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/60',
+        en: 'Expired',
+        hi: 'समाप्त',
+      },
+      deactivated: {
+        cls: 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800/60',
+        en: 'Deactivated',
+        hi: 'निष्क्रिय',
+      },
+      cancelled: {
+        cls: 'bg-slate-200 dark:bg-[#182235] text-slate-800 dark:text-slate-300 border-slate-300 dark:border-[#22304A]',
+        en: 'Cancelled',
+        hi: 'रद्द',
+      },
+      none: {
+        cls: 'bg-amber-50 dark:bg-amber-900/30 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-700/50',
+        en: 'No Active Plan',
+        hi: 'कोई प्लान नहीं',
+      },
     };
     const item = map[st];
     return (
-      <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold ${item.cls}`}>
+      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold ${item.cls}`}>
         {lang === 'hi' ? item.hi : item.en}
       </span>
     );
@@ -421,16 +441,40 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
   const adStatusChip = (status: EffectiveAdStatus) => {
     const map: Record<EffectiveAdStatus, { cls: string; en: string; hi: string }> = {
-      pending: { cls: 'bg-amber-100 text-amber-900 border-amber-300', en: 'Pending Approval', hi: 'समीक्षा में' },
-      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', en: 'Active', hi: 'सक्रिय' },
-      scheduled: { cls: 'bg-blue-100 text-blue-800 border-blue-200', en: 'Approved / Scheduled', hi: 'स्वीकृत' },
-      expired: { cls: 'bg-slate-100 text-slate-700 border-slate-300', en: 'Expired', hi: 'समाप्त' },
-      rejected: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Rejected', hi: 'अस्वीकृत' },
-      inactive: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Paused', hi: 'रुका हुआ' },
+      pending: {
+        cls: 'bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-700/60',
+        en: 'Pending Approval',
+        hi: 'समीक्षा में',
+      },
+      active: {
+        cls: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/60',
+        en: 'Active',
+        hi: 'सक्रिय',
+      },
+      scheduled: {
+        cls: 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
+        en: 'Approved / Scheduled',
+        hi: 'स्वीकृत',
+      },
+      expired: {
+        cls: 'bg-slate-100 dark:bg-[#182235] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#22304A]',
+        en: 'Expired',
+        hi: 'समाप्त',
+      },
+      rejected: {
+        cls: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/60',
+        en: 'Rejected',
+        hi: 'अस्वीकृत',
+      },
+      inactive: {
+        cls: 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800/60',
+        en: 'Paused',
+        hi: 'रुका हुआ',
+      },
     };
     const s = map[status];
     return (
-      <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${s.cls}`}>
+      <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${s.cls}`}>
         {lang === 'hi' ? s.hi : s.en}
       </span>
     );
@@ -497,9 +541,9 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
   return (
     <div className="space-y-5">
       {/* Restaurant Owner Welcome Header */}
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-14 h-14 rounded-2xl bg-[#FFF7E9] border border-[#FFD9AE] text-[#FF8500] flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-14 h-14 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#FF8500] flex items-center justify-center shrink-0 overflow-hidden">
             {myRestaurant.logo &&
             (myRestaurant.logo.startsWith('http') || myRestaurant.logo.startsWith('/')) ? (
               <img
@@ -514,16 +558,16 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-display font-extrabold text-base sm:text-xl text-[#092C68] truncate">
+              <h3 className="font-display font-extrabold text-base sm:text-xl text-[#092558] dark:text-white truncate">
                 {lang === 'hi'
                   ? `${displayRestName} एडमिन में आपका स्वागत है`
                   : `Welcome to ${displayRestName} Admin`}
               </h3>
-              <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#FFD9AE] text-[#FF8500] text-[10px] font-extrabold uppercase">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] text-[#D97706] dark:text-[#D4A44A] text-[10px] font-extrabold uppercase">
                 {lang === 'hi' ? 'रेस्टोरेंट ओनर' : 'Restaurant Owner Admin'}
               </span>
             </div>
-            <p className="text-xs text-[#666666] mt-0.5 truncate">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5 truncate">
               {user?.email || ''} ·{' '}
               {lang === 'hi'
                 ? 'सिर्फ़ आपके रेस्टोरेंट के मेनू स्टॉक, कीमत और प्रोफ़ाइल तक सीमित'
@@ -534,10 +578,10 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
         <div className="flex flex-col items-end gap-1 shrink-0">
           <span
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border ${
               myRestaurant.isOpen
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                : 'bg-red-100 text-red-700 border-red-300'
+                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60'
+                : 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800/60'
             }`}
             title={
               lang === 'hi'
@@ -563,7 +607,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           <button
             type="button"
             onClick={() => setTab('timings')}
-            className="text-[11px] font-bold text-[#092C68] hover:text-[#FF8500] inline-flex items-center gap-1 cursor-pointer tabular-nums"
+            className="text-[11px] font-bold text-[#092558] dark:text-slate-200 hover:text-[#FF8500] inline-flex items-center gap-1 cursor-pointer tabular-nums"
           >
             <Clock className="w-3 h-3 text-[#FF8500]" />
             <span>
@@ -587,18 +631,20 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-3.5 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors border ${
                 active
-                  ? 'bg-[#092C68] text-white shadow-sm'
-                  : 'bg-white border border-[#EADFCB] text-[#092C68] hover:bg-[#FFEAD0]'
+                  ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A] shadow-sm'
+                  : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
               }`}
             >
               {item.icon}
               <span>{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-[#FFF7E9] text-[#092C68]'
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200'
                   }`}
                 >
                   {item.badge}
@@ -616,12 +662,12 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="button"
               onClick={() => setTab('foods')}
-              className="bg-white border border-[#EADFCB] hover:border-[#FF8500] rounded-2xl p-4 text-left cursor-pointer transition-colors"
+              className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#FF8500] dark:hover:border-[#D4A44A] rounded-[20px] p-4 text-left cursor-pointer transition-colors"
             >
-              <div className="text-xs font-semibold text-[#666666]">
+              <div className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi' ? 'कुल डिश' : 'Total Menu Dishes'}
               </div>
-              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {dishStats.total}
               </div>
               <div className="text-[11px] font-semibold text-[#FF8500] mt-1">
@@ -632,15 +678,15 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="button"
               onClick={() => setTab('foods')}
-              className="bg-white border border-emerald-200 hover:border-emerald-500 rounded-2xl p-4 text-left cursor-pointer transition-colors"
+              className="bg-white dark:bg-[#131C2E] border border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-500 rounded-[20px] p-4 text-left cursor-pointer transition-colors"
             >
-              <div className="text-xs font-semibold text-emerald-700">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                 {lang === 'hi' ? 'उपलब्ध डिश' : 'Available Dishes'}
               </div>
-              <div className="font-display font-extrabold text-2xl text-emerald-700 tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
                 {dishStats.available}
               </div>
-              <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+              <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1">
                 {lang === 'hi' ? 'लाइव मेनू पर' : 'Live to customers'}
               </div>
             </button>
@@ -648,15 +694,15 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="button"
               onClick={() => setTab('foods')}
-              className="bg-white border border-red-200 hover:border-red-500 rounded-2xl p-4 text-left cursor-pointer transition-colors"
+              className="bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-800/60 hover:border-red-500 rounded-[20px] p-4 text-left cursor-pointer transition-colors"
             >
-              <div className="text-xs font-semibold text-red-700">
+              <div className="text-xs font-semibold text-red-700 dark:text-red-400">
                 {lang === 'hi' ? 'स्टॉक से बाहर' : 'Out of Stock'}
               </div>
-              <div className="font-display font-extrabold text-2xl text-red-700 tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-red-700 dark:text-red-400 tabular-nums mt-1">
                 {dishStats.outOfStock}
               </div>
-              <div className="text-[11px] font-semibold text-red-700 mt-1">
+              <div className="text-[11px] font-semibold text-red-700 dark:text-red-400 mt-1">
                 {lang === 'hi' ? 'स्टॉक बदलें →' : 'Update stock →'}
               </div>
             </button>
@@ -664,26 +710,26 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="button"
               onClick={() => setTab('sponsorships')}
-              className="bg-white border border-[#EADFCB] hover:border-[#092C68] rounded-2xl p-4 text-left cursor-pointer transition-colors"
+              className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#D4A44A] rounded-[20px] p-4 text-left cursor-pointer transition-colors"
             >
-              <div className="text-xs font-semibold text-[#666666]">
+              <div className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi' ? 'प्रायोजित उत्पाद' : 'Sponsored Products'}
               </div>
-              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {partnerMetrics.active}
               </div>
-              <div className="text-[11px] font-semibold text-[#1685E8] mt-1">
+              <div className="text-[11px] font-semibold text-[#1685E8] dark:text-sky-400 mt-1">
                 {lang === 'hi' ? 'केवल देखने के लिए →' : 'View only →'}
               </div>
             </button>
           </div>
 
           {/* Subscription Overview Card */}
-          <div className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white dark:bg-[#131C2E] border-2 border-[#EADFCB] dark:border-[#63502A] rounded-[20px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <Crown className="w-4 h-4 text-[#FF8500]" />
-                <span className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+                <span className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
                   {myRestaurantSubscription
                     ? lang === 'hi'
                       ? myRestaurantSubscription.planNameHi || myRestaurantSubscription.planName
@@ -695,9 +741,9 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 {subStatusChip(effSubStatus)}
               </div>
               {myRestaurantSubscription && effSubStatus === 'active' ? (
-                <p className="text-xs text-[#555555] tabular-nums">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
                   {lang === 'hi' ? 'प्रायोजित उत्पाद स्लॉट:' : 'Sponsored Product Slots:'}{' '}
-                  <strong className="text-[#092C68]">
+                  <strong className="text-[#092558] dark:text-white">
                     {usedSlotCount} / {allowedSlots}
                   </strong>{' '}
                   · {remainingDays} {lang === 'hi' ? 'दिन शेष' : 'day(s) remaining'} (
@@ -705,7 +751,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   {new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()})
                 </p>
               ) : (
-                <p className="text-xs text-[#666666]">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                   {lang === 'hi'
                     ? 'सदस्यता प्लान और प्रायोजित उत्पाद नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित किए जाते हैं।'
                     : 'Subscription plans and sponsored products are assigned and managed by Nagri Mart Super Admin.'}
@@ -717,14 +763,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               <button
                 type="button"
                 onClick={() => setTab('subscription')}
-                className="px-3.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] text-xs font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
               >
                 {lang === 'hi' ? 'सदस्यता विवरण' : 'My Subscription'}
               </button>
               <button
                 type="button"
                 onClick={() => setTab('sponsorships')}
-                className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer"
               >
                 {lang === 'hi' ? 'मेरे प्रायोजित उत्पाद' : 'My Sponsored Products'}
               </button>
@@ -733,29 +779,31 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
           {/* Live Restaurant Timings & Automatic Schedule Summary */}
           <div
-            className={`bg-white border-2 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-              myRestaurant.isOpen ? 'border-emerald-200' : 'border-red-200'
+            className={`bg-white dark:bg-[#131C2E] border-2 rounded-[20px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              myRestaurant.isOpen
+                ? 'border-emerald-200 dark:border-emerald-800/60'
+                : 'border-red-200 dark:border-red-800/60'
             }`}
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <Clock className="w-4 h-4 text-[#FF8500]" />
-                <span className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+                <span className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'रेस्टोरेंट खुलने-बंद होने का समय' : 'Restaurant Timings'}
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                     myRestaurant.isOpen
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : 'bg-red-100 text-red-700 border-red-300'
+                      ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60'
+                      : 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800/60'
                   }`}
                 >
                   {myRestaurant.isOpen ? 'OPEN' : 'CLOSED'}
                 </span>
               </div>
-              <p className="text-xs text-[#444444] font-semibold tabular-nums">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] font-semibold tabular-nums">
                 {lang === 'hi' ? 'समय-सारणी:' : 'Schedule:'}{' '}
-                <strong className="text-[#092C68]">
+                <strong className="text-[#092558] dark:text-white">
                   {lang === 'hi'
                     ? myRestaurant.scheduleStatus.scheduleLabelHi
                     : myRestaurant.scheduleStatus.scheduleLabelEn}
@@ -769,21 +817,21 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="button"
               onClick={() => setTab('timings')}
-              className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-display font-bold shrink-0 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-display font-bold shrink-0 cursor-pointer"
             >
               {lang === 'hi' ? 'समय देखें →' : 'View Timings →'}
             </button>
           </div>
 
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
-            <h4 className="font-display font-bold text-sm text-[#092C68]">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-3">
+            <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white">
               {lang === 'hi' ? 'त्वरित प्रबंधन' : 'Quick Actions'}
             </h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
                 type="button"
                 onClick={() => setTab('timings')}
-                className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
+                className="p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] border border-[#EAE4D8] dark:border-[#22304A] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
               >
                 <Clock className="w-4 h-4 text-[#FF8500] shrink-0" />
                 <span>{lang === 'hi' ? 'खुलने/बंद होने का समय' : 'Restaurant Timings'}</span>
@@ -791,7 +839,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               <button
                 type="button"
                 onClick={() => setTab('foods')}
-                className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
+                className="p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] border border-[#EAE4D8] dark:border-[#22304A] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
               >
                 <Utensils className="w-4 h-4 text-[#FF8500] shrink-0" />
                 <span>{lang === 'hi' ? 'मेनू, स्टॉक व कीमत' : 'Menu, Stock & Prices'}</span>
@@ -799,7 +847,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               <button
                 type="button"
                 onClick={() => setTab('subscription')}
-                className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
+                className="p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] border border-[#EAE4D8] dark:border-[#22304A] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
               >
                 <Crown className="w-4 h-4 text-[#FF8500] shrink-0" />
                 <span>{lang === 'hi' ? 'मेरी सदस्यता' : 'My Subscription'}</span>
@@ -808,7 +856,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 <button
                   type="button"
                   onClick={() => setTab('orders')}
-                  className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
+                  className="p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] border border-[#EAE4D8] dark:border-[#22304A] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
                 >
                   <ClipboardList className="w-4 h-4 text-[#FF8500] shrink-0" />
                   <span>{lang === 'hi' ? 'मेरे ऑर्डर देखें' : 'Restaurant Orders'}</span>
@@ -817,7 +865,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 <button
                   type="button"
                   onClick={() => setTab('profile')}
-                  className="p-3 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] border border-[#EADFCB] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092C68] cursor-pointer"
+                  className="p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#1E2B45] border border-[#EAE4D8] dark:border-[#22304A] text-left flex items-center gap-2 text-xs font-display font-bold text-[#092558] dark:text-slate-100 cursor-pointer"
                 >
                   <Store className="w-4 h-4 text-[#FF8500] shrink-0" />
                   <span>{lang === 'hi' ? 'प्रोफ़ाइल' : 'Restaurant Profile'}</span>
@@ -830,10 +878,10 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
       {/* 1A. RESTAURANT TIMINGS (STRICTLY READ-ONLY FOR RESTAURANT OWNERS) */}
       {tab === 'timings' && (
-        <section className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EADFCB]">
+        <section className="bg-white dark:bg-[#131C2E] border-2 border-[#EADFCB] dark:border-[#63502A] rounded-[20px] p-4 sm:p-6 space-y-4 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A]">
             <div>
-              <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+              <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white flex items-center gap-2">
                 <CalendarClock className="w-5 h-5 text-[#FF8500] shrink-0" />
                 <span>
                   {lang === 'hi'
@@ -841,14 +889,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                     : 'Restaurant Timings & Live Status (View Only)'}
                 </span>
               </h4>
-              <p className="text-xs text-[#666666] mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
                 {lang === 'hi'
                   ? 'आपका रेस्टोरेंट भारतीय मानक समय (IST) के अनुसार स्वचालित रूप से खुलता और बंद होता है।'
                   : 'Your restaurant opens and closes automatically based on the saved India Standard Time (IST) schedule.'}
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] text-xs font-bold text-[#092C68] shrink-0 self-start sm:self-auto tabular-nums">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-100 shrink-0 self-start sm:self-auto tabular-nums">
               <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
               <span>
                 {lang === 'hi'
@@ -859,16 +907,16 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
-            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
-              <div className="text-[11px] font-bold text-[#666666]">
+            <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi' ? 'वर्तमान लाइव स्थिति' : 'Current Status'}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
                     myRestaurant.isOpen
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : 'bg-red-100 text-red-700 border-red-300'
+                      ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60'
+                      : 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800/60'
                   }`}
                 >
                   {myRestaurant.isOpen ? (
@@ -878,7 +926,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   )}
                   <span>{myRestaurant.isOpen ? 'OPEN' : 'CLOSED'}</span>
                 </span>
-                <span className="text-[11px] font-bold text-[#666666]">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                   {myRestaurant.scheduleStatus.isManualOverride
                     ? lang === 'hi'
                       ? `मैनुअल ओवरराइड (${myRestaurant.scheduleStatus.manualOverride.toUpperCase()})`
@@ -890,39 +938,39 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               </div>
             </div>
 
-            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
-              <div className="text-[11px] font-bold text-[#666666]">
+            <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi' ? 'खुलने का समय (Opening Time)' : 'Opening Time (IST)'}
               </div>
-              <div className="font-display font-extrabold text-base text-[#092C68]">
+              <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                 {formatHHMM12h(myRestaurant.openTime, lang)}
               </div>
             </div>
 
-            <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3.5 space-y-1">
-              <div className="text-[11px] font-bold text-[#666666]">
+            <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5 space-y-1">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi' ? 'बंद होने का समय (Closing Time)' : 'Closing Time (IST)'}
               </div>
-              <div className="font-display font-extrabold text-base text-[#092C68]">
+              <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                 {formatHHMM12h(myRestaurant.closeTime, lang)}
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#FCFDFC] border border-[#EADFCB] px-3.5 py-3 text-xs space-y-1">
-            <div className="font-bold text-[#092C68] flex items-center gap-1.5">
+          <div className="rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] px-3.5 py-3 text-xs space-y-1">
+            <div className="font-bold text-[#092558] dark:text-white flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#FF8500] shrink-0" />
               <span>{lang === 'hi' ? 'अगली निर्धारित क्रिया:' : 'Next Scheduled Action:'}</span>
             </div>
-            <p className="text-[#444444] font-semibold tabular-nums">
+            <p className="text-slate-600 dark:text-[#94A3B8] font-semibold tabular-nums">
               {lang === 'hi'
                 ? myRestaurant.scheduleStatus.nextActionHi
                 : myRestaurant.scheduleStatus.nextActionEn}
             </p>
           </div>
 
-          <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-xs font-semibold text-amber-900">
-            <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-2xl bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] px-3.5 py-3 text-xs font-semibold text-amber-900 dark:text-amber-300">
+            <Lock className="w-4 h-4 text-amber-700 dark:text-[#D4A44A] shrink-0 mt-0.5" />
             <span>
               {lang === 'hi'
                 ? 'रेस्टोरेंट खुलने व बंद होने का समय और मैनुअल स्थिति बदलाव केवल नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित किए जाते हैं। समय में बदलाव के लिए कृपया सुपर एडमिन से संपर्क करें।'
@@ -935,12 +983,12 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       {/* 1B. MY SUBSCRIPTION (STRICTLY READ-ONLY FOR RESTAURANT OWNERS) */}
       {tab === 'subscription' && (
         <div className="space-y-5">
-          <div className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EADFCB]">
+          <div className="bg-white dark:bg-[#131C2E] border-2 border-[#EADFCB] dark:border-[#63502A] rounded-[20px] p-4 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EAE4D8] dark:border-[#22304A]">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Crown className="w-5 h-5 text-[#FF8500]" />
-                  <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092C68]">
+                  <h4 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white">
                     {myRestaurantSubscription
                       ? lang === 'hi'
                         ? myRestaurantSubscription.planNameHi || myRestaurantSubscription.planName
@@ -951,18 +999,18 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   </h4>
                   {subStatusChip(effSubStatus)}
                   {trialAlreadyUsed ? (
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#182235] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#22304A] text-[10px] font-bold inline-flex items-center gap-1">
                       <Lock className="w-3 h-3" />
                       {lang === 'hi' ? 'फ्री ट्रायल प्रयुक्त' : 'Free Trial Used'}
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 text-[10px] font-bold inline-flex items-center gap-1">
                       <Gift className="w-3 h-3" />
                       {lang === 'hi' ? 'एक-बार फ्री ट्रायल पात्र' : 'Free Trial Eligible'}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#666666] mt-1">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-1">
                   {lang === 'hi'
                     ? 'सदस्यता प्लान, नवीनीकरण और स्लॉट सीमा नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित की जाती है।'
                     : 'Your plan, billing, and sponsored product limits are managed by NagriMart Super Admin.'}
@@ -974,7 +1022,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   href={waContactHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 shrink-0"
+                  className="px-4 py-2.5 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 shrink-0"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>
@@ -987,53 +1035,53 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             {myRestaurantSubscription ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'वर्तमान प्लान' : 'Plan'}
                     </div>
-                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                    <div className="font-display font-extrabold text-sm text-[#092558] dark:text-white mt-0.5">
                       {myRestaurantSubscription.planName}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'प्रारंभ तिथि' : 'Start Date'}
                     </div>
-                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                    <div className="font-display font-extrabold text-sm text-[#092558] dark:text-white mt-0.5">
                       {new Date(myRestaurantSubscription.startAtMs).toLocaleDateString()}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'समाप्ति तिथि' : 'Expiry Date'}
                     </div>
-                    <div className="font-display font-extrabold text-sm text-[#092C68] mt-0.5">
+                    <div className="font-display font-extrabold text-sm text-[#092558] dark:text-white mt-0.5">
                       {new Date(myRestaurantSubscription.expiresAtMs).toLocaleDateString()}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'शेष दिन' : 'Remaining Days'}
                     </div>
-                    <div className="font-display font-extrabold text-lg text-emerald-700 mt-0.5">
+                    <div className="font-display font-extrabold text-lg text-emerald-700 dark:text-emerald-400 mt-0.5">
                       {effSubStatus === 'active' ? `${remainingDays}d` : '0d'}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'अनुमत / प्रयुक्त स्लॉट' : 'Used / Allowed Slots'}
                     </div>
-                    <div className="font-display font-extrabold text-lg text-[#092C68] mt-0.5">
+                    <div className="font-display font-extrabold text-lg text-[#092558] dark:text-white mt-0.5">
                       {usedSlotCount} / {allowedSlots}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3">
-                    <div className="text-[11px] font-bold text-[#666666]">
+                  <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'उपलब्ध स्लॉट' : 'Available Slots'}
                     </div>
                     <div className="font-display font-extrabold text-lg text-[#FF8500] mt-0.5">
@@ -1042,22 +1090,22 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   </div>
                 </div>
 
-                <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-4 space-y-2.5">
+                <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-xs font-display font-extrabold text-[#092C68] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <div className="text-xs font-display font-extrabold text-[#092558] dark:text-white flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       <span>
                         {lang === 'hi' ? 'आपके प्लान में शामिल सुविधाएँ (View Only)' : 'Features Included in Your Plan (View Only)'}
                       </span>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#EADFCB] text-[10px] font-bold text-[#666666] inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-bold text-slate-600 dark:text-[#94A3B8] inline-flex items-center gap-1">
                       <Lock className="w-3 h-3" />
                       {lang === 'hi' ? 'सुपर एडमिन द्वारा प्रबंधित' : 'Managed by Super Admin'}
                     </span>
                   </div>
-                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-[#444444]">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-700 dark:text-slate-300">
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {lang === 'hi'
                           ? `${myRestaurantSubscription.allowedSlots} प्रायोजित उत्पाद स्लॉट शामिल`
@@ -1065,7 +1113,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       </span>
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {lang === 'hi'
                           ? `${myRestaurantSubscription.durationDays} दिन की सक्रिय अवधि`
@@ -1073,7 +1121,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       </span>
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {lang === 'hi'
                           ? 'Featured Products व Top of Food में प्रायोजित स्थान'
@@ -1081,7 +1129,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       </span>
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {matchedPlanDetails
                           ? lang === 'hi'
@@ -1093,7 +1141,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       </span>
                     </li>
                   </ul>
-                  <p className="text-[11px] text-[#666666]">
+                  <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                     {lang === 'hi'
                       ? 'प्लान बदलने, अपग्रेड करने या प्रायोजित उत्पाद चुनने के लिए नागरी मार्ट सुपर एडमिन से संपर्क करें।'
                       : 'Subscription plans, renewals, and sponsored product selections are managed exclusively by Nagri Mart Super Admin.'}
@@ -1101,13 +1149,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 </div>
               </>
             ) : (
-              <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-4 text-xs text-[#092C68] space-y-1.5">
+              <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-4 text-xs text-[#092558] dark:text-white space-y-1.5">
                 <div className="font-bold">
                   {lang === 'hi'
                     ? 'अभी तक कोई प्रायोजन प्लान सक्रिय नहीं है'
                     : 'No Advertising Plan Active Yet'}
                 </div>
-                <p className="text-[#555555]">
+                <p className="text-slate-600 dark:text-[#94A3B8]">
                   {lang === 'hi'
                     ? 'ग्राहक वेबसाइट पर अपनी डिश प्रमोट करने के लिए कृपया WhatsApp या फ़ोन पर नागरी मार्ट टीम से संपर्क करें।'
                     : 'To promote your dishes on the NagriMart customer storefront, please contact the NagriMart team via WhatsApp or phone. Once confirmed, Super Admin will activate your plan.'}
@@ -1118,14 +1166,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
           {/* Available NagriMart Plans Preview (Read-only Reference) */}
           {activePricingPlans.length > 0 && (
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-3">
               <div>
-                <h4 className="font-display font-extrabold text-sm text-[#092C68]">
+                <h4 className="font-display font-extrabold text-sm text-[#092558] dark:text-white">
                   {lang === 'hi'
                     ? 'नागरी मार्ट उपलब्ध विज्ञापन प्लान (संदर्भ के लिए)'
                     : 'Available NagriMart Subscription Plans'}
                 </h4>
-                <p className="text-xs text-[#666666] mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
                   {lang === 'hi'
                     ? 'प्लान सक्रिय करने या अपग्रेड करने के लिए WhatsApp/फ़ोन द्वारा संपर्क करें (वेबसाइट से सीधे भुगतान नहीं है)।'
                     : 'Contact NagriMart Super Admin via WhatsApp or phone to activate, renew, or upgrade any plan.'}
@@ -1136,17 +1184,17 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 {activePricingPlans.map((plan) => (
                   <div
                     key={plan.planId}
-                    className="rounded-2xl border border-[#EADFCB] bg-[#FFF7E9] p-4 space-y-1.5"
+                    className="rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] p-4 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display font-extrabold text-sm text-[#092C68]">
+                      <span className="font-display font-extrabold text-sm text-[#092558] dark:text-white">
                         {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
                       </span>
                       <span className="font-display font-extrabold text-lg text-[#FF8500] tabular-nums">
                         ₹{plan.price}
                       </span>
                     </div>
-                    <div className="text-xs font-bold text-[#092C68] tabular-nums">
+                    <div className="text-xs font-bold text-[#092558] dark:text-slate-200 tabular-nums">
                       {plan.durationDays} {lang === 'hi' ? 'दिन' : 'Days'} · {plan.productSlots}{' '}
                       {lang === 'hi'
                         ? 'प्रायोजित स्लॉट'
@@ -1155,7 +1203,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                         : 'Sponsored Slots'}
                     </div>
                     {(plan.description || plan.descriptionHi) && (
-                      <p className="text-[11px] text-[#666666]">
+                      <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                         {lang === 'hi'
                           ? plan.descriptionHi || plan.description
                           : plan.description || plan.descriptionHi}
@@ -1168,15 +1216,15 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           )}
 
           {/* Read-only Subscription & Payment History */}
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
-            <h4 className="font-display font-extrabold text-sm text-[#092C68] flex items-center gap-2">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-3">
+            <h4 className="font-display font-extrabold text-sm text-[#092558] dark:text-white flex items-center gap-2">
               <History className="w-4 h-4 text-[#FF8500]" />
               <span>
                 {lang === 'hi' ? 'मेरा सदस्यता और भुगतान इतिहास' : 'My Subscription & Payment History'}
               </span>
             </h4>
             {subscriptionHistory.length === 0 ? (
-              <p className="text-xs text-[#666666] py-3">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] py-3">
                 {lang === 'hi'
                   ? 'अभी तक कोई सदस्यता इतिहास दर्ज नहीं है।'
                   : 'No subscription history records yet.'}
@@ -1186,26 +1234,26 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 {subscriptionHistory.map((h) => (
                   <div
                     key={h.historyId}
-                    className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2 py-0.5 rounded bg-white border border-[#EADFCB] text-[10px] font-extrabold uppercase text-[#092C68]">
+                        <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-extrabold uppercase text-[#092558] dark:text-slate-200">
                           {h.action.replace('_', ' ')}
                         </span>
-                        <strong className="text-[#092C68]">{h.planName}</strong>
-                        <span className="text-[#666666] tabular-nums">
+                        <strong className="text-[#092558] dark:text-white">{h.planName}</strong>
+                        <span className="text-slate-600 dark:text-[#94A3B8] tabular-nums">
                           ({h.allowedSlots} slots · {h.durationDays}d)
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#555555] tabular-nums">
+                      <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
                         <Calendar className="w-3 h-3 inline mr-1" />
                         {new Date(h.startAtMs).toLocaleDateString()} →{' '}
                         {new Date(h.expiresAtMs).toLocaleDateString()}
                         {h.transactionId ? ` · Ref #${h.transactionId}` : ''}
                       </div>
                     </div>
-                    <div className="font-display font-extrabold text-emerald-700 tabular-nums shrink-0">
+                    <div className="font-display font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
                       ₹{h.paymentAmount} ({h.paymentMethod})
                     </div>
                   </div>
@@ -1230,13 +1278,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       {tab === 'profile' && (
         <form
           onSubmit={handleSaveProfile}
-          className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-6 space-y-4 max-w-3xl"
+          className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-6 space-y-4 max-w-3xl"
         >
           <div>
-            <h4 className="font-display font-extrabold text-base text-[#092C68]">
+            <h4 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
               {lang === 'hi' ? 'रेस्टोरेंट प्रोफ़ाइल सेटिंग्स' : 'Restaurant Profile'}
             </h4>
-            <p className="text-xs text-[#666666] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
               {lang === 'hi'
                 ? 'अपने रेस्टोरेंट का नाम, विवरण, संपर्क जानकारी, लोगो और कवर फ़ोटो अपडेट करें।'
                 : 'Update your restaurant display name, description, phone, address, logo, and cover image.'}
@@ -1245,7 +1293,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'रेस्टोरेंट नाम (English) *' : 'Restaurant Name (English) *'}
               </label>
               <input
@@ -1254,11 +1302,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 maxLength={100}
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'हिन्दी नाम (वैकल्पिक)' : 'Hindi Name (Optional)'}
               </label>
               <input
@@ -1266,11 +1314,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 maxLength={100}
                 value={profileNameHi}
                 onChange={(e) => setProfileNameHi(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'फ़ोन नंबर' : 'Contact Phone'}
               </label>
               <input
@@ -1279,11 +1327,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 value={profilePhone}
                 onChange={(e) => setProfilePhone(e.target.value)}
                 placeholder="+91 ..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'पता / लोकेशन' : 'Address'}
               </label>
               <input
@@ -1292,13 +1340,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 value={profileAddress}
                 onChange={(e) => setProfileAddress(e.target.value)}
                 placeholder="Nagri Market..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'विवरण (Description)' : 'Description'}
             </label>
             <textarea
@@ -1311,7 +1359,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   ? 'आपके रेस्टोरेंट की विशेषता, व्यंजन आदि...'
                   : 'Cuisines, specialties, or timing notes...'
               }
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             />
           </div>
 
@@ -1344,8 +1392,8 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <p
               className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
                 profileFeedback.type === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
               }`}
             >
               {profileFeedback.text}
@@ -1356,7 +1404,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             <button
               type="submit"
               disabled={savingProfile}
-              className="px-5 py-2.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white font-display font-bold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              className="px-5 py-2.5 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white font-display font-bold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
               <span>
@@ -1376,9 +1424,9 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       {/* 5. RESTAURANT ORDERS (ONLY IF ENABLED BY SUPER ADMIN) */}
       {tab === 'orders' && ownerCanViewOrders && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
             <div className="relative sm:col-span-7">
-              <Search className="w-4 h-4 text-[#666666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-500 dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={orderSearch}
@@ -1388,7 +1436,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                     ? 'ग्राहक, फ़ोन या डिश खोजें...'
                     : 'Search customer, phone, or dish...'
                 }
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full pl-9 pr-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
               />
             </div>
             <div className="sm:col-span-5">
@@ -1397,7 +1445,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 onChange={(e) =>
                   setOrderStatusFilter(e.target.value as 'all' | OrderLifecycleStatus)
                 }
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
               >
                 <option value="all">
                   {lang === 'hi' ? 'सभी ऑर्डर' : 'All Orders'} ({orders.length})
@@ -1412,17 +1460,17 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
           </div>
 
           {orderErr && (
-            <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+            <p className="text-xs font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800/60 rounded-xl px-3 py-2">
               {orderErr}
             </p>
           )}
 
           {ordersLoading ? (
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center text-sm text-[#666666]">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center text-sm text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi' ? 'ऑर्डर लोड हो रहे हैं...' : 'Loading restaurant orders...'}
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center text-sm text-[#666666]">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center text-sm text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? 'आपके रेस्टोरेंट के लिए कोई ऑर्डर नहीं मिला।'
                 : 'No orders found for your restaurant yet.'}
@@ -1434,15 +1482,15 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 return (
                   <div
                     key={o.id}
-                    className="bg-white border border-[#EADFCB] rounded-2xl p-4 space-y-2.5"
+                    className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 space-y-2.5"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <div className="font-display font-bold text-sm text-[#092C68]">
+                        <div className="font-display font-bold text-sm text-[#092558] dark:text-white">
                           {o.customerName}{' '}
-                          <span className="font-normal text-xs text-[#666666]">{o.phone}</span>
+                          <span className="font-normal text-xs text-slate-600 dark:text-[#94A3B8]">{o.phone}</span>
                         </div>
-                        <div className="text-xs text-[#666666]">
+                        <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
                           {o.address}
                           {o.createdAtText ? ` · ${o.createdAtText}` : ''}
                         </div>
@@ -1461,7 +1509,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                               e.target.value as OrderLifecycleStatus
                             )
                           }
-                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none disabled:opacity-60"
+                          className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none disabled:opacity-60"
                         >
                           <option value="sent_to_whatsapp">Sent to WhatsApp</option>
                           <option value="confirmed">Confirmed</option>
@@ -1472,12 +1520,12 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                       </div>
                     </div>
 
-                    <div className="text-xs text-[#444444] bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-2.5">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-xl p-2.5">
                       {o.itemsSummary}
                     </div>
 
                     {!isSingleRestOrder && (
-                      <div className="text-[11px] font-semibold text-[#666666]">
+                      <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8]">
                         {lang === 'hi'
                           ? 'मल्टी-स्टोर ऑर्डर — स्टेटस केवल सुपर एडमिन द्वारा बदला जा सकता है।'
                           : 'Multi-store order — overall status controlled by Super Admin.'}
@@ -1495,14 +1543,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       {tab === 'sponsorships' && (
         <div className="space-y-5">
           {/* Mandatory Super Admin Notice */}
-          <div className="bg-[#FFF7E9] border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[#F7E8CC] dark:bg-[#1A1916] border-2 border-[#EADFCB] dark:border-[#63502A] rounded-[20px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <Lock className="w-5 h-5 text-[#FF8500] shrink-0 mt-0.5" />
+              <Lock className="w-5 h-5 text-[#D97706] dark:text-[#D4A44A] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-display font-extrabold text-sm text-[#092C68]">
+                <div className="font-display font-extrabold text-sm text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'मेरे प्रायोजित उत्पाद (केवल देखने के लिए)' : 'My Sponsored Products (View Only)'}
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-[#444444]">
+                <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {lang === 'hi'
                     ? 'आपके प्रायोजित उत्पाद नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित किए जाते हैं। किसी भी बदलाव के लिए कृपया सुपर एडमिन से संपर्क करें।'
                     : 'Your sponsored products are managed by Nagri Mart Super Admin. Please contact the Super Admin for any changes.'}
@@ -1515,7 +1563,7 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                 href={waContactHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 shrink-0"
+                className="px-4 py-2 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-display font-bold inline-flex items-center gap-1.5 shrink-0"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>{lang === 'hi' ? 'सुपर एडमिन से संपर्क करें' : 'Contact Super Admin'}</span>
@@ -1525,56 +1573,56 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
 
           {/* Partner Analytics Summary (Read-Only) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-3.5">
-              <div className="text-[11px] font-bold text-[#666666] flex items-center gap-1">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
                 <span>{lang === 'hi' ? 'सक्रिय / लंबित' : 'Active / Pending'}</span>
               </div>
-              <div className="font-display font-extrabold text-xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {partnerMetrics.active} / {partnerMetrics.pending}
               </div>
             </div>
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-3.5">
-              <div className="text-[11px] font-bold text-[#666666] flex items-center gap-1">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] flex items-center gap-1">
                 <Eye className="w-3.5 h-3.5 text-[#1685E8]" />
                 <span>{lang === 'hi' ? 'कुल व्यू (Impressions)' : 'Total Impressions'}</span>
               </div>
-              <div className="font-display font-extrabold text-xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {partnerMetrics.impressions}
               </div>
             </div>
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-3.5">
-              <div className="text-[11px] font-bold text-[#666666] flex items-center gap-1">
-                <MousePointerClick className="w-3.5 h-3.5 text-[#092C68]" />
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] flex items-center gap-1">
+                <MousePointerClick className="w-3.5 h-3.5 text-[#092558] dark:text-sky-400" />
                 <span>{lang === 'hi' ? 'कुल क्लिक' : 'Total Clicks'}</span>
               </div>
-              <div className="font-display font-extrabold text-xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {partnerMetrics.clicks}
               </div>
             </div>
-            <div className="bg-white border border-emerald-200 rounded-2xl p-3.5">
-              <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+            <div className="bg-white dark:bg-[#131C2E] border border-emerald-200 dark:border-emerald-800/60 rounded-[20px] p-3.5">
+              <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>{lang === 'hi' ? 'प्रायोजित ऑर्डर' : 'Sponsored Orders'}</span>
               </div>
-              <div className="font-display font-extrabold text-xl text-emerald-700 tabular-nums mt-1">
+              <div className="font-display font-extrabold text-xl text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
                 {partnerMetrics.orders} (₹{partnerMetrics.revenue})
               </div>
             </div>
           </div>
 
           {/* Read-only Sponsored Products List */}
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#EADFCB]">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A]">
               <div>
-                <h4 className="font-display font-extrabold text-base text-[#092C68] flex items-center gap-2">
+                <h4 className="font-display font-extrabold text-base text-[#092558] dark:text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#FF8500]" />
                   <span>
                     {lang === 'hi' ? 'प्रायोजित उत्पाद सूची' : 'Sponsored Products List'}
                   </span>
                 </h4>
                 {myRestaurantSubscription && (
-                  <p className="text-xs text-[#555555] mt-0.5 tabular-nums">
+                  <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5 tabular-nums">
                     {myRestaurantSubscription.planName} · {subStatusChip(effSubStatus)}{' '}
                     {effSubStatus === 'active'
                       ? `· ${usedSlotCount} / ${allowedSlots} ${
@@ -1584,14 +1632,14 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   </p>
                 )}
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#FFF7E9] border border-[#EADFCB] text-[11px] font-bold text-[#092C68] inline-flex items-center gap-1.5 self-start">
+              <span className="px-3 py-1 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[11px] font-bold text-[#092558] dark:text-slate-200 inline-flex items-center gap-1.5 self-start">
                 <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
                 <span>{lang === 'hi' ? 'केवल देखने के लिए' : 'Read-Only View'}</span>
               </span>
             </div>
 
             {myRestaurantAds.length === 0 ? (
-              <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-2xl p-6 text-center text-xs text-[#666666]">
+              <div className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-6 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
                 {lang === 'hi'
                   ? 'आपके रेस्टोरेंट के लिए अभी कोई प्रायोजित उत्पाद असाइन नहीं है।'
                   : 'No sponsored products are currently assigned to your restaurant.'}
@@ -1628,10 +1676,10 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                   return (
                     <div
                       key={ad.adId}
-                      className="bg-[#FFFDF9] border border-[#EADFCB] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-14 h-14 rounded-xl bg-white border border-[#EADFCB] overflow-hidden shrink-0 flex items-center justify-center">
+                        <div className="w-14 h-14 rounded-xl bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden shrink-0 flex items-center justify-center">
                           {thumb ? (
                             <img
                               src={thumb}
@@ -1647,17 +1695,17 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                           <div className="flex items-center gap-2 flex-wrap">
                             {adStatusChip(effStatus)}
                             {typeof ad.slotIndex === 'number' && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-white text-[11px] font-extrabold tabular-nums">
+                              <span className="px-2 py-0.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-[11px] font-extrabold tabular-nums">
                                 {lang === 'hi' ? `स्लॉट #${ad.slotIndex}` : `Slot #${ad.slotIndex}`}
                               </span>
                             )}
                             {billing && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[11px] font-bold text-[#092C68] tabular-nums">
+                              <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[11px] font-bold text-[#092558] dark:text-slate-200 tabular-nums">
                                 ₹{billing.price} · {billing.paymentStatus.toUpperCase()}
                               </span>
                             )}
                           </div>
-                          <div className="font-display font-bold text-sm text-[#092C68] truncate">
+                          <div className="font-display font-bold text-sm text-[#092558] dark:text-white truncate">
                             {lang === 'hi'
                               ? ad.itemNameHi || ad.itemName || ad.bannerHeadline || myRestaurant.name
                               : ad.itemName || ad.bannerHeadline || myRestaurant.name}
@@ -1666,13 +1714,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                             {placements.map((p) => (
                               <span
                                 key={p}
-                                className="px-2 py-0.5 rounded-md bg-[#EBF5FF] text-[#092C68] text-[10px] font-bold"
+                                className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-[#092558] dark:text-blue-300 text-[10px] font-bold"
                               >
                                 {placementLabelText(p)}
                               </span>
                             ))}
                           </div>
-                          <div className="text-[11px] text-[#666666] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                          <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
                             {ad.startAtMs > 0 && (
                               <span>
                                 <Calendar className="w-3 h-3 inline mr-1" />
@@ -1689,21 +1737,21 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
                             <span>· {ad.durationDays}d</span>
                           </div>
                           {ad.rejectionReason && effStatus === 'rejected' && (
-                            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1">
+                            <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800/60 rounded-lg px-2.5 py-1">
                               {ad.rejectionReason}
                             </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 bg-[#FFF7E9] border border-[#EADFCB] rounded-xl px-3 py-2 text-[11px] tabular-nums shrink-0 self-start sm:self-center">
+                      <div className="flex items-center gap-3 bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-full px-3.5 py-2 text-[11px] text-[#092558] dark:text-slate-200 tabular-nums shrink-0 self-start sm:self-center">
                         <span>
                           <b>{metrics?.impressions ?? 0}</b> {lang === 'hi' ? 'व्यू' : 'views'}
                         </span>
                         <span>
                           <b>{metrics?.clicks ?? 0}</b> {lang === 'hi' ? 'क्लिक' : 'clicks'}
                         </span>
-                        <span className="text-emerald-700">
+                        <span className="text-emerald-700 dark:text-emerald-400">
                           <b>{metrics?.ordersCount ?? 0}</b> {lang === 'hi' ? 'ऑर्डर' : 'orders'}
                         </span>
                       </div>
@@ -1719,13 +1767,13 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       {/* 7. STORE OFFERS ASSIGNED BY SUPER ADMIN (STRICTLY READ-ONLY) */}
       {tab === 'offers' && (
         <div className="space-y-3">
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-3 text-xs text-[#092C68]">
+          <div className="bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] rounded-2xl p-3 text-xs text-[#092558] dark:text-amber-300">
             {lang === 'hi'
               ? 'यह ऑफ़र नागरी मार्ट सुपर एडमिन द्वारा प्रबंधित हैं (केवल देखने के लिए)।'
               : 'These promotional offers are managed centrally by NagriMart Super Admin (read-only view).'}
           </div>
           {applicableStoreOffers.length === 0 ? (
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-6 text-center text-xs text-[#666666]">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-6 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
                 ? 'आपके रेस्टोरेंट पर अभी कोई स्टोर ऑफ़र लागू नहीं है।'
                 : 'No Super Admin offers currently target your restaurant.'}
@@ -1736,40 +1784,40 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
               return (
                 <div
                   key={offer.offerId}
-                  className="bg-white border border-[#EADFCB] rounded-2xl p-4 space-y-1.5"
+                  className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 space-y-1.5"
                 >
                   <div className="flex items-center gap-2 flex-wrap">
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                         eff === 'active'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-700'
+                          ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-slate-100 dark:bg-[#182235] text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       {eff.toUpperCase()}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-white text-[11px] font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-[11px] font-bold">
                       {offer.discountType === 'percentage'
                         ? `${offer.discountValue}% OFF`
                         : `₹${offer.discountValue} OFF`}
                     </span>
                     {offer.couponCode && (
-                      <span className="px-2 py-0.5 rounded-md border border-dashed border-[#FF8500] text-[#FF8500] text-[11px] font-extrabold">
+                      <span className="px-2.5 py-0.5 rounded-full border border-dashed border-[#FF8500] text-[#FF8500] text-[11px] font-extrabold">
                         {offer.couponCode}
                       </span>
                     )}
                   </div>
-                  <div className="font-display font-bold text-sm text-[#092C68]">
+                  <div className="font-display font-bold text-sm text-[#092558] dark:text-white">
                     {lang === 'hi' ? offer.titleHi || offer.title : offer.title}
                   </div>
                   {(offer.description || offer.descriptionHi) && (
-                    <p className="text-xs text-[#666666]">
+                    <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                       {lang === 'hi'
                         ? offer.descriptionHi || offer.description
                         : offer.description || offer.descriptionHi}
                     </p>
                   )}
-                  <div className="text-[11px] text-[#666666] tabular-nums">
+                  <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
                     {lang === 'hi' ? 'न्यूनतम ऑर्डर:' : 'Min order:'} ₹{offer.minOrderAmount} ·{' '}
                     {lang === 'hi' ? 'समाप्ति:' : 'Expires:'}{' '}
                     {new Date(offer.expiresAtMs).toLocaleDateString()} ·{' '}

@@ -10,11 +10,11 @@ import {
   Plus,
   Trash2,
   Utensils,
-  X,
   XCircle,
 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
 import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
+import { ContextualEditPopover } from './ContextualEditPopover';
 import { ImageUploadField } from './ImageUploadField';
 import { RestaurantTimingsSection } from './RestaurantTimingsSection';
 
@@ -54,13 +54,24 @@ export function AdminRestaurantManager({
   } = useStoreConfig();
 
   const [formState, setFormState] = useState<RestaurantFormState | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<LiveRestaurant | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const openAddForm = () => {
+  const closeForm = () => {
+    setFormState(null);
+    setAnchorEl(null);
+    setFormError(null);
+  };
+
+  const openAddForm = (e?: React.MouseEvent<HTMLButtonElement>) => {
     setFeedback(null);
+    setFormError(null);
+    setConfirmDelete(null);
+    setAnchorEl(e?.currentTarget || null);
     setFormState({
       isCustom: true,
       name: '',
@@ -78,8 +89,12 @@ export function AdminRestaurantManager({
     });
   };
 
-  const openEditForm = (r: LiveRestaurant) => {
+  const openEditForm = (r: LiveRestaurant, e?: React.MouseEvent<HTMLButtonElement>) => {
     setFeedback(null);
+    setFormError(null);
+    setConfirmDelete(null);
+    const cardEl = (e?.currentTarget.closest('[data-admin-card]') as HTMLElement | null) || e?.currentTarget || null;
+    setAnchorEl(cardEl);
     setFormState({
       restaurantId: r.id,
       isCustom: r.isCustom,
@@ -102,11 +117,12 @@ export function AdminRestaurantManager({
     e.preventDefault();
     if (!formState || !isSuperAdmin) return;
     if (!formState.name.trim()) {
-      setFeedback({ type: 'err', text: lang === 'hi' ? 'रेस्टोरेंट का नाम आवश्यक है।' : 'Restaurant name is required.' });
+      setFormError(lang === 'hi' ? 'रेस्टोरेंट का नाम आवश्यक है।' : 'Restaurant name is required.');
       return;
     }
 
     setSaving(true);
+    setFormError(null);
     setFeedback(null);
     try {
       await upsertRestaurant({
@@ -135,12 +151,9 @@ export function AdminRestaurantManager({
           ? `नया रेस्टोरेंट "${formState.name}" जुड़ गया ✓`
           : `Added restaurant "${formState.name}" ✓`,
       });
-      setFormState(null);
+      closeForm();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save restaurant.',
-      });
+      setFormError(err instanceof Error ? err.message : 'Failed to save restaurant.');
     } finally {
       setSaving(false);
     }
@@ -188,17 +201,17 @@ export function AdminRestaurantManager({
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirmDelete || !isSuperAdmin) return;
-    setBusyId(confirmDelete.id);
+  const handleDelete = async (target: LiveRestaurant) => {
+    if (!isSuperAdmin) return;
+    setBusyId(target.id);
     setFeedback(null);
     try {
-      await deleteRestaurant(confirmDelete.id, confirmDelete.isCustom);
+      await deleteRestaurant(target.id, target.isCustom);
       setFeedback({
         type: 'ok',
         text: lang === 'hi'
-          ? `"${confirmDelete.name}" हटा दिया गया ✓`
-          : `Deleted "${confirmDelete.name}" ✓`,
+          ? `"${target.name}" हटा दिया गया ✓`
+          : `Deleted "${target.name}" ✓`,
       });
       setConfirmDelete(null);
     } catch (err) {
@@ -215,12 +228,12 @@ export function AdminRestaurantManager({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68]">
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white">
             {lang === 'hi'
               ? `रेस्टोरेंट प्रबंधन (${allRestaurants.length})`
               : `Restaurant Management (${allRestaurants.length})`}
           </h3>
-          <p className="text-xs text-[#666666]">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
             {lang === 'hi'
               ? 'नए रेस्टोरेंट जोड़ें, लोगो/कवर इमेज बदलें, और खोलने/बंद करने की स्थिति नियंत्रित करें।'
               : 'Add restaurants, edit logos & cover photos, toggle open/closed status, or manage their food menus.'}
@@ -230,8 +243,8 @@ export function AdminRestaurantManager({
         {isSuperAdmin && (
           <button
             type="button"
-            onClick={openAddForm}
-            className="px-4 py-2.5 rounded-2xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            onClick={(e) => openAddForm(e)}
+            className="px-5 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>{lang === 'hi' ? 'नया रेस्टोरेंट जोड़ें' : 'Add New Restaurant'}</span>
@@ -248,247 +261,226 @@ export function AdminRestaurantManager({
 
       {feedback && (
         <p
-          className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
+          className={`text-xs font-semibold px-3.5 py-2.5 rounded-2xl border ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
+              ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-800 dark:text-red-300'
           }`}
         >
           {feedback.text}
         </p>
       )}
 
-      {formState && isSuperAdmin && (
-        <form
-          onSubmit={handleSave}
-          className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-4 shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <h4 className="font-display font-extrabold text-base text-[#092C68]">
-              {formState.restaurantId
-                ? lang === 'hi'
-                  ? 'रेस्टोरेंट संपादित करें'
-                  : 'Edit Restaurant'
-                : lang === 'hi'
-                ? 'नया रेस्टोरेंट जोड़ें'
-                : 'Create Restaurant'}
-            </h4>
-            <button
-              type="button"
-              onClick={() => setFormState(null)}
-              className="p-1.5 rounded-lg text-[#666666] hover:bg-[#FFF7E9] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      <ContextualEditPopover
+        isOpen={Boolean(formState && isSuperAdmin)}
+        anchorEl={anchorEl}
+        widthPx={640}
+        onClose={closeForm}
+        title={
+          formState?.restaurantId
+            ? lang === 'hi'
+              ? 'रेस्टोरेंट संपादित करें'
+              : 'Edit Restaurant'
+            : lang === 'hi'
+            ? 'नया रेस्टोरेंट जोड़ें'
+            : 'Create Restaurant'
+        }
+      >
+        {formState && (
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'रेस्टोरेंट नाम (English) *' : 'Restaurant Name (English) *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={formState.name}
+                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                  placeholder="e.g., Spice Corner"
+                  className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                />
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'हिन्दी नाम (वैकल्पिक)' : 'Hindi Name (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={formState.nameHi}
+                  onChange={(e) => setFormState({ ...formState, nameHi: e.target.value })}
+                  placeholder="स्पाइस कॉर्नर"
+                  className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'संपर्क फ़ोन / WhatsApp' : 'Contact Phone (Optional)'}
+                </label>
+                <input
+                  type="tel"
+                  maxLength={25}
+                  value={formState.phone}
+                  onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
+                  placeholder="+91 98..."
+                  className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                  {lang === 'hi' ? 'क्रम संख्या (Sort Order)' : 'Display Order'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000}
+                  value={formState.sortOrder}
+                  onChange={(e) => setFormState({ ...formState, sortOrder: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'रेस्टोरेंट नाम (English) *' : 'Restaurant Name (English) *'}
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                {lang === 'hi' ? 'पता / लोकेशन' : 'Address / Location (Optional)'}
               </label>
               <input
                 type="text"
-                required
-                maxLength={100}
-                value={formState.name}
-                onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                placeholder="e.g., Spice Corner"
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+                maxLength={200}
+                value={formState.address}
+                onChange={(e) => setFormState({ ...formState, address: e.target.value })}
+                placeholder="Main Market, Nagri"
+                className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'हिन्दी नाम (वैकल्पिक)' : 'Hindi Name (Optional)'}
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                {lang === 'hi' ? 'विवरण / व्यंजन प्रकार' : 'Description / Cuisine Summary'}
               </label>
-              <input
-                type="text"
-                maxLength={100}
-                value={formState.nameHi}
-                onChange={(e) => setFormState({ ...formState, nameHi: e.target.value })}
-                placeholder="स्पाइस कॉर्नर"
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+              <textarea
+                rows={2}
+                maxLength={300}
+                value={formState.description}
+                onChange={(e) => setFormState({ ...formState, description: e.target.value })}
+                placeholder="Pure Veg Family Restaurant · Chinese, North Indian, Pizza..."
+                className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'संपर्क फ़ोन / WhatsApp' : 'Contact Phone (Optional)'}
-              </label>
-              <input
-                type="tel"
-                maxLength={25}
-                value={formState.phone}
-                onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
-                placeholder="+91 98..."
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <ImageUploadField
+                lang={lang}
+                label={lang === 'hi' ? 'रेस्टोरेंट लोगो (Logo)' : 'Restaurant Logo'}
+                folder="restaurants"
+                entityKey={`${formState.restaurantId || formState.name || 'rest'}_logo`}
+                value={formState.logoUrl}
+                onChange={(url) =>
+                  setFormState({ ...formState, logoUrl: url, logoChanged: true })
+                }
+                maxDimension={512}
+              />
+
+              <ImageUploadField
+                lang={lang}
+                label={lang === 'hi' ? 'कवर इमेज (Cover Photo)' : 'Cover Image (Optional)'}
+                folder="restaurants"
+                entityKey={`${formState.restaurantId || formState.name || 'rest'}_cover`}
+                value={formState.coverImageUrl}
+                onChange={(url) =>
+                  setFormState({ ...formState, coverImageUrl: url, coverChanged: true })
+                }
+                maxDimension={900}
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
-                {lang === 'hi' ? 'क्रम संख्या (Sort Order)' : 'Display Order'}
+            <div className="flex flex-wrap items-center gap-5">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formState.isOpen}
+                  onChange={(e) => setFormState({ ...formState, isOpen: e.target.checked })}
+                  className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
+                />
+                <span>{lang === 'hi' ? 'अभी खुला है (Open for Orders)' : 'Currently Open for Orders'}</span>
               </label>
-              <input
-                type="number"
-                min={0}
-                max={1000}
-                value={formState.sortOrder}
-                onChange={(e) => setFormState({ ...formState, sortOrder: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-              />
+
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formState.enabled}
+                  onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
+                  className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
+                />
+                <span>{lang === 'hi' ? 'वेबसाइट पर दिखाएँ (Enabled)' : 'Visible on Website (Enabled)'}</span>
+              </label>
             </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
-              {lang === 'hi' ? 'पता / लोकेशन' : 'Address / Location (Optional)'}
-            </label>
-            <input
-              type="text"
-              maxLength={200}
-              value={formState.address}
-              onChange={(e) => setFormState({ ...formState, address: e.target.value })}
-              placeholder="Main Market, Nagri"
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-            />
-          </div>
+            {formError && (
+              <p className="text-xs font-semibold px-3 py-2 rounded-2xl border bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-800 dark:text-red-300">
+                {formError}
+              </p>
+            )}
 
-          <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
-              {lang === 'hi' ? 'विवरण / व्यंजन प्रकार' : 'Description / Cuisine Summary'}
-            </label>
-            <textarea
-              rows={2}
-              maxLength={300}
-              value={formState.description}
-              onChange={(e) => setFormState({ ...formState, description: e.target.value })}
-              placeholder="Pure Veg Family Restaurant · Chinese, North Indian, Pizza..."
-              className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
-            />
-          </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
+              <button
+                type="button"
+                onClick={closeForm}
+                className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-slate-600 dark:text-[#94A3B8] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] cursor-pointer"
+              >
+                {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving
+                  ? lang === 'hi'
+                    ? 'सेव हो रहा है...'
+                    : 'Saving...'
+                  : lang === 'hi'
+                  ? 'रेस्टोरेंट सेव करें'
+                  : 'Save Restaurant'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ContextualEditPopover>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ImageUploadField
-              lang={lang}
-              label={lang === 'hi' ? 'रेस्टोरेंट लोगो (Logo)' : 'Restaurant Logo'}
-              folder="restaurants"
-              entityKey={`${formState.restaurantId || formState.name || 'rest'}_logo`}
-              value={formState.logoUrl}
-              onChange={(url) =>
-                setFormState({ ...formState, logoUrl: url, logoChanged: true })
-              }
-              maxDimension={512}
-            />
-
-            <ImageUploadField
-              lang={lang}
-              label={lang === 'hi' ? 'कवर इमेज (Cover Photo)' : 'Cover Image (Optional)'}
-              folder="restaurants"
-              entityKey={`${formState.restaurantId || formState.name || 'rest'}_cover`}
-              value={formState.coverImageUrl}
-              onChange={(url) =>
-                setFormState({ ...formState, coverImageUrl: url, coverChanged: true })
-              }
-              maxDimension={900}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-5">
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formState.isOpen}
-                onChange={(e) => setFormState({ ...formState, isOpen: e.target.checked })}
-                className="w-4 h-4 accent-[#092C68]"
-              />
-              <span>{lang === 'hi' ? 'अभी खुला है (Open for Orders)' : 'Currently Open for Orders'}</span>
-            </label>
-
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formState.enabled}
-                onChange={(e) => setFormState({ ...formState, enabled: e.target.checked })}
-                className="w-4 h-4 accent-[#092C68]"
-              />
-              <span>{lang === 'hi' ? 'वेबसाइट पर दिखाएँ (Enabled)' : 'Visible on Website (Enabled)'}</span>
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setFormState(null)}
-              className="px-4 py-2 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold text-[#666666] cursor-pointer"
-            >
-              {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-            >
-              {saving
-                ? lang === 'hi'
-                  ? 'सेव हो रहा है...'
-                  : 'Saving...'
-                : lang === 'hi'
-                ? 'रेस्टोरेंट सेव करें'
-                : 'Save Restaurant'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {confirmDelete && (
-        <div className="bg-red-50 border-2 border-red-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs sm:text-sm text-red-900">
-            <span className="font-bold">
-              {lang === 'hi' ? 'रेस्टोरेंट हटाने की पुष्टि करें: ' : 'Confirm Delete Restaurant: '}
-            </span>
-            <span>"{confirmDelete.name}"</span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(null)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-bold text-[#092C68] cursor-pointer"
-            >
-              {lang === 'hi' ? 'नहीं' : 'Cancel'}
-            </button>
-            <button
-              type="button"
-              disabled={busyId === confirmDelete.id}
-              onClick={() => void handleDelete()}
-              className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-            >
-              {lang === 'hi' ? 'हाँ, हटाएँ' : 'Yes, Delete'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
         {allRestaurants.map((r) => {
           const isBusy = busyId === r.id;
+          const isEditing = formState?.restaurantId === r.id;
+          const isConfirmingDelete = confirmDelete?.id === r.id;
           return (
             <div
               key={r.id}
-              className={`bg-white border rounded-2xl overflow-hidden transition-colors ${
-                !r.enabled
-                  ? 'border-slate-300 opacity-80'
+              data-admin-card="restaurant"
+              className={`border rounded-[20px] overflow-hidden transition-colors ${
+                isEditing
+                  ? 'border-[#092558] dark:border-[#D4A44A] ring-2 ring-[#092558]/20 dark:ring-[#D4A44A]/30 bg-[#FAF6EF] dark:bg-[#182235] shadow-sm'
+                  : !r.enabled
+                  ? 'bg-white dark:bg-[#131C2E] border-slate-300 dark:border-slate-700 opacity-80'
                   : r.isOpen
-                  ? 'border-[#EADFCB]'
-                  : 'border-amber-300'
+                  ? 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A]'
+                  : 'bg-white dark:bg-[#131C2E] border-amber-300 dark:border-amber-700/60'
               }`}
             >
               {r.coverImageUrl && (
-                <div className="w-full h-28 bg-[#FFF7E9] border-b border-[#EADFCB] overflow-hidden">
+                <div className="w-full h-28 bg-[#FAF6EF] dark:bg-[#0C1322] border-b border-[#EAE4D8] dark:border-[#22304A] overflow-hidden">
                   <img
                     src={r.coverImageUrl}
                     alt={r.name}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
@@ -502,30 +494,32 @@ export function AdminRestaurantManager({
                       <img
                         src={r.logo}
                         alt={r.name}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
-                        className="w-14 h-14 rounded-full object-contain bg-white border border-[#EADFCB] shrink-0"
+                        className="w-14 h-14 rounded-full object-contain bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] shrink-0"
                       />
                     ) : (
-                      <div className="w-14 h-14 rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] flex items-center justify-center shrink-0">
+                      <div className="w-14 h-14 rounded-full bg-[#FAF6EF] dark:bg-[#182235] text-[#FF8500] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center shrink-0">
                         <Utensils className="w-6 h-6" />
                       </div>
                     )}
 
                     <div className="min-w-0">
-                      <div className="font-display font-extrabold text-base text-[#092C68] truncate">
+                      <div className="font-display font-extrabold text-base text-[#092558] dark:text-white truncate">
                         {lang === 'hi' ? r.nameHi || r.name : r.name}
                       </div>
-                      <div className="text-xs text-[#666666] mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
+                      <div className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
                         <span>
                           {r.allMenu.length} {lang === 'hi' ? 'डिशेज़' : 'food items'}
                         </span>
                         {!r.enabled && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]">
                             Disabled
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-semibold text-[#092C68] mt-1 inline-flex items-center gap-1 flex-wrap tabular-nums">
+                      <div className="text-[11px] font-semibold text-[#092558] dark:text-slate-200 mt-1 inline-flex items-center gap-1 flex-wrap tabular-nums">
                         <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
                         <span>
                           {lang === 'hi'
@@ -533,7 +527,7 @@ export function AdminRestaurantManager({
                             : r.scheduleStatus.scheduleLabelEn}
                         </span>
                         {r.scheduleStatus.isManualOverride && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[9px] uppercase">
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-extrabold text-[9px] uppercase">
                             {lang === 'hi' ? 'मैनुअल' : 'Override'}
                           </span>
                         )}
@@ -551,7 +545,7 @@ export function AdminRestaurantManager({
                           ? r.scheduleStatus.nextActionHi
                           : r.scheduleStatus.nextActionEn
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50 ${
                         r.isOpen
                           ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                           : 'bg-red-600 hover:bg-red-700 text-white'
@@ -571,10 +565,10 @@ export function AdminRestaurantManager({
                           ? r.scheduleStatus.nextActionHi
                           : r.scheduleStatus.nextActionEn
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 border ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1 shrink-0 border ${
                         r.isOpen
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          : 'bg-red-50 border-red-200 text-red-700'
+                          ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-700 dark:text-red-300'
                       }`}
                     >
                       {r.isOpen ? (
@@ -588,11 +582,11 @@ export function AdminRestaurantManager({
                 </div>
 
                 {r.description && (
-                  <p className="text-xs text-[#555555] line-clamp-2">{r.description}</p>
+                  <p className="text-xs text-slate-600 dark:text-[#94A3B8] line-clamp-2">{r.description}</p>
                 )}
 
                 {(r.phone || r.address) && (
-                  <div className="flex flex-wrap gap-3 text-[11px] text-[#666666]">
+                  <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-[#94A3B8]">
                     {r.phone && (
                       <span className="inline-flex items-center gap-1">
                         <Phone className="w-3 h-3 text-[#FF8500]" />
@@ -601,18 +595,18 @@ export function AdminRestaurantManager({
                     )}
                     {r.address && (
                       <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-[#092C68]" />
+                        <MapPin className="w-3 h-3 text-[#092558] dark:text-[#D4A44A]" />
                         {r.address}
                       </span>
                     )}
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-[#EADFCB] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-[#EAE4D8] dark:border-[#22304A] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onManageFood(r.id)}
-                    className="px-3 py-1.5 rounded-xl bg-[#FFF7E9] hover:bg-[#FFEAD0] text-[#092C68] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Utensils className="w-3.5 h-3.5 text-[#FF8500]" />
                     <span>{lang === 'hi' ? 'मेनू आइटम मैनेज करें' : 'Manage Food Menu'}</span>
@@ -625,29 +619,58 @@ export function AdminRestaurantManager({
                         disabled={isBusy}
                         onClick={() => void handleToggleEnabled(r)}
                         title={r.enabled ? 'Disable (hide)' : 'Enable (show)'}
-                        className="p-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] cursor-pointer"
+                        className="p-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 cursor-pointer"
                       >
                         {r.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                       </button>
                       <button
                         type="button"
-                        onClick={() => openEditForm(r)}
+                        onClick={(e) => openEditForm(r, e)}
                         title="Edit restaurant"
-                        className="p-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] cursor-pointer"
+                        className={`p-1.5 rounded-full border cursor-pointer ${
+                          isEditing
+                            ? 'bg-[#0A2558] dark:bg-[#1B3261] border-[#0A2558] dark:border-[#D4A44A] text-white'
+                            : 'border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200'
+                        }`}
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmDelete(r)}
+                        onClick={() => setConfirmDelete(isConfirmingDelete ? null : r)}
                         title="Delete restaurant"
-                        className="p-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 cursor-pointer"
+                        className="p-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#182235] hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-400 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   )}
                 </div>
+
+                {isConfirmingDelete && isSuperAdmin && (
+                  <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700/50 rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-red-900 dark:text-red-200">
+                      {lang === 'hi' ? `"${r.name}" हटाएँ?` : `Delete "${r.name}"?`}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(null)}
+                        className="px-3 py-1 rounded-full bg-white dark:bg-[#182235] border border-red-200 dark:border-red-700/50 text-[11px] font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
+                      >
+                        {lang === 'hi' ? 'नहीं' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleDelete(r)}
+                        className="px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {lang === 'hi' ? 'हाँ, हटाएँ' : 'Delete'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           );

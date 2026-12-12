@@ -8,6 +8,7 @@ import { AlertTriangle, X } from 'lucide-react';
 import { AuthProvider, LangCode, useAuth } from './contexts/AuthContext';
 import { StoreConfigProvider } from './contexts/StoreConfigContext';
 import { MarketingProvider } from './contexts/MarketingContext';
+import { ThemeProvider } from './contexts/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './components/LoginPage';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
@@ -32,10 +33,12 @@ const AdminDashboardModal = lazy(() =>
 
 function AppChunkFallback() {
   return (
-    <div className="min-h-screen bg-[#fff7ea] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center p-6">
       <div className="text-center">
-        <div className="w-8 h-8 border-2 border-[#0b2a6b] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium text-[#7a6a5a]">Loading Nagri Mart...</p>
+        <div className="w-8 h-8 border-2 border-[#092558] dark:border-[#3B82F6] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className="text-sm font-medium text-[#64748B] dark:text-slate-400">
+          Loading Nagri Mart...
+        </p>
       </div>
     </div>
   );
@@ -316,10 +319,12 @@ function NagriMartApp() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#fff7ea] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center p-6">
         <div className="text-center">
-          <div className="w-8 h-8 border-2 border-[#0b2a6b] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-[#7a6a5a]">Loading Nagri Mart...</p>
+          <div className="w-8 h-8 border-2 border-[#092558] dark:border-[#3B82F6] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm font-medium text-[#64748B] dark:text-slate-400">
+            Loading Nagri Mart...
+          </p>
         </div>
       </div>
     );
@@ -409,13 +414,15 @@ function NagriMartApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <StoreConfigProvider>
-          <MarketingProvider>
-            <NagriMartApp />
-          </MarketingProvider>
-        </StoreConfigProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <StoreConfigProvider>
+            <MarketingProvider>
+              <NagriMartApp />
+            </MarketingProvider>
+          </StoreConfigProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

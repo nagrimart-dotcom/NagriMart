@@ -41,18 +41,18 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#fff7ea] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#eadfce] rounded-2xl p-6 shadow-sm text-center">
-            <h2 className="text-xl font-bold text-[#0b2a6b] mb-2">
+        <div className="min-h-screen bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[24px] p-6 shadow-sm text-center">
+            <h2 className="text-xl font-bold text-[#092558] dark:text-white mb-2">
               Unable to complete request
             </h2>
-            <p className="text-sm text-[#7a6a5a] mb-5 break-words">
+            <p className="text-sm text-slate-600 dark:text-[#94A3B8] mb-5 break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-5 py-2.5 rounded-xl bg-[#0b2a6b] text-white text-sm font-semibold hover:bg-[#092154] transition-colors cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A] text-white text-sm font-semibold hover:bg-[#081d47] dark:hover:bg-[#23407A] transition-colors cursor-pointer"
             >
               Reload Nagri Mart
             </button>

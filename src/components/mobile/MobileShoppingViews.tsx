@@ -100,52 +100,32 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
 
   return (
     <section
-      className="md:hidden relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#102D63] via-[#173C78] to-[#1D4890] text-white p-4 shadow-[0_10px_24px_rgba(16,45,99,0.16)]"
+      className="relative overflow-hidden rounded-[20px] bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#E2C896] dark:border-[#63502A] p-3.5 sm:p-4 shadow-xs transition-colors"
       aria-label={headline}
     >
-      <div
-        aria-hidden="true"
-        className="absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-[#FFBF24]/20 pointer-events-none"
-      />
       <div className="relative z-10 flex items-center justify-between gap-3">
-        <div className="flex-1 min-w-0 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#FFBF24]">
-            {isGrocery
-              ? lang === 'hi'
-                ? 'नागरी मार्ट किराना'
-                : 'NagriMart Grocery'
-              : lang === 'hi'
-              ? 'स्थानीय रेस्टोरेंट'
-              : 'Local Kitchens'}
+        <div className="flex items-start gap-2.5 flex-1 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#092558]/10 dark:bg-[#D4A44A]/15 text-[#B45309] dark:text-[#D4A44A] flex items-center justify-center shrink-0 mt-0.5">
+            <Tag className="w-4 h-4" />
           </div>
-          <h2 className="font-display font-extrabold text-base leading-snug text-white">
-            {headline}
-          </h2>
-          <p className="text-[11px] leading-relaxed text-white/85 line-clamp-2">
-            {subcopy}
-          </p>
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={onAction}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFBF24] hover:bg-[#f5b414] active:scale-95 text-[#10254A] font-display font-extrabold text-xs transition-all cursor-pointer shadow-sm"
-            >
-              <span>{ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-            </button>
+          <div className="min-w-0 space-y-0.5">
+            <h2 className="font-display font-extrabold text-sm sm:text-base leading-snug text-[#092558] dark:text-white">
+              {headline}
+            </h2>
+            <p className="text-[11px] sm:text-xs leading-relaxed text-[#5C4018] dark:text-[#D4A44A] line-clamp-2">
+              {subcopy}
+            </p>
           </div>
         </div>
 
-        <div className="w-24 h-24 shrink-0 rounded-2xl bg-white/95 p-1.5 shadow-md overflow-hidden flex items-center justify-center">
-          <img
-            src={isGrocery ? groceryCartImg : heroFoodImg}
-            alt={headline}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-contain rounded-xl"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/40 active:scale-95 text-white font-display font-bold text-xs transition-all cursor-pointer shadow-xs shrink-0"
+        >
+          <span>{ctaLabel}</span>
+          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+        </button>
       </div>
     </section>
   );
@@ -213,97 +193,103 @@ export const MobileProductCard = React.memo(function MobileProductCard({
 
   return (
     <article
-      className={`bg-white rounded-2xl border shadow-[0_6px_16px_rgba(16,45,99,0.06)] overflow-hidden flex flex-col justify-between transition-transform ${
-        isAvailable ? 'border-[#EADFCB]/90' : 'border-red-200 bg-red-50/20 opacity-85'
+      className={`bg-white dark:bg-[#131C2E] rounded-[20px] border shadow-[0_4px_16px_rgba(9,37,88,0.06)] dark:shadow-[0_4px_18px_rgba(4,9,20,0.35)] overflow-hidden flex flex-col justify-between transition-all ${
+        isAvailable
+          ? 'border-[#EAE4D8] dark:border-[#22304A]'
+          : 'border-red-300 dark:border-red-900/60 bg-red-50/30 dark:bg-red-950/20 opacity-85'
       }`}
     >
       {/* Top Image Container + Wishlist Heart */}
       <div>
-        <div className="relative aspect-[4/3] w-full bg-[#FFF8F0] border-b border-[#EADFCB]/50 overflow-hidden">
-          <button
-            type="button"
-            onClick={onImageClick}
-            className="w-full h-full flex items-center justify-center p-2 cursor-pointer"
-            aria-label={displayName}
-          >
-            {photo && !isBrokenImage ? (
-              <img
-                src={photo}
-                alt={displayName}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={onImageError}
-                className={`w-full h-full object-contain rounded-lg ${
-                  isAvailable ? '' : 'grayscale opacity-60'
+        <div className="p-2 pb-0">
+          <div className="relative aspect-[4/3] w-full rounded-[14px] bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8]/60 dark:border-[#22304A]/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={onImageClick}
+              className="w-full h-full flex items-center justify-center p-1.5 cursor-pointer"
+              aria-label={displayName}
+            >
+              {photo && !isBrokenImage ? (
+                <img
+                  src={photo}
+                  alt={displayName}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={onImageError}
+                  className={`w-full h-full object-contain rounded-[10px] ${
+                    isAvailable ? '' : 'grayscale opacity-60'
+                  }`}
+                />
+              ) : (
+                <div className="w-full h-full rounded-[10px] bg-gradient-to-br from-[#FAF6EF] to-[#F3E8D4] dark:from-[#131C2E] dark:to-[#182235] flex flex-col items-center justify-center text-[#092558]/50 dark:text-slate-400 gap-1">
+                  {shopId === 'grocery' ? (
+                    <ShoppingBag className="w-6 h-6 text-[#FF8500]" />
+                  ) : (
+                    <Utensils className="w-6 h-6 text-[#FF8500]" />
+                  )}
+                  <span className="text-[10px] font-bold text-[#64748B] dark:text-slate-400">
+                    {lang === 'hi' ? 'फोटो जोड़ें' : 'Tap for photo'}
+                  </span>
+                </div>
+              )}
+            </button>
+
+            {/* Sponsored Label */}
+            {isSponsored && (
+              <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] border border-white/15 dark:border-[#D4A44A]/40 text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+                {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+              </span>
+            )}
+
+            {/* Wishlist Heart Button */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleWishlist();
+              }}
+              aria-label={
+                isWishlisted
+                  ? lang === 'hi'
+                    ? 'विशलिस्ट से हटाएँ'
+                    : 'Remove from wishlist'
+                  : lang === 'hi'
+                  ? 'विशलिस्ट में जोड़ें'
+                  : 'Add to wishlist'
+              }
+              className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/95 dark:bg-[#131C2E]/90 shadow-sm border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            >
+              <Heart
+                className={`w-4 h-4 transition-colors ${
+                  isWishlisted
+                    ? 'fill-rose-500 text-rose-500'
+                    : 'text-[#64748B] dark:text-slate-300'
                 }`}
               />
-            ) : (
-              <div className="w-full h-full rounded-xl bg-gradient-to-br from-[#FFF8F0] to-[#FFEAD0] flex flex-col items-center justify-center text-[#102D63]/50 gap-1">
-                {shopId === 'grocery' ? (
-                  <ShoppingBag className="w-6 h-6 text-[#FF8500]" />
-                ) : (
-                  <Utensils className="w-6 h-6 text-[#FF8500]" />
-                )}
-                <span className="text-[10px] font-bold text-[#777777]">
-                  {lang === 'hi' ? 'फोटो जोड़ें' : 'Tap for photo'}
-                </span>
+            </button>
+
+            {!isAvailable && (
+              <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
+                {isShopClosed
+                  ? lang === 'hi'
+                    ? 'रेस्टोरेंट बंद'
+                    : 'Closed'
+                  : lang === 'hi'
+                  ? 'स्टॉक खत्म'
+                  : 'Out of Stock'}
               </div>
             )}
-          </button>
-
-          {/* Sponsored Label */}
-          {isSponsored && (
-            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
-              {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
-            </span>
-          )}
-
-          {/* Wishlist Heart Button */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleWishlist();
-            }}
-            aria-label={
-              isWishlisted
-                ? lang === 'hi'
-                  ? 'विशलिस्ट से हटाएँ'
-                  : 'Remove from wishlist'
-                : lang === 'hi'
-                ? 'विशलिस्ट में जोड़ें'
-                : 'Add to wishlist'
-            }
-            className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/95 shadow-sm border border-[#EADFCB]/70 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
-          >
-            <Heart
-              className={`w-4 h-4 transition-colors ${
-                isWishlisted ? 'fill-rose-500 text-rose-500' : 'text-[#777777]'
-              }`}
-            />
-          </button>
-
-          {!isAvailable && (
-            <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
-              {isShopClosed
-                ? lang === 'hi'
-                  ? 'रेस्टोरेंट बंद'
-                  : 'Closed'
-                : lang === 'hi'
-                ? 'स्टॉक खत्म'
-                : 'Out of Stock'}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* Product / Dish Copy */}
-        <div className="p-2.5 pb-1.5 space-y-1">
-          <h3 className="font-display font-bold text-[13px] leading-snug text-[#10254A] line-clamp-2 min-h-[34px]">
+        <div className="px-3 pt-2.5 pb-1 space-y-0.5">
+          <h3 className="font-display font-bold text-[13.5px] leading-snug text-[#092558] dark:text-white line-clamp-2 min-h-[36px]">
             {displayName}
           </h3>
           {(item.u || stockNote) && (
-            <div className="text-[11px] text-[#777777] truncate">
+            <div className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
               {[item.u, stockNote].filter(Boolean).join(' · ')}
             </div>
           )}
@@ -311,20 +297,20 @@ export const MobileProductCard = React.memo(function MobileProductCard({
       </div>
 
       {/* Price & Add Controls */}
-      <div className="p-2.5 pt-1 space-y-2">
+      <div className="p-3 pt-1 space-y-2">
         <div className="space-y-0.5 tabular-nums">
           <div className="flex items-baseline gap-1.5 flex-wrap">
             {item.h ? (
               <>
-                <span className="text-xs font-extrabold text-[#10254A]">
+                <span className="text-[13px] font-extrabold text-[#092558] dark:text-white">
                   ₹{item.h} / ₹{item.f ?? '--'}
                 </span>
                 {displayMetrics && (
                   <>
-                    <span className="text-[11px] line-through text-[#777777]">
+                    <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
                       ₹{formatRupeeAmount(displayMetrics.displayPrice)}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
                       {displayMetrics.discountPercent}% OFF
                     </span>
                   </>
@@ -332,29 +318,33 @@ export const MobileProductCard = React.memo(function MobileProductCard({
               </>
             ) : displayMetrics ? (
               <>
-                <span className="text-sm font-extrabold text-[#10254A]">
+                <span className="text-sm font-extrabold text-[#092558] dark:text-white">
                   ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
                 </span>
-                <span className="text-[11px] line-through text-[#777777]">
+                <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
                   ₹{formatRupeeAmount(displayMetrics.displayPrice)}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
                   {displayMetrics.discountPercent}% OFF
                 </span>
               </>
             ) : hasDiscount ? (
               <>
-                <span className="text-sm font-extrabold text-[#10254A]">₹{discountPrice}</span>
-                <span className="text-[11px] line-through text-[#777777]">₹{regularPrice}</span>
+                <span className="text-sm font-extrabold text-[#092558] dark:text-white">
+                  ₹{discountPrice}
+                </span>
+                <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
+                  ₹{regularPrice}
+                </span>
               </>
             ) : (
-              <span className="text-sm font-extrabold text-[#10254A]">
+              <span className="text-sm font-extrabold text-[#092558] dark:text-white">
                 {item.f !== null && item.f !== undefined ? `₹${item.f}` : priceTbdLabel}
               </span>
             )}
           </div>
           {displayMetrics && (
-            <div className="text-[10px] font-bold text-emerald-700">
+            <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E]">
               {lang === 'hi'
                 ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
                 : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
@@ -363,7 +353,7 @@ export const MobileProductCard = React.memo(function MobileProductCard({
         </div>
 
         {!isAvailable ? (
-          <div className="w-full py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold text-center">
+          <div className="w-full py-2 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[11px] font-bold text-center">
             {isShopClosed
               ? lang === 'hi'
                 ? 'रेस्टोरेंट बंद है'
@@ -377,10 +367,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
             <button
               type="button"
               onClick={() => onAdd('Half')}
-              className={`py-1.5 px-1 rounded-xl text-[10px] leading-tight font-bold tabular-nums transition-colors cursor-pointer min-h-[38px] flex flex-col items-center justify-center ${
+              className={`py-1.5 px-1.5 rounded-full text-[10px] leading-tight font-bold tabular-nums transition-colors cursor-pointer min-h-[38px] flex flex-col items-center justify-center ${
                 halfQty > 0
-                  ? 'bg-[#218838] text-white'
-                  : 'bg-[#FFF8F0] border border-[#102D63]/20 text-[#102D63]'
+                  ? 'bg-[#16A34A] text-white'
+                  : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#092558]/20 dark:border-[#2C4166] text-[#092558] dark:text-slate-200 hover:border-[#092558]'
               }`}
             >
               <span>{halfLabel}</span>
@@ -389,10 +379,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
             <button
               type="button"
               onClick={() => onAdd('Full')}
-              className={`py-1.5 px-1 rounded-xl text-[10px] leading-tight font-bold tabular-nums transition-colors cursor-pointer min-h-[38px] flex flex-col items-center justify-center ${
+              className={`py-1.5 px-1.5 rounded-full text-[10px] leading-tight font-bold tabular-nums transition-colors cursor-pointer min-h-[38px] flex flex-col items-center justify-center ${
                 fullQty > 0
-                  ? 'bg-[#218838] text-white'
-                  : 'bg-[#102D63] text-white'
+                  ? 'bg-[#16A34A] text-white'
+                  : 'bg-[#0A2558] dark:bg-[#1B3261] text-white border border-transparent dark:border-[#D4A44A]/35'
               }`}
             >
               <span>{fullLabel}</span>
@@ -400,12 +390,12 @@ export const MobileProductCard = React.memo(function MobileProductCard({
             </button>
           </div>
         ) : fullQty > 0 ? (
-          <div className="w-full h-9 rounded-xl bg-[#218838] text-white flex items-center justify-between px-1.5 shadow-sm">
+          <div className="w-full h-9 rounded-full bg-[#16A34A] text-white flex items-center justify-between px-1.5 shadow-sm">
             <button
               type="button"
               onClick={() => onChangeQty('Full', -1)}
               aria-label="Decrease quantity"
-              className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-base cursor-pointer active:scale-90"
+              className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-base cursor-pointer active:scale-90 hover:bg-white/15"
             >
               −
             </button>
@@ -414,7 +404,7 @@ export const MobileProductCard = React.memo(function MobileProductCard({
               type="button"
               onClick={() => onChangeQty('Full', 1)}
               aria-label="Increase quantity"
-              className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-base cursor-pointer active:scale-90"
+              className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-base cursor-pointer active:scale-90 hover:bg-white/15"
             >
               +
             </button>
@@ -423,10 +413,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
           <button
             type="button"
             onClick={() => onAdd('Full')}
-            className="w-full h-9 rounded-xl bg-[#102D63] hover:bg-[#173C78] active:scale-[0.98] text-white font-display font-bold text-xs flex items-center justify-center gap-1 transition-all cursor-pointer shadow-sm"
+            className="w-full h-9 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/35 active:scale-[0.98] text-white font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
           >
-            <span>{addLabel.replace(' +', '')}</span>
             <Plus className="w-3.5 h-3.5" />
+            <span>{addLabel.replace(' +', '')}</span>
           </button>
         )}
       </div>
@@ -471,63 +461,65 @@ export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
         return (
           <article
             key={r.id}
-            className={`bg-white rounded-2xl border shadow-[0_6px_16px_rgba(16,45,99,0.06)] overflow-hidden flex flex-col justify-between ${
+            className={`bg-white dark:bg-[#131C2E] rounded-[20px] border shadow-[0_4px_16px_rgba(9,37,88,0.06)] dark:shadow-[0_4px_18px_rgba(4,9,20,0.35)] overflow-hidden flex flex-col justify-between ${
               isSponsored
                 ? 'border-[#FF8500]'
                 : r.isOpen
-                ? 'border-[#EADFCB]'
-                : 'border-red-200 opacity-90'
+                ? 'border-[#EAE4D8] dark:border-[#22304A]'
+                : 'border-red-300 dark:border-red-900/60 opacity-90'
             }`}
           >
             <div>
-              <div className="relative aspect-[4/3] w-full bg-[#FFF8F0] border-b border-[#EADFCB]/60 overflow-hidden">
-                {imgSrc && !brokenImages[imgKey] ? (
-                  <img
-                    src={imgSrc}
-                    alt={displayTitle}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => onImageError(imgKey)}
-                    className={`w-full h-full object-cover ${
-                      r.isOpen ? '' : 'grayscale opacity-70'
+              <div className="p-2 pb-0">
+                <div className="relative aspect-[4/3] w-full rounded-[14px] bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8]/60 dark:border-[#22304A] overflow-hidden">
+                  {imgSrc && !brokenImages[imgKey] ? (
+                    <img
+                      src={imgSrc}
+                      alt={displayTitle}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={() => onImageError(imgKey)}
+                      className={`w-full h-full object-cover ${
+                        r.isOpen ? '' : 'grayscale opacity-70'
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-[#FAF6EF] dark:bg-[#182235] text-[#FF8500]">
+                      <Utensils className="w-8 h-8" />
+                    </div>
+                  )}
+
+                  <span
+                    className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-sm ${
+                      r.isOpen ? 'bg-[#16A34A] text-white' : 'bg-red-600 text-white'
                     }`}
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-[#FFF8F0] text-[#FF8500]">
-                    <Utensils className="w-8 h-8" />
-                  </div>
-                )}
-
-                <span
-                  className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-extrabold shadow-sm ${
-                    r.isOpen ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-                  }`}
-                >
-                  {r.isOpen
-                    ? lang === 'hi'
-                      ? 'खुला है (OPEN)'
-                      : 'OPEN'
-                    : lang === 'hi'
-                    ? 'बंद है (CLOSED)'
-                    : 'CLOSED'}
-                </span>
-
-                {isSponsored && (
-                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
-                    {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                  >
+                    {r.isOpen
+                      ? lang === 'hi'
+                        ? 'खुला है (OPEN)'
+                        : 'OPEN'
+                      : lang === 'hi'
+                      ? 'बंद है (CLOSED)'
+                      : 'CLOSED'}
                   </span>
-                )}
+
+                  {isSponsored && (
+                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+                      {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="p-2.5 space-y-1">
-                <h3 className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-1">
+              <div className="p-3 pb-1.5 space-y-1">
+                <h3 className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-1">
                   {displayTitle}
                 </h3>
-                <div className="text-[11px] font-semibold text-[#777777] tabular-nums">
+                <div className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 tabular-nums">
                   {cuisineLabel}
                 </div>
-                <div className="text-[10px] font-bold text-[#092C68] inline-flex items-center gap-1 tabular-nums leading-tight">
+                <div className="text-[10px] font-bold text-[#092558] dark:text-slate-300 inline-flex items-center gap-1 tabular-nums leading-tight">
                   <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
                   <span className="truncate">
                     {r.isOpen
@@ -540,18 +532,18 @@ export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
                   </span>
                 </div>
                 {r.description && (
-                  <p className="text-[11px] text-[#777777] line-clamp-2 leading-snug">
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 line-clamp-2 leading-snug">
                     {r.description}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="p-2.5 pt-1">
+            <div className="p-3 pt-1">
               <button
                 type="button"
                 onClick={() => onSelectRestaurant(r.id)}
-                className="w-full h-9 rounded-xl bg-[#102D63] hover:bg-[#173C78] active:scale-[0.98] text-white font-display font-bold text-xs flex items-center justify-center gap-1 transition-all cursor-pointer"
+                className="w-full h-9 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/35 active:scale-[0.98] text-white font-display font-bold text-xs flex items-center justify-center gap-1 transition-all cursor-pointer"
               >
                 <span>{lang === 'hi' ? 'मेनू देखें' : 'View Menu'}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -574,6 +566,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
   restaurantCategories,
   restaurants,
   brokenImages,
+  searchQuery = '',
   onImageError,
   onSelectCategory,
 }: {
@@ -583,6 +576,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
   restaurantCategories: LiveCategoryItem[];
   restaurants: LiveRestaurant[];
   brokenImages: Record<string, boolean>;
+  searchQuery?: string;
   onImageError: (key: string) => void;
   onSelectCategory: (shopId: string, categoryName: string) => void;
 }) {
@@ -592,33 +586,55 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
     ? selectedRestId
     : restaurants[0]?.id || selectedRestId;
 
+  const q = searchQuery.trim().toLowerCase();
+
+  const activeLooseCats = React.useMemo(
+    () =>
+      looseCategories.filter((c) => {
+        if (!q) return true;
+        return `${c.name} ${c.nameHi || ''}`.toLowerCase().includes(q);
+      }),
+    [looseCategories, q]
+  );
+
   const activeRestCats = React.useMemo(
     () =>
-      restaurantCategories.filter(
-        (c) => c.enabled && !c.deleted && c.restaurantId === effectiveRestId && c.itemCount > 0
-      ),
-    [restaurantCategories, effectiveRestId]
+      restaurantCategories.filter((c) => {
+        if (!c.enabled || c.deleted || c.restaurantId !== effectiveRestId || c.itemCount <= 0) {
+          return false;
+        }
+        if (!q) return true;
+        const hi = c.nameHi || CAT_HI[c.name] || '';
+        return `${c.name} ${hi}`.toLowerCase().includes(q);
+      }),
+    [restaurantCategories, effectiveRestId, q]
   );
   const activeGrocCats = React.useMemo(
-    () => groceryCategories.filter((c) => c.enabled && !c.deleted && c.itemCount > 0),
-    [groceryCategories]
+    () =>
+      groceryCategories.filter((c) => {
+        if (!c.enabled || c.deleted || c.itemCount <= 0) return false;
+        if (!q) return true;
+        const hi = c.nameHi || CAT_HI[c.name] || '';
+        return `${c.name} ${hi}`.toLowerCase().includes(q);
+      }),
+    [groceryCategories, q]
   );
 
   return (
     <div className="space-y-4 nm-fade-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#10254A]">
+        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#092558] dark:text-white">
           {lang === 'hi' ? 'सभी कैटेगरी देखें' : 'Browse Categories'}
         </h1>
 
-        <div className="inline-flex p-1 rounded-xl bg-white border border-[#EADFCB] self-start">
+        <div className="inline-flex p-1 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] self-start">
           <button
             type="button"
             onClick={() => setScopeTab('grocery')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-display font-bold transition-colors cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
               scopeTab === 'grocery'
-                ? 'bg-[#102D63] text-white'
-                : 'text-[#777777] hover:text-[#10254A]'
+                ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
+                : 'text-[#64748B] dark:text-slate-400 hover:text-[#092558] dark:hover:text-white'
             }`}
           >
             {lang === 'hi' ? 'किराना' : 'Grocery'} ({activeGrocCats.length})
@@ -626,10 +642,10 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
           <button
             type="button"
             onClick={() => setScopeTab('restaurant')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-display font-bold transition-colors cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
               scopeTab === 'restaurant'
-                ? 'bg-[#102D63] text-white'
-                : 'text-[#777777] hover:text-[#10254A]'
+                ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
+                : 'text-[#64748B] dark:text-slate-400 hover:text-[#092558] dark:hover:text-white'
             }`}
           >
             {lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurants'} ({restaurants.length})
@@ -644,10 +660,10 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
               key={r.id}
               type="button"
               onClick={() => setSelectedRestId(r.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-xs font-display font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 effectiveRestId === r.id
-                  ? 'bg-[#FFBF24] text-[#10254A]'
-                  : 'bg-white border border-[#EADFCB] text-[#10254A]'
+                  ? 'bg-[#FFBF24] text-[#092558]'
+                  : 'bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
               }`}
             >
               {lang === 'hi' ? r.nameHi || r.name : r.name}
@@ -658,10 +674,10 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
 
       {scopeTab === 'grocery' ? (
         <div className="space-y-5">
-          {looseCategories.length > 0 && (
+          {activeLooseCats.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display font-extrabold text-sm sm:text-base text-[#10254A]">
+                <h2 className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
                   {lang === 'hi'
                     ? 'खुला किराना और दैनिक सामान'
                     : 'Loose Grocery & Daily Essentials'}
@@ -675,7 +691,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                {looseCategories.map((cat) => {
+                {activeLooseCats.map((cat) => {
                   const label = lang === 'hi' ? cat.nameHi : cat.name;
                   const imgKey = `catpage_lg_${cat.name}`;
                   return (
@@ -683,7 +699,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
                       key={`loose_${cat.name}`}
                       type="button"
                       onClick={() => onSelectCategory('grocery', cat.name)}
-                      className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                      className="bg-white dark:bg-[#131C2E] rounded-[20px] border-2 border-[#E2C896] dark:border-[#63502A] hover:border-[#FF8500] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
                     >
                       {cat.imageUrl && !brokenImages[imgKey] ? (
                         <img
@@ -692,18 +708,18 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
                           loading="lazy"
                           referrerPolicy="no-referrer"
                           onError={() => onImageError(imgKey)}
-                          className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                          className="w-full aspect-[4/3] object-cover bg-[#FAF6EF] dark:bg-[#0C1322]"
                         />
                       ) : (
-                        <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                        <div className="w-full aspect-[4/3] bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center text-3xl">
                           {cat.emoji || '🌾'}
                         </div>
                       )}
                       <div className="p-3">
-                        <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
+                        <div className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-2">
                           {label}
                         </div>
-                        <div className="text-xs text-[#777777] mt-1 tabular-nums">
+                        <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1 tabular-nums">
                           {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
                         </div>
                       </div>
@@ -714,54 +730,62 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
             </div>
           )}
 
-          <div className="space-y-2.5">
-            <h2 className="font-display font-extrabold text-sm sm:text-base text-[#10254A]">
-              {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {activeGrocCats.map((cat) => {
-                const label = lang === 'hi' ? cat.nameHi || CAT_HI[cat.name] || cat.name : cat.name;
-                const imgKey = `catpage_g_${cat.categoryId}`;
-                return (
-                  <button
-                    key={cat.categoryId}
-                    type="button"
-                    onClick={() => onSelectCategory('grocery', cat.name)}
-                    className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
-                  >
-                    {cat.imageUrl && !brokenImages[imgKey] ? (
-                      <img
-                        src={cat.imageUrl}
-                        alt={label}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={() => onImageError(imgKey)}
-                        className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
-                      />
-                    ) : (
-                      <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
-                        {EMOJI[cat.name] || '🛒'}
+          {activeGrocCats.length > 0 ? (
+            <div className="space-y-2.5">
+              <h2 className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
+                {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {activeGrocCats.map((cat) => {
+                  const label = lang === 'hi' ? cat.nameHi || CAT_HI[cat.name] || cat.name : cat.name;
+                  const imgKey = `catpage_g_${cat.categoryId}`;
+                  return (
+                    <button
+                      key={cat.categoryId}
+                      type="button"
+                      onClick={() => onSelectCategory('grocery', cat.name)}
+                      className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                    >
+                      {cat.imageUrl && !brokenImages[imgKey] ? (
+                        <img
+                          src={cat.imageUrl}
+                          alt={label}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() => onImageError(imgKey)}
+                          className="w-full aspect-[4/3] object-cover bg-[#FAF6EF] dark:bg-[#0C1322]"
+                        />
+                      ) : (
+                        <div className="w-full aspect-[4/3] bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center text-3xl">
+                          {EMOJI[cat.name] || '🛒'}
+                        </div>
+                      )}
+                      <div className="p-3">
+                        <div className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-2">
+                          {label}
+                        </div>
+                        <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1 tabular-nums">
+                          {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
+                        </div>
                       </div>
-                    )}
-                    <div className="p-3">
-                      <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
-                        {label}
-                      </div>
-                      <div className="text-xs text-[#777777] mt-1 tabular-nums">
-                        {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : activeLooseCats.length === 0 ? (
+            <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
+              {lang === 'hi'
+                ? 'खोज के अनुसार कोई कैटेगरी नहीं मिली।'
+                : 'No matching grocery categories found.'}
+            </div>
+          ) : null}
         </div>
       ) : activeRestCats.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center text-sm text-[#777777]">
+        <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
           {lang === 'hi'
-            ? 'इस रेस्टोरेंट में अभी कोई सक्रिय कैटेगरी नहीं है।'
-            : 'No active categories found for this restaurant yet.'}
+            ? 'इस रेस्टोरेंट में कोई मिलान करने वाली कैटेगरी नहीं मिली।'
+            : 'No matching categories found for this restaurant.'}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -773,7 +797,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
                 key={cat.categoryId}
                 type="button"
                 onClick={() => onSelectCategory(effectiveRestId, cat.name)}
-                className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
               >
                 {cat.imageUrl && !brokenImages[imgKey] ? (
                   <img
@@ -782,18 +806,18 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
                     loading="lazy"
                     referrerPolicy="no-referrer"
                     onError={() => onImageError(imgKey)}
-                    className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                    className="w-full aspect-[4/3] object-cover bg-[#FAF6EF] dark:bg-[#0C1322]"
                   />
                 ) : (
-                  <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                  <div className="w-full aspect-[4/3] bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center text-3xl">
                     {EMOJI[cat.name] || '🍴'}
                   </div>
                 )}
                 <div className="p-3">
-                  <div className="font-display font-bold text-sm text-[#10254A] leading-snug line-clamp-2">
+                  <div className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-2">
                     {label}
                   </div>
-                  <div className="text-xs text-[#777777] mt-1 tabular-nums">
+                  <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1 tabular-nums">
                     {cat.itemCount} {lang === 'hi' ? 'व्यंजन' : 'dishes'}
                   </div>
                 </div>
@@ -886,7 +910,7 @@ export const OffersPageView = React.memo(function OffersPageView({
 
   return (
     <div className="space-y-4 nm-fade-up">
-      <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#10254A]">
+      <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#092558] dark:text-white">
         {lang === 'hi' ? 'ऑफ़र और विशेष छूट' : 'Offers & Deals'}
       </h1>
 
@@ -904,7 +928,7 @@ export const OffersPageView = React.memo(function OffersPageView({
             return (
               <div
                 key={offer.offerId}
-                className="bg-white rounded-2xl border-2 border-[#FFD9AE] p-4 shadow-sm flex flex-col justify-between gap-3"
+                className="bg-white dark:bg-[#131C2E] rounded-[20px] border-2 border-[#E2C896] dark:border-[#63502A] p-4 shadow-sm flex flex-col justify-between gap-3"
               >
                 <div className="flex items-start gap-3">
                   {offer.bannerUrl && (
@@ -912,24 +936,24 @@ export const OffersPageView = React.memo(function OffersPageView({
                       src={offer.bannerUrl}
                       alt={offer.title}
                       referrerPolicy="no-referrer"
-                      className="w-20 h-20 rounded-xl object-cover border border-[#EADFCB] shrink-0"
+                      className="w-20 h-20 rounded-2xl object-cover border border-[#EAE4D8] dark:border-[#22304A] shrink-0"
                     />
                   )}
                   <div className="min-w-0 space-y-1 flex-1">
-                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#FF8500] text-white text-[11px] font-extrabold tabular-nums">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#16A34A] text-white text-[11px] font-extrabold tabular-nums">
                       {discountText}
                     </span>
-                    <h2 className="font-display font-extrabold text-base text-[#092C68] leading-snug">
+                    <h2 className="font-display font-extrabold text-base text-[#092558] dark:text-white leading-snug">
                       {lang === 'hi' ? offer.titleHi || offer.title : offer.title}
                     </h2>
                     {(offer.description || offer.descriptionHi) && (
-                      <p className="text-xs text-[#555555] leading-relaxed">
+                      <p className="text-xs text-[#64748B] dark:text-slate-300 leading-relaxed">
                         {lang === 'hi'
                           ? offer.descriptionHi || offer.description
                           : offer.description || offer.descriptionHi}
                       </p>
                     )}
-                    <div className="text-[11px] text-[#777777] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                    <div className="text-[11px] text-[#64748B] dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
                       {offer.minOrderAmount > 0 && (
                         <span>
                           {lang === 'hi'
@@ -945,22 +969,22 @@ export const OffersPageView = React.memo(function OffersPageView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
                   {offer.couponCode ? (
                     <button
                       type="button"
                       onClick={() => handleCopyCode(offer.offerId, offer.couponCode!)}
-                      className="px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-dashed border-[#FF8500] text-[#092C68] font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-dashed border-[#FF8500] text-[#092558] dark:text-white font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>{offer.couponCode}</span>
                       {copiedCodeId === offer.offerId ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       ) : (
                         <Copy className="w-3.5 h-3.5 text-[#FF8500]" />
                       )}
                     </button>
                   ) : (
-                    <span className="text-[11px] font-bold text-emerald-700">
+                    <span className="text-[11px] font-bold text-[#15803D] dark:text-[#22C55E]">
                       {lang === 'hi' ? 'चेकआउट में स्वतः लागू करें' : 'Auto-apply in cart'}
                     </span>
                   )}
@@ -969,7 +993,7 @@ export const OffersPageView = React.memo(function OffersPageView({
                     <button
                       type="button"
                       onClick={() => onApplyPromotionalOffer(offer)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] text-white text-xs font-bold cursor-pointer"
                     >
                       {lang === 'hi' ? 'कार्ट में लगाएँ' : 'Apply Offer'}
                     </button>
@@ -982,7 +1006,7 @@ export const OffersPageView = React.memo(function OffersPageView({
       )}
 
       {hasDeliveryDeal && (
-        <div className="rounded-2xl bg-gradient-to-r from-[#102D63] to-[#173C78] text-white p-4 shadow-sm flex items-center justify-between gap-3">
+        <div className="rounded-[20px] bg-gradient-to-r from-[#092558] to-[#1B3261] dark:from-[#091120] dark:to-[#131C2E] border border-transparent dark:border-[#22304A] text-white p-4 shadow-sm flex items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFBF24]">
               <Sparkles className="w-3.5 h-3.5" />
@@ -1002,7 +1026,7 @@ export const OffersPageView = React.memo(function OffersPageView({
       )}
 
       {(storeSettings.announcementEn || storeSettings.announcementHi) && (
-        <div className="rounded-2xl bg-white border border-[#EADFCB] p-4 text-sm text-[#10254A] font-medium">
+        <div className="rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] p-4 text-sm text-[#092558] dark:text-white font-medium">
           {lang === 'hi'
             ? storeSettings.announcementHi || storeSettings.announcementEn
             : storeSettings.announcementEn || storeSettings.announcementHi}
@@ -1010,14 +1034,14 @@ export const OffersPageView = React.memo(function OffersPageView({
       )}
 
       {discountedEntries.length === 0 && activePromotionalOffers.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-3">
+        <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-3">
           <Tag className="w-8 h-8 text-[#FFBF24] mx-auto" />
-          <div className="font-display font-bold text-base text-[#10254A]">
+          <div className="font-display font-bold text-base text-[#092558] dark:text-white">
             {lang === 'hi'
               ? 'अभी कोई आइटम छूट पर नहीं है'
               : 'No discounted items active right now'}
           </div>
-          <p className="text-xs text-[#777777] max-w-sm mx-auto">
+          <p className="text-xs text-[#64748B] dark:text-slate-400 max-w-sm mx-auto">
             {lang === 'hi'
               ? 'आप हमारा पूरा किराना और रेस्टोरेंट मेनू देख सकते हैं।'
               : 'Browse our fresh grocery catalog and local restaurant menus anytime.'}
@@ -1026,14 +1050,14 @@ export const OffersPageView = React.memo(function OffersPageView({
             <button
               type="button"
               onClick={onBrowseGrocery}
-              className="px-4 py-2.5 rounded-xl bg-[#102D63] text-white text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-xs font-bold cursor-pointer"
             >
               {lang === 'hi' ? 'किराना देखें' : 'Browse Grocery'}
             </button>
             <button
               type="button"
               onClick={onBrowseRestaurants}
-              className="px-4 py-2.5 rounded-xl bg-[#FFBF24] text-[#10254A] text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-[#FFBF24] text-[#092558] text-xs font-bold cursor-pointer"
             >
               {lang === 'hi' ? 'रेस्टोरेंट देखें' : 'Browse Restaurants'}
             </button>
@@ -1124,21 +1148,21 @@ export const WishlistPageView = React.memo(function WishlistPageView({
   return (
     <div className="space-y-4 nm-fade-up">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#10254A]">
+        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#092558] dark:text-white">
           {lang === 'hi' ? 'मेरी विशलिस्ट' : 'Saved Wishlist'}
         </h1>
-        <span className="text-xs font-bold text-[#777777] tabular-nums">
+        <span className="text-xs font-bold text-[#64748B] dark:text-slate-400 tabular-nums">
           {entries.length} {lang === 'hi' ? 'आइटम' : 'saved'}
         </span>
       </div>
 
       {entries.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-3">
+        <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-3">
           <Heart className="w-8 h-8 text-rose-500 mx-auto" />
-          <div className="font-display font-bold text-base text-[#10254A]">
+          <div className="font-display font-bold text-base text-[#092558] dark:text-white">
             {lang === 'hi' ? 'आपकी विशलिस्ट खाली है' : 'Your wishlist is empty'}
           </div>
-          <p className="text-xs text-[#777777] max-w-sm mx-auto">
+          <p className="text-xs text-[#64748B] dark:text-slate-400 max-w-sm mx-auto">
             {lang === 'hi'
               ? 'अपने पसंदीदा किराना या रेस्टोरेंट डिश को सेव करने के लिए ❤️ आइकन दबाएँ।'
               : 'Tap the heart icon on any grocery product or dish to save it here for quick ordering.'}
@@ -1147,14 +1171,14 @@ export const WishlistPageView = React.memo(function WishlistPageView({
             <button
               type="button"
               onClick={onBrowseGrocery}
-              className="px-4 py-2.5 rounded-xl bg-[#102D63] text-white text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-xs font-bold cursor-pointer"
             >
               {lang === 'hi' ? 'किराना देखें' : 'Browse Grocery'}
             </button>
             <button
               type="button"
               onClick={onBrowseRestaurants}
-              className="px-4 py-2.5 rounded-xl bg-[#FFBF24] text-[#10254A] text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-[#FFBF24] text-[#092558] text-xs font-bold cursor-pointer"
             >
               {lang === 'hi' ? 'रेस्टोरेंट देखें' : 'Browse Restaurants'}
             </button>
@@ -1228,23 +1252,23 @@ export function MobileFilterSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center md:hidden"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white w-full rounded-t-3xl border-t border-[#EADFCB] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4 max-h-[82dvh] overflow-y-auto nm-fade-up">
-        <div className="w-10 h-1.5 bg-[#EADFCB] rounded-full mx-auto -mt-1" />
+      <div className="bg-white dark:bg-[#131C2E] w-full md:max-w-md rounded-t-[28px] md:rounded-[24px] border-t md:border border-[#EAE4D8] dark:border-[#22304A] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4 max-h-[82dvh] overflow-y-auto shadow-2xl nm-fade-up">
+        <div className="w-10 h-1.5 bg-[#EAE4D8] dark:bg-[#22304A] rounded-full mx-auto -mt-1 md:hidden" />
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 font-display font-extrabold text-base text-[#10254A]">
-            <SlidersHorizontal className="w-4 h-4 text-[#102D63]" />
+          <div className="flex items-center gap-2 font-display font-extrabold text-base text-[#092558] dark:text-white">
+            <SlidersHorizontal className="w-4 h-4 text-[#092558] dark:text-[#60A5FA]" />
             <span>{lang === 'hi' ? 'फ़िल्टर और क्रम' : 'Filter & Sort'}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close filters"
-            className="w-9 h-9 rounded-full bg-[#FFF8F0] text-[#10254A] flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1252,7 +1276,7 @@ export function MobileFilterSheet({
 
         {/* Sort */}
         <div className="space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#777777]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
             {lang === 'hi' ? 'कीमत के अनुसार क्रम' : 'Sort By Price'}
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -1267,10 +1291,10 @@ export function MobileFilterSheet({
                 key={val}
                 type="button"
                 onClick={() => onChangeFilter({ ...filterState, sortBy: val })}
-                className={`py-2.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                className={`py-2.5 px-2 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                   filterState.sortBy === val
-                    ? 'bg-[#102D63] text-white'
-                    : 'bg-[#FFF8F0] text-[#10254A] border border-[#EADFCB]'
+                    ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
+                    : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 border border-[#EAE4D8] dark:border-[#22304A]'
                 }`}
               >
                 {label}
@@ -1281,8 +1305,8 @@ export function MobileFilterSheet({
 
         {/* Toggles */}
         <div className="space-y-2">
-          <label className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F0] border border-[#EADFCB] cursor-pointer">
-            <span className="text-xs font-bold text-[#10254A]">
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
+            <span className="text-xs font-bold text-[#092558] dark:text-slate-200">
               {lang === 'hi' ? 'केवल उपलब्ध आइटम दिखाएँ' : 'In Stock / Available Only'}
             </span>
             <input
@@ -1291,11 +1315,11 @@ export function MobileFilterSheet({
               onChange={(e) =>
                 onChangeFilter({ ...filterState, inStockOnly: e.target.checked })
               }
-              className="w-4 h-4 accent-[#102D63]"
+              className="w-4 h-4 accent-[#092558] dark:accent-[#3B82F6]"
             />
           </label>
-          <label className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F0] border border-[#EADFCB] cursor-pointer">
-            <span className="text-xs font-bold text-[#10254A]">
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
+            <span className="text-xs font-bold text-[#092558] dark:text-slate-200">
               {lang === 'hi' ? 'केवल छूट वाले आइटम' : 'Discounted Items Only'}
             </span>
             <input
@@ -1304,7 +1328,7 @@ export function MobileFilterSheet({
               onChange={(e) =>
                 onChangeFilter({ ...filterState, discountedOnly: e.target.checked })
               }
-              className="w-4 h-4 accent-[#102D63]"
+              className="w-4 h-4 accent-[#092558] dark:accent-[#3B82F6]"
             />
           </label>
         </div>
@@ -1312,7 +1336,7 @@ export function MobileFilterSheet({
         {/* Category Jump */}
         {categories && categories.length > 0 && onSelectCategory && (
           <div className="space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#777777]">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
               {lang === 'hi' ? 'कैटेगरी चुनें' : 'Category'}
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -1324,10 +1348,10 @@ export function MobileFilterSheet({
                     onSelectCategory(cat);
                     onClose();
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-[#102D63] text-white'
-                      : 'bg-[#FFF8F0] border border-[#EADFCB] text-[#10254A]'
+                      ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
+                      : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
                   }`}
                 >
                   {catLabel ? catLabel(cat) : cat}
@@ -1348,14 +1372,14 @@ export function MobileFilterSheet({
               });
               onClose();
             }}
-            className="flex-1 h-11 rounded-xl border border-[#EADFCB] text-[#10254A] font-display font-bold text-xs cursor-pointer"
+            className="flex-1 h-11 rounded-full border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 font-display font-bold text-xs cursor-pointer"
           >
             {lang === 'hi' ? 'रीसेट करें' : 'Reset'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 h-11 rounded-xl bg-[#102D63] text-white font-display font-bold text-xs cursor-pointer"
+            className="flex-1 h-11 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white font-display font-bold text-xs cursor-pointer"
           >
             {lang === 'hi' ? 'लागू करें' : 'Apply Filters'}
           </button>
@@ -1419,7 +1443,7 @@ export function MobileBottomNav({
       icon: (active) => (
         <Heart
           className={`w-5 h-5 ${
-            active ? 'stroke-[2.4] fill-[#102D63]' : 'stroke-[1.9]'
+            active ? 'stroke-[2.4] fill-current' : 'stroke-[1.9]'
           }`}
         />
       ),
@@ -1438,9 +1462,9 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="fixed bottom-0 left-0 right-0 z-30 md:hidden bg-white rounded-t-2xl border-t border-[#EADFCB] shadow-[0_-6px_24px_rgba(16,45,99,0.10)] pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 left-0 right-0 z-30 md:hidden bg-white dark:bg-[#091120] rounded-t-[24px] border-t border-[#EAE4D8] dark:border-[#1E2B45] shadow-[0_-6px_24px_rgba(9,37,88,0.10)] dark:shadow-[0_-8px_28px_rgba(0,0,0,0.45)] pb-[env(safe-area-inset-bottom)] transition-colors"
     >
-      <div className="grid grid-cols-5 h-[62px]">
+      <div className="grid grid-cols-5 h-[64px]">
         {items.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -1449,26 +1473,30 @@ export function MobileBottomNav({
               type="button"
               onClick={() => onSelectTab(tab.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                active ? 'text-[#102D63]' : 'text-[#777777]'
+                active
+                  ? 'text-[#092558] dark:text-white'
+                  : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 w-8 h-1 rounded-b-full bg-[#FFBF24]"
+                  className="absolute top-0 w-8 h-1 rounded-b-full bg-[#D4A44A] dark:bg-[#FFBF24]"
                 />
               )}
               <span className="relative flex items-center justify-center">
                 {tab.icon(active)}
                 {tab.badge !== undefined && tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#FFBF24] text-[#10254A] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#FFBF24] text-[#092558] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
                     {tab.badge > 99 ? '99+' : tab.badge}
                   </span>
                 )}
               </span>
               <span
                 className={`text-[10px] leading-tight tracking-tight ${
-                  active ? 'font-extrabold text-[#102D63]' : 'font-medium text-[#777777]'
+                  active
+                    ? 'font-extrabold text-[#092558] dark:text-white'
+                    : 'font-medium text-[#64748B] dark:text-slate-400'
                 }`}
               >
                 {lang === 'hi' ? tab.labelHi : tab.labelEn}

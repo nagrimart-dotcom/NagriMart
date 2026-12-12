@@ -84,8 +84,8 @@ export const HomeSection = React.memo(function HomeSection({
   return (
     <div className="space-y-4 sm:space-y-6 lg:space-y-7">
       {/* HERO SECTION */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#FFF7E9] via-[#FFF3DC] to-[#FFE4B8] border border-[#F2DFC0] shadow-[0_14px_36px_rgba(9,44,104,0.08)]">
-        {/* Decorative warm orange curved backdrop sweep */}
+      <section className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#FAF6EF] via-[#F7EEDB] to-[#FFE4B8] dark:from-[#091120] dark:via-[#111C33] dark:to-[#182848] border border-[#EAE4D8] dark:border-[#22304A] shadow-[0_14px_36px_rgba(9,37,88,0.08)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.45)]">
+        {/* Decorative warm orange/gold curved backdrop sweep */}
         <svg
           viewBox="0 0 1200 420"
           preserveAspectRatio="none"
@@ -95,12 +95,12 @@ export const HomeSection = React.memo(function HomeSection({
           <path
             d="M520,420 C760,345 930,185 1200,45 L1200,420 Z"
             fill="#FF8500"
-            fillOpacity="0.22"
+            className="opacity-20 dark:opacity-15"
           />
           <path
             d="M680,420 C880,360 1030,245 1200,130 L1200,420 Z"
             fill="#FF8500"
-            fillOpacity="0.88"
+            className="opacity-85 dark:opacity-35"
           />
         </svg>
 
@@ -108,7 +108,7 @@ export const HomeSection = React.memo(function HomeSection({
           {/* Left Hero Copy */}
           <div className="lg:col-span-7 space-y-3 sm:space-y-4">
             <h1
-              className="font-display font-extrabold text-[#092C68] tracking-tight leading-[1.1]"
+              className="font-display font-extrabold text-[#092558] dark:text-white tracking-tight leading-[1.1]"
               style={{
                 fontSize: 'clamp(1.95rem, 4.3vw, 3.65rem)',
                 textWrap: 'balance',
@@ -126,7 +126,7 @@ export const HomeSection = React.memo(function HomeSection({
               )}
             </h1>
 
-            <p className="text-base sm:text-lg lg:text-xl text-[#4D4D4D] leading-relaxed max-w-xl font-medium">
+            <p className="text-base sm:text-lg lg:text-xl text-[#4D4D4D] dark:text-slate-300 leading-relaxed max-w-xl font-medium">
               {lang === 'hi'
                 ? 'स्थानीय रेस्टोरेंट या रोज़मर्रा का किराना चुनें और सीधे WhatsApp पर अपना ऑर्डर भेजें।'
                 : 'Choose local restaurants or daily groceries and place your order directly on WhatsApp.'}
@@ -137,7 +137,7 @@ export const HomeSection = React.memo(function HomeSection({
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="text-sm sm:text-base font-semibold text-[#092C68] underline underline-offset-4 hover:text-[#FF8500] transition-colors cursor-pointer"
+                  className="text-sm sm:text-base font-semibold text-[#092558] dark:text-[#FFBF24] underline underline-offset-4 hover:text-[#FF8500] transition-colors cursor-pointer"
                 >
                   {lang === 'hi'
                     ? 'पता सेव करने के लिए Google से साइन इन करें'
@@ -149,7 +149,7 @@ export const HomeSection = React.memo(function HomeSection({
 
           {/* Right Hero 3D Food + Grocery Illustration */}
           <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
-            <div className="relative w-full max-w-[440px] lg:max-w-[460px] rounded-2xl overflow-hidden shadow-[0_12px_28px_rgba(9,44,104,0.14)] nm-float bg-[#FFF3DC]">
+            <div className="relative w-full max-w-[440px] lg:max-w-[460px] rounded-[20px] overflow-hidden shadow-[0_12px_28px_rgba(9,37,88,0.14)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.45)] nm-float bg-[#FFF3DC] dark:bg-[#131C2E] border border-transparent dark:border-[#22304A]">
               <img
                 src={heroFoodImg}
                 alt={
@@ -173,24 +173,24 @@ export const HomeSection = React.memo(function HomeSection({
         <button
           type="button"
           onClick={onSelectRestaurants}
-          className="group w-full bg-white rounded-2xl sm:rounded-[26px] border-2 border-[#FFD9AE] hover:border-[#FF8500] p-4 sm:p-6 lg:p-7 shadow-[0_10px_28px_rgba(255,133,0,0.10)] hover:shadow-[0_14px_34px_rgba(255,133,0,0.18)] transition-all duration-200 hover:-translate-y-0.5 text-left flex items-center gap-4 sm:gap-6 cursor-pointer"
+          className="group w-full bg-white dark:bg-[#131C2E] rounded-[22px] sm:rounded-[26px] border-2 border-[#FFD9AE] dark:border-[#63502A] hover:border-[#FF8500] p-4 sm:p-6 lg:p-7 shadow-[0_10px_28px_rgba(255,133,0,0.10)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(255,133,0,0.18)] transition-all duration-200 hover:-translate-y-0.5 text-left flex items-center gap-4 sm:gap-6 cursor-pointer"
         >
-          <div className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 rounded-2xl overflow-hidden bg-white flex items-center justify-center">
+          <div className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 rounded-2xl overflow-hidden bg-white dark:bg-[#0C1322] p-1 flex items-center justify-center">
             <img
               src={restaurantsPlateImg}
               alt={lang === 'hi' ? 'प्लेट, काँटा और चाकू' : 'Plate, fork, and knife'}
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+              className="w-full h-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-200"
             />
           </div>
 
           <div className="flex-1 min-w-0">
-            <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-[28px] text-[#092C68] tracking-tight">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-[28px] text-[#092558] dark:text-white tracking-tight">
               {lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurants'}
             </h2>
-            <p className="text-sm sm:text-base text-[#555555] mt-1 leading-snug">
+            <p className="text-sm sm:text-base text-[#64748B] dark:text-slate-300 mt-1 leading-snug">
               {lang === 'hi'
                 ? 'स्थानीय रेस्टोरेंट से स्वादिष्ट खाना देखें और मँगवाएँ।'
                 : 'Explore delicious food from local restaurants.'}
@@ -212,9 +212,9 @@ export const HomeSection = React.memo(function HomeSection({
         <button
           type="button"
           onClick={onSelectGrocery}
-          className="group w-full bg-white rounded-2xl sm:rounded-[26px] border-2 border-[#BFE0FF] hover:border-[#1685E8] p-4 sm:p-6 lg:p-7 shadow-[0_10px_28px_rgba(22,133,232,0.10)] hover:shadow-[0_14px_34px_rgba(22,133,232,0.18)] transition-all duration-200 hover:-translate-y-0.5 text-left flex items-center gap-4 sm:gap-6 cursor-pointer"
+          className="group w-full bg-white dark:bg-[#131C2E] rounded-[22px] sm:rounded-[26px] border-2 border-[#BFE0FF] dark:border-[#223B66] hover:border-[#1685E8] dark:hover:border-[#3B82F6] p-4 sm:p-6 lg:p-7 shadow-[0_10px_28px_rgba(22,133,232,0.10)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(22,133,232,0.18)] transition-all duration-200 hover:-translate-y-0.5 text-left flex items-center gap-4 sm:gap-6 cursor-pointer"
         >
-          <div className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 rounded-2xl overflow-hidden bg-white flex items-center justify-center">
+          <div className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 rounded-2xl overflow-hidden bg-white dark:bg-[#0C1322] p-1 flex items-center justify-center">
             <img
               src={groceryCartImg}
               alt={
@@ -225,20 +225,20 @@ export const HomeSection = React.memo(function HomeSection({
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+              className="w-full h-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-200"
             />
           </div>
 
           <div className="flex-1 min-w-0">
-            <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-[28px] text-[#092C68] tracking-tight">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-[28px] text-[#092558] dark:text-white tracking-tight">
               {lang === 'hi' ? 'किराना' : 'Grocery'}
             </h2>
-            <p className="text-sm sm:text-base text-[#555555] mt-1 leading-snug">
+            <p className="text-sm sm:text-base text-[#64748B] dark:text-slate-300 mt-1 leading-snug">
               {lang === 'hi'
                 ? 'पास की दुकान से रोज़मर्रा का जरूरी सामान मँगवाएँ।'
                 : 'Get your daily essentials from nearby stores.'}
             </p>
-            <div className="text-sm sm:text-[15px] font-bold text-[#1685E8] mt-2 tabular-nums">
+            <div className="text-sm sm:text-[15px] font-bold text-[#1685E8] dark:text-[#60A5FA] mt-2 tabular-nums">
               {groceryCountText}
             </div>
           </div>
@@ -277,11 +277,11 @@ export const HomeSection = React.memo(function HomeSection({
               return (
                 <div
                   key={ad.adId}
-                  className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#092C68] via-[#12397D] to-[#1A4B9B] text-white border border-[#092C68] shadow-[0_10px_28px_rgba(9,44,104,0.16)] p-4 sm:p-5 flex items-center justify-between gap-4"
+                  className="relative overflow-hidden rounded-[22px] bg-gradient-to-r from-[#092558] via-[#12397D] to-[#1A4B9B] dark:from-[#091120] dark:via-[#111C33] dark:to-[#1B3261] text-white border border-[#092558] dark:border-[#22304A] shadow-[0_10px_28px_rgba(9,37,88,0.16)] p-4 sm:p-5 flex items-center justify-between gap-4"
                 >
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md bg-[#FF8500] text-white text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FF8500] text-white text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1">
                         <Megaphone className="w-3 h-3" />
                         <span>{lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}</span>
                       </span>
@@ -306,7 +306,7 @@ export const HomeSection = React.memo(function HomeSection({
                             onSelectRestaurantById?.(ad.restaurantId);
                           }
                         }}
-                        className="px-3.5 py-2 rounded-xl bg-[#FFBF24] hover:bg-[#f2b214] text-[#092C68] font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                        className="px-4 py-2 rounded-full bg-[#FFBF24] hover:bg-[#f2b214] text-[#092558] font-display font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                       >
                         <span>{lang === 'hi' ? 'अभी ऑर्डर करें' : 'Order Now'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -315,7 +315,7 @@ export const HomeSection = React.memo(function HomeSection({
                   </div>
 
                   {imgSrc && (
-                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white p-1.5 shrink-0 overflow-hidden shadow-md">
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white dark:bg-[#0C1322] p-1.5 shrink-0 overflow-hidden shadow-md">
                       <img
                         src={imgSrc}
                         alt={headline}
@@ -338,11 +338,11 @@ export const HomeSection = React.memo(function HomeSection({
         <section className="space-y-3 sm:space-y-4 nm-fade-up">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display font-extrabold text-lg sm:text-2xl text-[#092C68] flex items-center gap-2">
+              <h2 className="font-display font-extrabold text-lg sm:text-2xl text-[#092558] dark:text-white flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-[#FF8500] shrink-0" />
                 <span>{lang === 'hi' ? 'विशेष प्रायोजित व्यंजन' : 'Featured Products'}</span>
               </h2>
-              <p className="text-xs sm:text-sm text-[#666666]">
+              <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400">
                 {lang === 'hi'
                   ? 'नागरी के स्थानीय रेस्टोरेंट से चुनिंदा लोकप्रिय व्यंजन'
                   : 'Promoted dishes from local Nagri restaurants'}
@@ -383,57 +383,59 @@ export const HomeSection = React.memo(function HomeSection({
               return (
                 <article
                   key={ad.adId}
-                  className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] shadow-[0_8px_20px_rgba(9,44,104,0.07)] overflow-hidden flex flex-col justify-between transition-all"
+                  className="bg-white dark:bg-[#131C2E] rounded-[20px] border-2 border-[#E2C896] dark:border-[#63502A] hover:border-[#FF8500] shadow-[0_8px_20px_rgba(9,37,88,0.07)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] overflow-hidden flex flex-col justify-between transition-all"
                 >
                   <div>
-                    <div className="relative aspect-[4/3] w-full bg-[#FFF8F0] border-b border-[#EADFCB] overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onTrackAdClick?.(ad.adId);
-                          if (onOpenSponsoredItem) {
-                            onOpenSponsoredItem(ad);
-                          } else {
-                            onSelectRestaurantById?.(ad.restaurantId);
-                          }
-                        }}
-                        className="w-full h-full flex items-center justify-center p-2 cursor-pointer"
-                      >
-                        {photo ? (
-                          <img
-                            src={photo}
-                            alt={displayName}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className={`w-full h-full object-contain rounded-lg ${
-                              isAvailable ? '' : 'grayscale opacity-65'
-                            }`}
-                          />
-                        ) : (
-                          <Utensils className="w-8 h-8 text-[#FF8500]" />
+                    <div className="p-2 pb-0">
+                      <div className="relative aspect-[4/3] w-full rounded-[14px] bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTrackAdClick?.(ad.adId);
+                            if (onOpenSponsoredItem) {
+                              onOpenSponsoredItem(ad);
+                            } else {
+                              onSelectRestaurantById?.(ad.restaurantId);
+                            }
+                          }}
+                          className="w-full h-full flex items-center justify-center p-1.5 cursor-pointer"
+                        >
+                          {photo ? (
+                            <img
+                              src={photo}
+                              alt={displayName}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className={`w-full h-full object-contain rounded-[10px] ${
+                                isAvailable ? '' : 'grayscale opacity-65'
+                              }`}
+                            />
+                          ) : (
+                            <Utensils className="w-8 h-8 text-[#FF8500]" />
+                          )}
+                        </button>
+
+                        {/* Clearly Visible Sponsored Badge */}
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+                          {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
+                        </span>
+
+                        {!isAvailable && (
+                          <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5">
+                            {liveRest && !liveRest.isOpen
+                              ? lang === 'hi'
+                                ? 'रेस्टोरेंट बंद'
+                                : 'Closed'
+                              : lang === 'hi'
+                              ? 'उपलब्ध नहीं'
+                              : 'Unavailable'}
+                          </div>
                         )}
-                      </button>
-
-                      {/* Clearly Visible Sponsored Badge */}
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide shadow-sm">
-                        {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
-                      </span>
-
-                      {!isAvailable && (
-                        <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5">
-                          {liveRest && !liveRest.isOpen
-                            ? lang === 'hi'
-                              ? 'रेस्टोरेंट बंद'
-                              : 'Closed'
-                            : lang === 'hi'
-                            ? 'उपलब्ध नहीं'
-                            : 'Unavailable'}
-                        </div>
-                      )}
+                      </div>
                     </div>
 
-                    <div className="p-3 pb-1.5 space-y-1">
-                      <h3 className="font-display font-bold text-xs sm:text-sm text-[#092C68] line-clamp-2 leading-snug">
+                    <div className="px-3 pt-2.5 pb-1 space-y-1">
+                      <h3 className="font-display font-bold text-xs sm:text-sm text-[#092558] dark:text-white line-clamp-2 leading-snug">
                         {displayName}
                       </h3>
                       <button
@@ -447,7 +449,7 @@ export const HomeSection = React.memo(function HomeSection({
                         {restTitle}
                       </button>
                       {liveRest && !liveRest.isOpen && (
-                        <div className="text-[10px] font-semibold text-red-700 truncate tabular-nums">
+                        <div className="text-[10px] font-semibold text-red-600 dark:text-red-400 truncate tabular-nums">
                           {lang === 'hi'
                             ? liveRest.scheduleStatus.nextOpenTimeTextHi
                             : liveRest.scheduleStatus.nextOpenTimeTextEn}
@@ -458,23 +460,23 @@ export const HomeSection = React.memo(function HomeSection({
 
                   <div className="p-3 pt-1 space-y-2">
                     <div className="space-y-0.5 tabular-nums">
-                      <div className="flex items-baseline gap-1.5 flex-wrap text-xs sm:text-sm font-extrabold text-[#092C68]">
+                      <div className="flex items-baseline gap-1.5 flex-wrap text-xs sm:text-sm font-extrabold text-[#092558] dark:text-white">
                         <span>
                           {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
                         </span>
                         {displayMetrics && (
                           <>
-                            <span className="text-[11px] font-normal line-through text-[#888888]">
+                            <span className="text-[11px] font-normal line-through text-[#64748B] dark:text-slate-400">
                               ₹{formatRupeeAmount(displayMetrics.displayPrice)}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold leading-none">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
                               {displayMetrics.discountPercent}% OFF
                             </span>
                           </>
                         )}
                       </div>
                       {displayMetrics && (
-                        <div className="text-[10px] font-bold text-emerald-700">
+                        <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E]">
                           {lang === 'hi'
                             ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
                             : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
@@ -489,7 +491,7 @@ export const HomeSection = React.memo(function HomeSection({
                           onTrackAdClick?.(ad.adId);
                           onSelectRestaurantById?.(ad.restaurantId);
                         }}
-                        className="w-full h-9 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer"
+                        className="w-full h-9 rounded-full bg-[#0A2558] dark:bg-[#1B3261] text-white text-xs font-bold cursor-pointer"
                       >
                         {lang === 'hi' ? 'मेनू देखें' : 'View Menu'}
                       </button>
@@ -501,10 +503,10 @@ export const HomeSection = React.memo(function HomeSection({
                             onTrackAdClick?.(ad.adId);
                             onAddToCart(itemKey, 'Half');
                           }}
-                          className={`py-1.5 rounded-xl text-[10px] font-bold tabular-nums cursor-pointer ${
+                          className={`py-1.5 rounded-full text-[10px] font-bold tabular-nums cursor-pointer ${
                             halfQty > 0
-                              ? 'bg-[#218838] text-white'
-                              : 'bg-[#FFF7E9] border border-[#092C68]/20 text-[#092C68]'
+                              ? 'bg-[#16A34A] text-white'
+                              : 'bg-[#FAF6EF] dark:bg-[#182235] border border-[#092558]/20 dark:border-[#2C4166] text-[#092558] dark:text-slate-200'
                           }`}
                         >
                           {lang === 'hi' ? 'हाफ' : 'Half'} ₹{priceHalf} {halfQty > 0 ? `(${halfQty})` : '+'}
@@ -515,15 +517,17 @@ export const HomeSection = React.memo(function HomeSection({
                             onTrackAdClick?.(ad.adId);
                             onAddToCart(itemKey, 'Full');
                           }}
-                          className={`py-1.5 rounded-xl text-[10px] font-bold tabular-nums cursor-pointer ${
-                            fullQty > 0 ? 'bg-[#218838] text-white' : 'bg-[#092C68] text-white'
+                          className={`py-1.5 rounded-full text-[10px] font-bold tabular-nums cursor-pointer ${
+                            fullQty > 0
+                              ? 'bg-[#16A34A] text-white'
+                              : 'bg-[#0A2558] dark:bg-[#1B3261] text-white'
                           }`}
                         >
                           {lang === 'hi' ? 'फुल' : 'Full'} ₹{priceFull ?? '--'} {fullQty > 0 ? `(${fullQty})` : '+'}
                         </button>
                       </div>
                     ) : fullQty > 0 && onChangeQty ? (
-                      <div className="w-full h-9 rounded-xl bg-[#218838] text-white flex items-center justify-between px-2">
+                      <div className="w-full h-9 rounded-full bg-[#16A34A] text-white flex items-center justify-between px-2">
                         <button
                           type="button"
                           onClick={() => onChangeQty(`${itemKey}|Full`, -1)}
@@ -547,9 +551,9 @@ export const HomeSection = React.memo(function HomeSection({
                           onTrackAdClick?.(ad.adId);
                           onAddToCart(itemKey, 'Full');
                         }}
-                        className="w-full h-9 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-xs cursor-pointer"
+                        className="w-full h-9 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/35 text-white font-display font-bold text-xs cursor-pointer"
                       >
-                        {lang === 'hi' ? 'जोड़ें +' : 'Add +'}
+                        {lang === 'hi' ? 'जोड़ें +' : '+ Add'}
                       </button>
                     )}
                   </div>
@@ -563,7 +567,7 @@ export const HomeSection = React.memo(function HomeSection({
       {/* FEATURED RESTAURANTS HIGHLIGHT */}
       {featuredRestaurantAds.length > 0 && (
         <section className="space-y-3 nm-fade-up">
-          <h2 className="font-display font-extrabold text-lg sm:text-xl text-[#092C68] flex items-center gap-2">
+          <h2 className="font-display font-extrabold text-lg sm:text-xl text-[#092558] dark:text-white flex items-center gap-2">
             <Store className="w-5 h-5 text-[#FF8500]" />
             <span>{lang === 'hi' ? 'प्रायोजित रेस्टोरेंट' : 'Featured Restaurants'}</span>
           </h2>
@@ -584,9 +588,9 @@ export const HomeSection = React.memo(function HomeSection({
                     onTrackAdClick?.(ad.adId);
                     onSelectRestaurantById?.(ad.restaurantId);
                   }}
-                  className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] p-4 text-left flex items-center gap-3.5 shadow-sm transition-all cursor-pointer"
+                  className="bg-white dark:bg-[#131C2E] rounded-[20px] border-2 border-[#E2C896] dark:border-[#63502A] hover:border-[#FF8500] p-4 text-left flex items-center gap-3.5 shadow-sm transition-all cursor-pointer"
                 >
-                  <div className="w-16 h-16 rounded-xl bg-[#FFF8F0] border border-[#EADFCB] overflow-hidden shrink-0 flex items-center justify-center">
+                  <div className="w-16 h-16 rounded-2xl bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden shrink-0 flex items-center justify-center">
                     {logo ? (
                       <img
                         src={logo}
@@ -602,15 +606,15 @@ export const HomeSection = React.memo(function HomeSection({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase">
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[10px] font-extrabold uppercase">
                         {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
                       </span>
                       {liveRest && (
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                             liveRest.isOpen
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                              : 'bg-red-100 text-red-700 border-red-300'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                              : 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800'
                           }`}
                         >
                           {liveRest.isOpen
@@ -623,16 +627,16 @@ export const HomeSection = React.memo(function HomeSection({
                         </span>
                       )}
                     </div>
-                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68] truncate">
+                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white truncate">
                       {title}
                     </div>
-                    <div className="text-xs text-[#666666] truncate">
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 truncate">
                       {ad.bannerHeadline ||
                         liveRest?.description ||
                         (lang === 'hi' ? 'मेनू देखें और ऑर्डर करें' : 'Tap to explore full menu')}
                     </div>
                     {liveRest && (
-                      <div className="text-[11px] font-semibold text-[#092C68] mt-1 inline-flex items-center gap-1 truncate tabular-nums">
+                      <div className="text-[11px] font-semibold text-[#092558] dark:text-slate-300 mt-1 inline-flex items-center gap-1 truncate tabular-nums">
                         <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
                         <span>
                           {liveRest.isOpen
@@ -659,30 +663,30 @@ export const HomeSection = React.memo(function HomeSection({
         <button
           type="button"
           onClick={onOpenHowToOrder}
-          className="group w-full rounded-2xl sm:rounded-[26px] border-2 border-[#BFE0FF] hover:border-[#1685E8] bg-gradient-to-r from-[#E4F2FF] via-[#EBF5FF] to-[#DFF0FF] shadow-[0_10px_28px_rgba(22,133,232,0.10)] hover:shadow-[0_14px_34px_rgba(22,133,232,0.16)] transition-all duration-200 hover:-translate-y-0.5 overflow-hidden text-left flex flex-col sm:flex-row items-stretch sm:items-center justify-between cursor-pointer"
+          className="group w-full rounded-[22px] sm:rounded-[26px] border-2 border-[#BFE0FF] dark:border-[#223B66] hover:border-[#1685E8] dark:hover:border-[#3B82F6] bg-gradient-to-r from-[#E4F2FF] via-[#EBF5FF] to-[#DFF0FF] dark:from-[#131C2E] dark:via-[#16233B] dark:to-[#182A48] shadow-[0_10px_28px_rgba(22,133,232,0.10)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(22,133,232,0.16)] transition-all duration-200 hover:-translate-y-0.5 overflow-hidden text-left flex flex-col sm:flex-row items-stretch sm:items-center justify-between cursor-pointer"
         >
           <div className="flex items-center gap-4 sm:gap-5 px-5 sm:px-8 py-4 sm:py-5 flex-1 min-w-0">
-            <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-[#092C68] text-white flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-[#092558] dark:bg-[#1B3261] text-white flex items-center justify-center shrink-0 shadow-sm">
               <HelpCircle className="w-6 h-6" />
             </div>
 
-            <div className="h-11 w-px bg-[#092C68]/15 hidden sm:block shrink-0" />
+            <div className="h-11 w-px bg-[#092558]/15 dark:bg-white/15 hidden sm:block shrink-0" />
 
             <div className="min-w-0">
-              <h2 className="font-display font-extrabold text-lg sm:text-xl lg:text-2xl text-[#092C68]">
+              <h2 className="font-display font-extrabold text-lg sm:text-xl lg:text-2xl text-[#092558] dark:text-white">
                 {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}
               </h2>
-              <div className="inline-flex items-center gap-2 text-sm sm:text-base font-medium text-[#092C68]/85 mt-0.5">
+              <div className="inline-flex items-center gap-2 text-sm sm:text-base font-medium text-[#092558]/85 dark:text-slate-300 mt-0.5">
                 <span>
                   {lang === 'hi' ? 'आसान स्टेप्स में सीखें' : 'Learn in simple steps'}
                 </span>
-                <ArrowRight className="w-4 h-4 text-[#092C68] transition-transform duration-200 group-hover:translate-x-1" />
+                <ArrowRight className="w-4 h-4 text-[#092558] dark:text-[#FFBF24] transition-transform duration-200 group-hover:translate-x-1" />
               </div>
             </div>
           </div>
 
-          {/* Right Delivery Scooter Illustration — clean 16:9 ratio, uncropped on phone and desktop */}
-          <div className="w-full sm:w-64 lg:w-72 aspect-[16/9] shrink-0 relative overflow-hidden bg-[#DFF0FF]">
+          {/* Right Delivery Scooter Illustration */}
+          <div className="w-full sm:w-64 lg:w-72 aspect-[16/9] shrink-0 relative overflow-hidden bg-[#DFF0FF] dark:bg-[#131C2E]">
             <img
               src={scooterDeliveryImg}
               alt={
@@ -697,11 +701,11 @@ export const HomeSection = React.memo(function HomeSection({
             />
             <div
               aria-hidden="true"
-              className="hidden sm:block absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#EBF5FF] to-transparent pointer-events-none"
+              className="hidden sm:block absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#EBF5FF] dark:from-[#182A48] to-transparent pointer-events-none"
             />
             <div
               aria-hidden="true"
-              className="sm:hidden absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-[#EBF5FF] to-transparent pointer-events-none"
+              className="sm:hidden absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-[#EBF5FF] dark:from-[#182A48] to-transparent pointer-events-none"
             />
           </div>
         </button>

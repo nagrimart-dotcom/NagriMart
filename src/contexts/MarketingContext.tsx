@@ -832,7 +832,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const [subscriptionHistory, setSubscriptionHistory] = useState<SubscriptionHistoryEntry[]>([]);
   const [allOffers, setAllOffers] = useState<PromotionalOffer[]>([]);
   const [myOfferUsageCounts, setMyOfferUsageCounts] = useState<Record<string, number>>({});
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => Math.floor(Date.now() / 60_000) * 60_000);
 
   const impressedSessionRef = useRef<Set<string>>(new Set());
 
@@ -841,9 +841,12 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     allOffers.length > 0 ||
     Object.keys(allSubscriptionsMap).length > 0;
 
-  // Refresh clock every 60 seconds when ads/offers/subscriptions exist so expired items vanish automatically
+  // Refresh clock at minute boundaries when ads/offers/subscriptions exist so expired items vanish automatically
   useEffect(() => {
-    const syncNow = () => setNowMs(Date.now());
+    const syncNow = () => {
+      const bucket = Math.floor(Date.now() / 60_000) * 60_000;
+      setNowMs((prev) => (prev === bucket ? prev : bucket));
+    };
     const onFocus = () => syncNow();
     window.addEventListener('focus', onFocus);
     if (!hasScheduledMarketingItems) {
@@ -851,7 +854,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         window.removeEventListener('focus', onFocus);
       };
     }
-    const id = window.setInterval(syncNow, 60_000);
+    const id = window.setInterval(syncNow, 30_000);
     return () => {
       window.clearInterval(id);
       window.removeEventListener('focus', onFocus);

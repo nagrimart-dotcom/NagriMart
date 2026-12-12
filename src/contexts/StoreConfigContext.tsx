@@ -1270,8 +1270,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     [allLooseByIdMap]
   );
 
-  // Merge Restaurants + Restaurant Foods + Categories
-  const allRestaurants = useMemo<LiveRestaurant[]>(() => {
+  // Pre-build static restaurant configs & food menus independently of the 1-minute schedule clock
+  const baseRestaurantEntries = useMemo(() => {
     const baseRestaurants: Array<{
       id: string;
       name: string;
@@ -1304,8 +1304,27 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       },
     ];
 
-    const seenRestIds = new Set<string>();
-    const results: LiveRestaurant[] = [];
+    const restCatsByRest = new Map<string, Map<string, CategoryDoc>>();
+    Object.values(categoryDocs).forEach((cat) => {
+      if (cat.scope !== 'restaurant') return;
+      const targetKey = cat.restaurantId || '*';
+      let map = restCatsByRest.get(targetKey);
+      if (!map) {
+        map = new Map<string, CategoryDoc>();
+        restCatsByRest.set(targetKey, map);
+      }
+      map.set(cat.sourceName.toLowerCase(), cat);
+    });
+
+    const foodsByRest = new Map<string, RestaurantFoodDoc[]>();
+    Object.values(foodDocs).forEach((ov) => {
+      let arr = foodsByRest.get(ov.restaurantId);
+      if (!arr) {
+        arr = [];
+        foodsByRest.set(ov.restaurantId, arr);
+      }
+      arr.push(ov);
+    });
 
     const buildMenuForRestaurant = (
       restId: string,
@@ -1314,11 +1333,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       baseCatImg: Record<string, string>
     ) => {
       const restCatMap = new Map<string, CategoryDoc>();
-      Object.values(categoryDocs).forEach((cat) => {
-        if (cat.scope === 'restaurant' && (!cat.restaurantId || cat.restaurantId === restId)) {
-          restCatMap.set(cat.sourceName.toLowerCase(), cat);
-        }
-      });
+      const globalCats = restCatsByRest.get('*');
+      if (globalCats) {
+        globalCats.forEach((cat, key) => restCatMap.set(key, cat));
+      }
+      const scopedCats = restCatsByRest.get(restId);
+      if (scopedCats) {
+        scopedCats.forEach((cat, key) => restCatMap.set(key, cat));
+      }
 
       const seenFoodDocIds = new Set<string>();
       const allMenu: LiveRestaurantFood[] = [];
@@ -1402,8 +1424,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         });
       }
 
-      for (const ov of Object.values(foodDocs)) {
-        if (ov.restaurantId !== restId || seenFoodDocIds.has(ov.foodDocId) || ov.deleted) {
+      const customFoods = foodsByRest.get(restId) || [];
+      for (const ov of customFoods) {
+        if (seenFoodDocIds.has(ov.foodDocId) || ov.deleted) {
           continue;
         }
         const rawCategory = ov.category;
@@ -1485,6 +1508,39 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       };
     };
 
+    const seenRestIds = new Set<string>();
+    const entries: Array<{
+      id: string;
+      name: string;
+      nameHi?: string;
+      description?: string;
+      logo: string;
+      coverImageUrl?: string;
+      phone?: string;
+      address?: string;
+      openTime: string;
+      closeTime: string;
+      manualOverride: ManualOverrideMode;
+      timezone: string;
+      scheduleEnabled: boolean;
+      enabled: boolean;
+      isCustom: boolean;
+      sortOrder: number;
+      ownerEmail?: string;
+      ownerUserId?: string;
+      subscriptionStatus?: PublicSubscriptionStatus;
+      subscriptionExpiresAtMs?: number;
+      subscriptionPlanTier?: SubscriptionPlanTier;
+      subscriptionAllowedSlots?: number;
+      freeTrialUsed?: boolean;
+      built: {
+        allMenu: LiveRestaurantFood[];
+        menu: LiveRestaurantFood[];
+        photos: Record<string, string>;
+        catImg: Record<string, string>;
+      };
+    }> = [];
+
     for (const base of baseRestaurants) {
       seenRestIds.add(base.id);
       const ov = restaurantDocs[base.id];
@@ -1496,14 +1552,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         base.photos,
         base.catImg
       );
-      const scheduleStatus = resolveRestaurantScheduleStatus({
-        openTime: ov?.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
-        closeTime: ov?.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
-        manualOverride: ov?.manualOverride || 'auto',
-        nowMs: istNowMs,
-      });
 
-      results.push({
+      entries.push({
         id: base.id,
         name: ov?.name || base.name,
         nameHi: ov?.nameHi !== undefined ? ov.nameHi : base.nameHi,
@@ -1515,17 +1565,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         coverImageUrl: ov?.coverImageUrl,
         phone: ov?.phone,
         address: ov?.address,
-        isOpen: scheduleStatus.isOpen,
-        openTime: scheduleStatus.openTime,
-        closeTime: scheduleStatus.closeTime,
-        openMinutes: scheduleStatus.openMinutes,
-        closeMinutes: scheduleStatus.closeMinutes,
+        openTime: ov?.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: ov?.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+        manualOverride: ov?.manualOverride || 'auto',
         timezone: ov?.timezone || IST_TIMEZONE,
         scheduleEnabled: ov?.scheduleEnabled ?? true,
-        manualOverride: scheduleStatus.manualOverride,
-        scheduleStatus,
         enabled: ov ? ov.enabled : true,
-        deleted: false,
         isCustom: false,
         sortOrder: ov?.sortOrder ?? base.sortOrder,
         ownerEmail: ov?.ownerEmail,
@@ -1535,21 +1580,15 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov?.subscriptionPlanTier,
         subscriptionAllowedSlots: ov?.subscriptionAllowedSlots,
         freeTrialUsed: ov?.freeTrialUsed,
-        ...built,
+        built,
       });
     }
 
     for (const ov of Object.values(restaurantDocs)) {
       if (seenRestIds.has(ov.restaurantId) || ov.deleted) continue;
       const built = buildMenuForRestaurant(ov.restaurantId, [], {}, {});
-      const scheduleStatus = resolveRestaurantScheduleStatus({
-        openTime: ov.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
-        closeTime: ov.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
-        manualOverride: ov.manualOverride || 'auto',
-        nowMs: istNowMs,
-      });
 
-      results.push({
+      entries.push({
         id: ov.restaurantId,
         name: ov.name,
         nameHi: ov.nameHi,
@@ -1558,17 +1597,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         coverImageUrl: ov.coverImageUrl,
         phone: ov.phone,
         address: ov.address,
-        isOpen: scheduleStatus.isOpen,
-        openTime: scheduleStatus.openTime,
-        closeTime: scheduleStatus.closeTime,
-        openMinutes: scheduleStatus.openMinutes,
-        closeMinutes: scheduleStatus.closeMinutes,
+        openTime: ov.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: ov.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
+        manualOverride: ov.manualOverride || 'auto',
         timezone: ov.timezone || IST_TIMEZONE,
         scheduleEnabled: ov.scheduleEnabled ?? true,
-        manualOverride: scheduleStatus.manualOverride,
-        scheduleStatus,
         enabled: ov.enabled,
-        deleted: false,
         isCustom: true,
         sortOrder: ov.sortOrder ?? 100,
         ownerEmail: ov.ownerEmail,
@@ -1578,13 +1612,57 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov.subscriptionPlanTier,
         subscriptionAllowedSlots: ov.subscriptionAllowedSlots,
         freeTrialUsed: ov.freeTrialUsed,
-        ...built,
+        built,
       });
     }
 
-    results.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-    return results;
-  }, [restaurantDocs, foodDocs, categoryDocs, istNowMs]);
+    entries.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    return entries;
+  }, [restaurantDocs, foodDocs, categoryDocs]);
+
+  // Apply 1-minute IST schedule resolution cheaply without rebuilding menus/photos
+  const allRestaurants = useMemo<LiveRestaurant[]>(() => {
+    return baseRestaurantEntries.map((entry) => {
+      const scheduleStatus = resolveRestaurantScheduleStatus({
+        openTime: entry.openTime,
+        closeTime: entry.closeTime,
+        manualOverride: entry.manualOverride,
+        nowMs: istNowMs,
+      });
+
+      return {
+        id: entry.id,
+        name: entry.name,
+        nameHi: entry.nameHi,
+        description: entry.description,
+        logo: entry.logo,
+        coverImageUrl: entry.coverImageUrl,
+        phone: entry.phone,
+        address: entry.address,
+        isOpen: scheduleStatus.isOpen,
+        openTime: scheduleStatus.openTime,
+        closeTime: scheduleStatus.closeTime,
+        openMinutes: scheduleStatus.openMinutes,
+        closeMinutes: scheduleStatus.closeMinutes,
+        timezone: entry.timezone,
+        scheduleEnabled: entry.scheduleEnabled,
+        manualOverride: scheduleStatus.manualOverride,
+        scheduleStatus,
+        enabled: entry.enabled,
+        deleted: false,
+        isCustom: entry.isCustom,
+        sortOrder: entry.sortOrder,
+        ownerEmail: entry.ownerEmail,
+        ownerUserId: entry.ownerUserId,
+        subscriptionStatus: entry.subscriptionStatus,
+        subscriptionExpiresAtMs: entry.subscriptionExpiresAtMs,
+        subscriptionPlanTier: entry.subscriptionPlanTier,
+        subscriptionAllowedSlots: entry.subscriptionAllowedSlots,
+        freeTrialUsed: entry.freeTrialUsed,
+        ...entry.built,
+      };
+    });
+  }, [baseRestaurantEntries, istNowMs]);
 
   const liveRestaurants = useMemo<LiveRestaurant[]>(() => {
     return allRestaurants.filter((r) => r.enabled);
@@ -1592,13 +1670,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
   const foodItemByRestAndIdMap = useMemo(() => {
     const map = new Map<string, LiveRestaurantFood>();
-    for (const r of allRestaurants) {
-      for (const m of r.allMenu) {
+    for (const r of baseRestaurantEntries) {
+      for (const m of r.built.allMenu) {
         map.set(`${r.id}|${m.id}`, m);
       }
     }
     return map;
-  }, [allRestaurants]);
+  }, [baseRestaurantEntries]);
 
   const getFoodItemState = useCallback(
     (restaurantId: string, itemId: number | string) => {
@@ -1607,7 +1685,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     [foodItemByRestAndIdMap]
   );
 
-  // Build unified category list for both Grocery and Restaurants
+  // Build unified category list for both Grocery and Restaurants (independent of clock ticks)
   const allCategories = useMemo<LiveCategoryItem[]>(() => {
     const map = new Map<string, LiveCategoryItem>();
 
@@ -1640,14 +1718,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     });
 
     // Restaurant categories (per restaurant)
-    for (const rest of allRestaurants) {
+    for (const rest of baseRestaurantEntries) {
       const baseCats =
         rest.id === 'fv'
           ? [...new Set(FV_MENU.map((m) => m.c))]
           : rest.id === 'sw'
           ? [...new Set(SW_MENU.map((m) => m.c))]
           : [];
-      const itemCats = rest.allMenu.map((m) => m.rawCategory);
+      const itemCats = rest.built.allMenu.map((m) => m.rawCategory);
       const uniqueSourceCats = [...new Set([...baseCats, ...itemCats])];
       const baseCatImgs =
         rest.id === 'fv' ? SHOPS.fv.catImg || {} : rest.id === 'sw' ? SW_CAT_IMG : {};
@@ -1658,7 +1736,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         if (ov?.deleted) return;
         const defaultImg = baseCatImgs[sourceName];
         const resolvedImg = ov && ov.imageUrl !== undefined ? ov.imageUrl : defaultImg;
-        const itemCount = rest.allMenu.filter((m) => m.rawCategory === sourceName).length;
+        const itemCount = rest.built.allMenu.filter((m) => m.rawCategory === sourceName).length;
         map.set(catId, {
           categoryId: catId,
           scope: 'restaurant',
@@ -1698,7 +1776,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return Array.from(map.values()).sort(
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
     );
-  }, [allGroceryItems, allRestaurants, categoryDocs]);
+  }, [allGroceryItems, baseRestaurantEntries, categoryDocs]);
 
   const groceryCategories = useMemo<LiveCategoryItem[]>(() => {
     return allCategories.filter((c) => c.scope === 'grocery' && c.enabled && !c.deleted);

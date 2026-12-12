@@ -36,7 +36,7 @@ export function SiteFooter({
   return (
     <footer className="mt-12 relative overflow-hidden">
       {/* Curved Orange & Navy Transition Wave matching reference */}
-      <div className="w-full overflow-hidden leading-none bg-[#FFF7E9]">
+      <div className="w-full overflow-hidden leading-none bg-[#FAF6EF] dark:bg-[#0C1322]">
         <svg
           viewBox="0 0 1440 96"
           preserveAspectRatio="none"
@@ -49,12 +49,12 @@ export function SiteFooter({
           />
           <path
             d="M0,46 C360,96 860,18 1440,68 L1440,96 L0,96 Z"
-            fill="#092C68"
+            className="fill-[#092558] dark:fill-[#091120]"
           />
         </svg>
       </div>
 
-      <div className="bg-[#092C68] text-white">
+      <div className="bg-[#092558] dark:bg-[#091120] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           {/* Brand Summary */}
           <div className="md:col-span-5 space-y-3">

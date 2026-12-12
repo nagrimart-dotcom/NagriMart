@@ -92,7 +92,7 @@ function Time12hSelector({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-bold text-[#092C68]">{label}</label>
+      <label className="block text-xs font-bold text-[#092558] dark:text-slate-200">{label}</label>
       <div className="grid grid-cols-3 gap-2">
         <select
           aria-label={`${label} hour`}
@@ -103,7 +103,7 @@ function Time12hSelector({
               parts12hToHHMM(Number(e.target.value), parts.minute, parts.period)
             )
           }
-          className="px-2.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] tabular-nums outline-none focus:border-[#092C68] cursor-pointer disabled:opacity-60"
+          className="px-2.5 py-2 rounded-[12px] border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] cursor-pointer disabled:opacity-60"
         >
           {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => (
             <option key={h} value={h}>
@@ -121,7 +121,7 @@ function Time12hSelector({
               parts12hToHHMM(parts.hour12, Number(e.target.value), parts.period)
             )
           }
-          className="px-2.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] tabular-nums outline-none focus:border-[#092C68] cursor-pointer disabled:opacity-60"
+          className="px-2.5 py-2 rounded-[12px] border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] cursor-pointer disabled:opacity-60"
         >
           {minuteOptions.map((m) => (
             <option key={m} value={m}>
@@ -143,7 +143,7 @@ function Time12hSelector({
               )
             )
           }
-          className="px-2.5 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-extrabold text-[#092C68] outline-none focus:border-[#092C68] cursor-pointer disabled:opacity-60"
+          className="px-2.5 py-2 rounded-[12px] border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-extrabold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] cursor-pointer disabled:opacity-60"
         >
           <option value="AM">{lang === 'hi' ? 'AM (सुबह)' : 'AM'}</option>
           <option value="PM">{lang === 'hi' ? 'PM (दोपहर/रात)' : 'PM'}</option>
@@ -329,11 +329,11 @@ export function RestaurantTimingsSection({
   };
 
   return (
-    <section className="bg-white border-2 border-[#FFD9AE] rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+    <section className="bg-white dark:bg-[#131C2E] border-2 border-[#FFD9AE] dark:border-[#63502A] rounded-[20px] p-4 sm:p-5 space-y-4 shadow-sm">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EADFCB]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A]">
         <div>
-          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white flex items-center gap-2">
             <CalendarClock className="w-5 h-5 text-[#FF8500] shrink-0" />
             <span>
               {lang === 'hi'
@@ -341,14 +341,14 @@ export function RestaurantTimingsSection({
                 : 'Restaurant Timings & Status Control (Super Admin Only)'}
             </span>
           </h3>
-          <p className="text-xs text-[#666666] mt-0.5">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
             {lang === 'hi'
               ? 'दोनों रेस्टोरेंट के खुलने और बंद होने का समय (IST) अलग-अलग सेट करें। सर्वर और वेबसाइट पर समय के अनुसार स्थिति अपने-आप बदलेगी।'
               : 'Configure independent IST opening & closing times and manual status overrides for each restaurant. Storefront and backend orders enforce this automatically.'}
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] text-xs font-bold text-[#092C68] shrink-0 self-start sm:self-auto tabular-nums">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-white shrink-0 self-start sm:self-auto tabular-nums">
           <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
           <span>{lang === 'hi' ? `IST समय: ${istClockLabel}` : `IST Now: ${istClockLabel}`}</span>
         </div>
@@ -376,16 +376,16 @@ export function RestaurantTimingsSection({
           return (
             <div
               key={r.id}
-              className={`rounded-2xl border-2 p-4 space-y-4 transition-colors ${
+              className={`rounded-[20px] border-2 p-4 space-y-4 transition-colors ${
                 status.isOpen
-                  ? 'border-emerald-200 bg-[#FCFDFC]'
-                  : 'border-red-200 bg-[#FFFBFB]'
+                  ? 'border-emerald-200 dark:border-emerald-800/60 bg-[#FCFDFC] dark:bg-[#0F1A2C]'
+                  : 'border-red-200 dark:border-red-800/60 bg-[#FFFBFB] dark:bg-[#191422]'
               }`}
             >
               {/* Restaurant Identity & Current Status */}
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] overflow-hidden flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-[12px] bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden flex items-center justify-center shrink-0">
                     {r.logo ? (
                       <img
                         src={r.logo}
@@ -398,12 +398,12 @@ export function RestaurantTimingsSection({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68] truncate">
+                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white truncate">
                       {displayName}
                     </div>
-                    <div className="text-[11px] font-semibold text-[#666666] tabular-nums">
+                    <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8] tabular-nums">
                       {lang === 'hi' ? 'सहेजा गया समय:' : 'Saved Schedule:'}{' '}
-                      <strong className="text-[#092C68]">
+                      <strong className="text-[#092558] dark:text-white">
                         {lang === 'hi' ? status.scheduleLabelHi : status.scheduleLabelEn}
                       </strong>
                     </div>
@@ -414,8 +414,8 @@ export function RestaurantTimingsSection({
                   <span
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
                       status.isOpen
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : 'bg-red-100 text-red-700 border-red-300'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60'
+                        : 'bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800/60'
                     }`}
                   >
                     {status.isOpen ? (
@@ -427,13 +427,13 @@ export function RestaurantTimingsSection({
                   </span>
 
                   {status.isManualOverride ? (
-                    <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-extrabold uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-[#1A1916] border border-amber-300 dark:border-[#63502A] text-amber-900 dark:text-[#FFBF24] text-[10px] font-extrabold uppercase">
                       {lang === 'hi'
                         ? `मैनुअल ओवरराइड (${status.manualOverride.toUpperCase()})`
                         : `Manual Override (${status.manualOverride.toUpperCase()})`}
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold text-[#666666]">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-[#94A3B8]">
                       {lang === 'hi' ? 'ऑटो IST शेड्यूल' : 'Auto IST Schedule'}
                     </span>
                   )}
@@ -441,20 +441,20 @@ export function RestaurantTimingsSection({
               </div>
 
               {/* Next Scheduled Action Info Box */}
-              <div className="rounded-xl bg-white border border-[#EADFCB] px-3 py-2.5 text-xs space-y-1">
-                <div className="font-bold text-[#092C68] flex items-center gap-1.5">
+              <div className="rounded-[14px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] px-3 py-2.5 text-xs space-y-1">
+                <div className="font-bold text-[#092558] dark:text-white flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#FF8500] shrink-0" />
                   <span>
                     {lang === 'hi' ? 'अगली निर्धारित क्रिया:' : 'Next Scheduled Action:'}
                   </span>
                 </div>
-                <p className="text-[#444444] font-semibold tabular-nums">
+                <p className="text-slate-700 dark:text-slate-200 font-semibold tabular-nums">
                   {lang === 'hi' ? status.nextActionHi : status.nextActionEn}
                 </p>
               </div>
 
               {/* Opening & Closing Time Pickers */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border border-[#EADFCB] rounded-xl p-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[14px] p-3">
                 <Time12hSelector
                   lang={lang}
                   label={lang === 'hi' ? 'खुलने का समय (Opening Time)' : 'Opening Time'}
@@ -476,8 +476,8 @@ export function RestaurantTimingsSection({
 
               {/* Validation Error */}
               {!validation.valid && (
-                <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-800">
-                  <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 rounded-[12px] bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 px-3 py-2 text-xs font-semibold text-red-800 dark:text-red-300">
+                  <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
                   <span>{lang === 'hi' ? validation.errorHi : validation.errorEn}</span>
                 </div>
               )}
@@ -485,10 +485,10 @@ export function RestaurantTimingsSection({
               {/* Feedback Banner */}
               {fb && (
                 <div
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  className={`rounded-[12px] border px-3 py-2 text-xs font-semibold ${
                     fb.type === 'ok'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-red-50 border-red-200 text-red-800'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
                   }`}
                 >
                   {fb.text}
@@ -501,7 +501,7 @@ export function RestaurantTimingsSection({
                   type="button"
                   disabled={isBusy}
                   onClick={() => handleResetDefault(r)}
-                  className="px-3 py-2 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-xs font-bold text-[#092C68] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] hover:bg-[#FAF6EF] dark:hover:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#FF8500]" />
                   <span>
@@ -513,10 +513,10 @@ export function RestaurantTimingsSection({
                   type="button"
                   disabled={isBusy || !validation.valid}
                   onClick={() => void handleSaveSchedule(r)}
-                  className={`px-4 py-2 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+                  className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
                     isDirty || status.isManualOverride
                       ? 'bg-[#FF8500] hover:bg-[#e57800] text-white shadow-sm'
-                      : 'bg-[#092C68] hover:bg-[#072152] text-white'
+                      : 'bg-[#0A2558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A] hover:bg-[#081d47] text-white'
                   }`}
                 >
                   <Save className="w-3.5 h-3.5" />
@@ -533,15 +533,15 @@ export function RestaurantTimingsSection({
               </div>
 
               {/* Manual Override Controls */}
-              <div className="pt-3 border-t border-[#EADFCB] space-y-2">
+              <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#092C68] inline-flex items-center gap-1">
+                  <span className="text-[11px] font-bold text-[#092558] dark:text-slate-200 inline-flex items-center gap-1">
                     <ShieldAlert className="w-3.5 h-3.5 text-[#FF8500]" />
                     <span>
                       {lang === 'hi' ? 'मैनुअल स्टेटस ओवरराइड:' : 'Manual Status Override:'}
                     </span>
                   </span>
-                  <span className="text-[10px] font-semibold text-[#666666]">
+                  <span className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]">
                     {lang === 'hi' ? 'रीसेट तक लागू रहेगा' : 'Overrides schedule until reset'}
                   </span>
                 </div>
@@ -551,10 +551,10 @@ export function RestaurantTimingsSection({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleOverrideChange(r, 'auto')}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`py-2 px-2 rounded-full text-[11px] font-extrabold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                       status.manualOverride === 'auto'
-                        ? 'bg-[#092C68] text-white border-[#092C68]'
-                        : 'bg-white text-[#092C68] border-[#EADFCB] hover:bg-[#FFF7E9]'
+                        ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A]'
+                        : 'bg-white dark:bg-[#131C2E] text-[#092558] dark:text-slate-200 border-[#EAE4D8] dark:border-[#22304A] hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
                     }`}
                   >
                     {lang === 'hi' ? 'ऑटो शेड्यूल' : 'Auto Mode'}
@@ -564,10 +564,10 @@ export function RestaurantTimingsSection({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleOverrideChange(r, 'open')}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    className={`py-2 px-2 rounded-full text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                       status.manualOverride === 'open'
                         ? 'bg-emerald-600 text-white border-emerald-700'
-                        : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                        : 'bg-white dark:bg-[#131C2E] text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
                     }`}
                   >
                     <span>{lang === 'hi' ? 'ज़बरदस्ती OPEN' : 'Force Open'}</span>
@@ -577,10 +577,10 @@ export function RestaurantTimingsSection({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleOverrideChange(r, 'closed')}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    className={`py-2 px-2 rounded-full text-[11px] font-extrabold border transition-colors inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                       status.manualOverride === 'closed'
                         ? 'bg-red-600 text-white border-red-700'
-                        : 'bg-white text-red-700 border-red-200 hover:bg-red-50'
+                        : 'bg-white dark:bg-[#131C2E] text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/50'
                     }`}
                   >
                     <span>{lang === 'hi' ? 'ज़बरदस्ती CLOSED' : 'Force Close'}</span>

@@ -72,6 +72,7 @@ import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { LooseGroceryCard } from './LooseGroceryCard';
 import { SiteFooter } from './SiteFooter';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import { PWAInstallMenuButton } from './PWAInstallPrompt';
 import {
   CategoriesPageView,
@@ -1360,6 +1361,11 @@ export function Storefront({
     return new Set(looseGroceryCategories.map((c) => c.name));
   }, [looseGroceryCategories]);
 
+  const hasActiveMobileFilter =
+    mobileFilter.inStockOnly ||
+    mobileFilter.discountedOnly ||
+    mobileFilter.sortBy !== 'default';
+
   const isViewingLooseOnly =
     view.v === 'shop' &&
     view.s === 'grocery' &&
@@ -1369,11 +1375,11 @@ export function Storefront({
   const filteredLooseItems = useMemo(() => {
     if (view.v !== 'shop' || view.s !== 'grocery') return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!view.c && !q) return [];
+    if (!view.c && !q && !hasActiveMobileFilter) return [];
     if (view.c && !q && view.c !== 'ALL' && view.c !== 'LOOSE_ALL' && !looseCategoryNames.has(view.c)) {
       return [];
     }
-    return looseGroceryCatalog.filter((item) => {
+    let list = looseGroceryCatalog.filter((item) => {
       const matchesCat =
         !view.c ||
         view.c === 'ALL' ||
@@ -1384,9 +1390,23 @@ export function Storefront({
         `${item.n} ${item.nh || ''} ${item.c} ${item.description || ''}`
           .toLowerCase()
           .includes(q);
-      return matchesCat && matchesSearch;
+      if (!matchesCat || !matchesSearch) return false;
+      if (mobileFilter.inStockOnly && !(item.available && item.enabled)) return false;
+      if (
+        mobileFilter.discountedOnly &&
+        !(item.discountPrice !== undefined && item.discountPrice < item.regularPrice)
+      ) {
+        return false;
+      }
+      return true;
     });
-  }, [looseGroceryCatalog, view, searchQuery, looseCategoryNames]);
+    if (mobileFilter.sortBy === 'price_asc') {
+      list = [...list].sort((a, b) => a.price - b.price);
+    } else if (mobileFilter.sortBy === 'price_desc') {
+      list = [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [looseGroceryCatalog, view, searchQuery, mobileFilter, hasActiveMobileFilter, looseCategoryNames]);
 
   const mobileLooseItems = useMemo(() => {
     if (view.v !== 'shop' || view.s !== 'grocery') return [];
@@ -1471,7 +1491,7 @@ export function Storefront({
   const filteredItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!view.c && !q) return [];
+    if (!view.c && !q && !hasActiveMobileFilter) return [];
     if (
       currentShop.id === 'grocery' &&
       !q &&
@@ -1483,8 +1503,48 @@ export function Storefront({
       const matchesCat = !view.c || view.c === 'ALL' || m.c === view.c;
       const matchesSearch =
         !q || `${m.n} ${dishName(currentShop, m)}`.toLowerCase().includes(q);
-      return matchesCat && matchesSearch;
+      if (!matchesCat || !matchesSearch) return false;
+
+      if (mobileFilter.inStockOnly) {
+        const avail =
+          currentShop.id === 'grocery'
+            ? getGroceryItemState(m.id).available
+            : Boolean(
+                currentShop.isOpen &&
+                  (() => {
+                    const fs = getFoodItemState(currentShop.id, m.id);
+                    return fs ? fs.available && fs.enabled : true;
+                  })()
+              );
+        if (!avail) return false;
+      }
+
+      if (mobileFilter.discountedOnly) {
+        const regular = 'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
+        const disc = 'discountPrice' in m ? m.discountPrice : undefined;
+        const hasDisplayDiscount =
+          currentShop.id !== 'grocery' &&
+          'displayPrice' in m &&
+          getDisplayPriceMetrics(m.displayPrice, m.f) !== null;
+        if (!(disc !== undefined && disc < regular) && !hasDisplayDiscount) return false;
+      }
+
+      return true;
     });
+
+    const effectivePrice = (item: GroceryCatalogItem | LiveRestaurantFood | MenuItem) => {
+      if ('discountPrice' in item && item.discountPrice !== undefined && item.discountPrice < (item.regularPrice ?? 0)) {
+        return item.discountPrice;
+      }
+      return item.f ?? item.h ?? 999999;
+    };
+
+    if (mobileFilter.sortBy === 'price_asc') {
+      return [...matched].sort((a, b) => effectivePrice(a) - effectivePrice(b));
+    }
+    if (mobileFilter.sortBy === 'price_desc') {
+      return [...matched].sort((a, b) => effectivePrice(b) - effectivePrice(a));
+    }
     if (currentShop.id !== 'grocery' && currentShopTopFoodItemIds.size > 0) {
       return [...matched].sort((a, b) => {
         const aTop = currentShopTopFoodItemIds.has(String(a.id)) ? 1 : 0;
@@ -1493,7 +1553,18 @@ export function Storefront({
       });
     }
     return matched;
-  }, [currentShop, view, searchQuery, lang, looseCategoryNames, currentShopTopFoodItemIds]);
+  }, [
+    currentShop,
+    view,
+    searchQuery,
+    lang,
+    mobileFilter,
+    hasActiveMobileFilter,
+    looseCategoryNames,
+    currentShopTopFoodItemIds,
+    getGroceryItemState,
+    getFoodItemState,
+  ]);
 
   const mobileShopItems = useMemo(() => {
     if (!currentShop || view.v !== 'shop') return [];
@@ -1829,31 +1900,22 @@ export function Storefront({
       ? 'खोजें...'
       : 'Search...';
 
-  const hasActiveMobileFilter =
-    mobileFilter.inStockOnly ||
-    mobileFilter.discountedOnly ||
-    mobileFilter.sortBy !== 'default';
-
   return (
     <div
-      className={`min-h-screen w-full bg-[#FFF8F0] md:bg-[#FFF7E9] text-[#10254A] md:text-[#092C68] flex flex-col overflow-x-clip ${
+      className={`min-h-screen w-full bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-white flex flex-col overflow-x-clip transition-colors duration-150 ${
         totals.n > 0 ? 'pb-36 md:pb-16' : 'pb-24 md:pb-0'
       }`}
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 12% 10%, rgba(255, 224, 178, 0.35), transparent 38%), radial-gradient(circle at 88% 18%, rgba(255, 198, 128, 0.28), transparent 40%), linear-gradient(180deg, #FFF7E9 0%, #FFF4E0 100%)',
-      }}
     >
-      {/* Mobile-Only Modern Navy Header (< 768px) */}
-      <header className="md:hidden sticky top-0 z-30 bg-gradient-to-r from-[#102D63] to-[#173C78] text-white shadow-[0_6px_20px_rgba(16,45,99,0.22)]">
-        <div className="h-14 px-3 flex items-center justify-between gap-2">
-          {/* Left: Hamburger + Back + Current Page Title */}
-          <div className="flex items-center gap-1.5 min-w-0">
+      {/* Mobile-Only Curved Rounded Header (< 768px) */}
+      <header className="md:hidden sticky top-0 z-30 bg-[#092558] dark:bg-[#091120] text-white rounded-b-[28px] dark:border-b dark:border-[#1E2B45] shadow-[0_8px_24px_rgba(9,37,88,0.20)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-colors">
+        <div className="h-[60px] px-3.5 flex items-center justify-between gap-2">
+          {/* Left: Rounded Square Menu + Back + Title & Tagline */}
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setShowDrawer(true)}
               aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open navigation menu'}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-[12px] bg-white/10 dark:bg-[#131C2E] border border-white/15 dark:border-[#22304A] flex items-center justify-center text-white hover:bg-white/20 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1863,7 +1925,7 @@ export function Storefront({
                 type="button"
                 onClick={handleBack}
                 aria-label={lang === 'hi' ? 'पीछे जाएँ' : 'Go back'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-[12px] bg-white/10 dark:bg-[#131C2E] border border-white/15 dark:border-[#22304A] flex items-center justify-center text-white hover:bg-white/20 active:scale-95 transition-all shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
@@ -1872,32 +1934,42 @@ export function Storefront({
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
-              className="min-w-0 text-left cursor-pointer"
+              className="min-w-0 text-left cursor-pointer pl-0.5"
             >
               {view.v === 'home' ? (
-                <span className="font-display font-extrabold text-lg tracking-tight whitespace-nowrap block">
-                  <span className="text-white">{lang === 'hi' ? 'नागरी' : 'Nagri'}</span>
-                  <span className="text-[#FFBF24]">{lang === 'hi' ? 'मार्ट' : 'Mart'}</span>
-                </span>
+                <>
+                  <span className="font-display font-extrabold text-[17px] leading-tight tracking-tight whitespace-nowrap block">
+                    <span className="text-white">{lang === 'hi' ? 'नागरी' : 'Nagri'}</span>
+                    <span className="text-[#FFBF24]">{lang === 'hi' ? 'मार्ट' : 'Mart'}</span>
+                  </span>
+                  <span className="block text-[11px] font-medium text-white/75 dark:text-[#D4A44A] truncate leading-tight">
+                    {lang === 'hi' ? 'ताज़ा और तेज़ डिलीवरी' : 'Fresh & Fast Delivery'}
+                  </span>
+                </>
               ) : (
-                <span className="font-display font-extrabold text-base tracking-tight text-white truncate block">
-                  {mobilePageTitle}
-                </span>
+                <>
+                  <span className="font-display font-extrabold text-[16px] leading-tight tracking-tight text-white truncate block">
+                    {mobilePageTitle}
+                  </span>
+                  <span className="block text-[11px] font-medium text-white/75 dark:text-[#D4A44A] truncate leading-tight">
+                    {lang === 'hi' ? 'ताज़ा और तेज़ डिलीवरी' : 'Fresh & Fast Delivery'}
+                  </span>
+                </>
               )}
             </button>
           </div>
 
-          {/* Right: Cart Icon with Live Count + User Profile Icon */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: Rounded Cart Icon with Live Count + User Avatar */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowCart(true)}
               aria-label={lang === 'hi' ? 'कार्ट खोलें' : 'Open cart'}
-              className="relative w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
+              className="relative w-10 h-10 rounded-[12px] bg-white/10 dark:bg-[#131C2E] border border-white/15 dark:border-[#22304A] hover:bg-white/20 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
             >
               <ShoppingCart className="w-5 h-5" />
               {totals.n > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFBF24] text-[#10254A] text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-[#FFBF24] text-[#092558] text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
                   {totals.n > 99 ? '99+' : totals.n}
                 </span>
               )}
@@ -1909,7 +1981,7 @@ export function Storefront({
                   type="button"
                   onClick={() => setShowProfileMenu((prev) => !prev)}
                   aria-label={profile.displayName}
-                  className="w-10 h-10 rounded-full border border-white/25 bg-white/10 flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full ring-2 ring-[#D4A44A]/80 bg-white/10 dark:bg-[#131C2E] flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_12px_rgba(212,164,74,0.28)]"
                 >
                   {profile.photoURL ? (
                     <img
@@ -1917,10 +1989,10 @@ export function Storefront({
                       alt={profile.displayName}
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-full object-cover border border-white/40"
+                      className="w-8 h-8 rounded-full object-cover"
                     />
                   ) : (
-                    <span className="w-7 h-7 rounded-full bg-[#FFBF24] text-[#10254A] font-display font-extrabold text-xs flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-[#FFBF24] text-[#092558] font-display font-extrabold text-xs flex items-center justify-center">
                       {profile.displayName.charAt(0).toUpperCase()}
                     </span>
                   )}
@@ -1929,13 +2001,13 @@ export function Storefront({
                 {showProfileMenu && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-60 rounded-2xl bg-white text-[#10254A] border border-[#EADFCB] shadow-[0_16px_40px_rgba(16,45,99,0.22)] py-2 z-50 nm-fade-up"
+                    className="absolute right-0 mt-2 w-60 rounded-[20px] bg-white dark:bg-[#131C2E] text-[#092558] dark:text-white border border-[#EAE4D8] dark:border-[#22304A] shadow-[0_16px_40px_rgba(9,37,88,0.22)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.6)] py-2 z-50 nm-fade-up"
                   >
-                    <div className="px-4 py-2.5 border-b border-[#EADFCB]">
+                    <div className="px-4 py-2.5 border-b border-[#EAE4D8] dark:border-[#22304A]">
                       <div className="font-display font-bold text-sm truncate">
                         {profile.displayName}
                       </div>
-                      <div className="text-xs text-[#777777] truncate">{profile.email}</div>
+                      <div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">{profile.email}</div>
                     </div>
 
                     <button
@@ -1945,9 +2017,9 @@ export function Storefront({
                         setShowProfileMenu(false);
                         onOpenAccount();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF8F0] flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] flex items-center gap-2.5 cursor-pointer"
                     >
-                      <UserIcon className="w-4 h-4 text-[#102D63]" />
+                      <UserIcon className="w-4 h-4 text-[#092558] dark:text-[#D4A44A]" />
                       <span>{lang === 'hi' ? 'प्रोफ़ाइल और ऑर्डर' : 'Profile & Orders'}</span>
                     </button>
 
@@ -1959,7 +2031,7 @@ export function Storefront({
                           setShowProfileMenu(false);
                           onOpenAdmin();
                         }}
-                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#102D63] bg-[#FFF8F0] hover:bg-[#FFEAD0] flex items-center gap-2.5 cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#092558] dark:text-[#FFBF24] bg-[#FAF6EF] dark:bg-[#1B2740]/70 hover:bg-[#F3ECE0] dark:hover:bg-[#22304A] flex items-center gap-2.5 cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
                         <span>
@@ -1981,13 +2053,13 @@ export function Storefront({
                         setShowProfileMenu(false);
                         onToggleLang();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF8F0] flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] flex items-center gap-2.5 cursor-pointer"
                     >
                       <Globe className="w-4 h-4 text-[#FF8500]" />
                       <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
                     </button>
 
-                    <div className="my-1 border-t border-[#EADFCB]" />
+                    <div className="my-1 border-t border-[#EAE4D8] dark:border-[#22304A]" />
 
                     <button
                       type="button"
@@ -1996,7 +2068,7 @@ export function Storefront({
                         setShowProfileMenu(false);
                         void signOut();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5 cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>{lang === 'hi' ? 'साइन आउट' : 'Sign out'}</span>
@@ -2009,7 +2081,7 @@ export function Storefront({
                 type="button"
                 onClick={onOpenLogin}
                 aria-label={lang === 'hi' ? 'साइन इन' : 'Sign in'}
-                className="w-10 h-10 rounded-full bg-[#FFBF24] text-[#10254A] flex items-center justify-center shrink-0 cursor-pointer shadow-sm"
+                className="w-10 h-10 rounded-full bg-[#FFBF24] text-[#092558] ring-2 ring-[#D4A44A]/70 flex items-center justify-center shrink-0 cursor-pointer shadow-sm"
               >
                 <UserIcon className="w-5 h-5" />
               </button>
@@ -2017,59 +2089,60 @@ export function Storefront({
           </div>
         </div>
 
-        {/* Mobile Search Bar + Filter Button below Header */}
-        {showMobileSearchBar && (
-          <div className="px-3 pb-3 pt-0.5 flex items-center gap-2">
-            <div className="flex-1 min-w-0 bg-white rounded-2xl h-10 px-3 flex items-center gap-2 shadow-sm">
-              <Search className="w-4 h-4 text-[#777777] shrink-0 pointer-events-none" />
+        {/* Pill Search Bar with Integrated Rounded Filter Button */}
+        {showMobileSearchBar ? (
+          <div className="px-3.5 pb-4 pt-1">
+            <div className="w-full bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-3.5 pr-1.5 flex items-center gap-2 shadow-sm">
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={mobileSearchPlaceholder}
-                className="w-full bg-transparent text-sm text-[#10254A] placeholder-[#777777] border-0 outline-none"
+                className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="text-[#777777] p-0.5 cursor-pointer"
+                  className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowMobileFilter(true)}
+                aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                className={`h-8 px-3.5 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                  hasActiveMobileFilter
+                    ? 'bg-[#FFBF24] text-[#092558]'
+                    : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270]'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowMobileFilter(true)}
-              aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
-              className={`h-10 px-3 rounded-2xl font-display font-bold text-xs flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer transition-colors ${
-                hasActiveMobileFilter
-                  ? 'bg-[#FFBF24] text-[#10254A]'
-                  : 'bg-white text-[#102D63]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
-            </button>
           </div>
+        ) : (
+          <div className="h-2.5" />
         )}
       </header>
 
-      {/* Desktop & Tablet Integrated Navy Header (>= 768px — Unchanged) */}
-      <header className="hidden md:block sticky top-0 z-30 bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
+      {/* Desktop & Tablet Curved Header (>= 768px) */}
+      <header className="hidden md:block sticky top-0 z-30 bg-[#092558] dark:bg-[#091120] text-white rounded-b-[28px] dark:border-b dark:border-[#1E2B45] shadow-[0_8px_24px_rgba(9,37,88,0.20)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 md:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
           {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setShowDrawer(true)}
               aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open navigation menu'}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-[12px] bg-white/10 dark:bg-[#131C2E] border border-white/15 dark:border-[#22304A] flex items-center justify-center text-white hover:bg-white/20 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5" />
             </button>
 
             <button
@@ -2087,12 +2160,12 @@ export function Storefront({
           </div>
 
           {/* Center: Desktop Primary Navigation */}
-          <nav className="hidden lg:flex items-center gap-8 text-[15px] font-semibold text-white/90">
+          <nav className="hidden lg:flex items-center gap-7 text-[15px] font-semibold text-white/90">
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view.v === 'home' ? 'text-[#FF8500] font-bold' : ''
+                view.v === 'home' ? 'text-[#FFBF24] font-bold' : ''
               }`}
             >
               {lang === 'hi' ? 'होम' : 'Home'}
@@ -2102,7 +2175,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'rests' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery')
-                  ? 'text-[#FF8500] font-bold'
+                  ? 'text-[#FFBF24] font-bold'
                   : ''
               }`}
             >
@@ -2113,7 +2186,7 @@ export function Storefront({
               onClick={() => navigate({ v: 'shop', s: 'grocery' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view.v === 'shop' && view.s === 'grocery'
-                  ? 'text-[#FF8500] font-bold'
+                  ? 'text-[#FFBF24] font-bold'
                   : ''
               }`}
             >
@@ -2123,7 +2196,7 @@ export function Storefront({
               type="button"
               onClick={() => navigate({ v: 'offers' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view.v === 'offers' ? 'text-[#FF8500] font-bold' : ''
+                view.v === 'offers' ? 'text-[#FFBF24] font-bold' : ''
               }`}
             >
               {lang === 'hi' ? 'ऑफ़र' : 'Offers'}
@@ -2137,14 +2210,14 @@ export function Storefront({
             </button>
           </nav>
 
-          {/* Right: Admin Shortcut (tablet/desktop) + Language Toggle + User Profile Dropdown */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Right: Admin Shortcut + Language Toggle + Cart + Profile */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {user && isAdmin && (
               <button
                 type="button"
                 onClick={onOpenAdmin}
                 aria-label={lang === 'hi' ? 'एडमिन पैनल खोलें' : 'Open Admin Panel'}
-                className="hidden md:inline-flex h-10 px-3.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-sm font-bold items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden md:inline-flex h-10 px-3.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-sm font-bold items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Shield className="w-4 h-4 shrink-0" />
                 <span>
@@ -2163,9 +2236,23 @@ export function Storefront({
               type="button"
               onClick={onToggleLang}
               aria-label={lang === 'hi' ? 'Switch to English' : 'हिन्दी में बदलें'}
-              className="h-9 md:h-10 px-3 md:px-3.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs md:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-10 px-3.5 rounded-[12px] border border-white/20 dark:border-[#22304A] bg-white/10 dark:bg-[#131C2E] hover:bg-white/20 text-white text-xs md:text-sm font-bold flex items-center justify-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {lang === 'hi' ? 'EN' : 'हिं'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCart(true)}
+              aria-label={lang === 'hi' ? 'कार्ट खोलें' : 'Open cart'}
+              className="relative w-10 h-10 rounded-[12px] border border-white/20 dark:border-[#22304A] bg-white/10 dark:bg-[#131C2E] hover:bg-white/20 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
+            >
+              <ShoppingCart className="w-5 h-5" />
+              {totals.n > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-[#FFBF24] text-[#092558] text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                  {totals.n > 99 ? '99+' : totals.n}
+                </span>
+              )}
             </button>
 
             {user && profile ? (
@@ -2176,7 +2263,7 @@ export function Storefront({
                   aria-expanded={showProfileMenu}
                   aria-haspopup="menu"
                   aria-label={profile.displayName}
-                  className="h-9 w-9 md:w-auto md:h-10 p-0.5 md:pl-1.5 md:pr-2.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold inline-flex items-center justify-center md:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-10 p-0.5 md:pl-1.5 md:pr-2.5 rounded-full border border-[#D4A44A]/65 bg-white/10 dark:bg-[#131C2E] hover:bg-white/20 text-white text-sm font-semibold inline-flex items-center justify-center md:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {profile.photoURL ? (
                     <img
@@ -2184,10 +2271,10 @@ export function Storefront({
                       alt={profile.displayName}
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-full object-cover border border-white/40 shrink-0"
+                      className="w-7 h-7 rounded-full object-cover border border-[#D4A44A]/70 shrink-0"
                     />
                   ) : (
-                    <span className="w-7 h-7 rounded-full bg-[#FF8500] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-full bg-[#FFBF24] text-[#092558] font-display font-bold text-xs flex items-center justify-center shrink-0">
                       {profile.displayName.charAt(0).toUpperCase()}
                     </span>
                   )}
@@ -2204,15 +2291,15 @@ export function Storefront({
                 {showProfileMenu && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-64 rounded-2xl bg-white text-[#092C68] border border-[#EADFCB] shadow-[0_16px_40px_rgba(9,44,104,0.20)] py-2 z-50 nm-fade-up"
+                    className="absolute right-0 mt-2 w-64 rounded-[20px] bg-white dark:bg-[#131C2E] text-[#092558] dark:text-white border border-[#EAE4D8] dark:border-[#22304A] shadow-[0_16px_40px_rgba(9,37,88,0.22)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.6)] py-2 z-50 nm-fade-up"
                   >
-                    <div className="px-4 py-2.5 border-b border-[#EADFCB]">
+                    <div className="px-4 py-2.5 border-b border-[#EAE4D8] dark:border-[#22304A]">
                       <div className="font-display font-bold text-sm truncate">
                         {profile.displayName}
                       </div>
-                      <div className="text-xs text-[#666666] truncate">{profile.email}</div>
+                      <div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">{profile.email}</div>
                       {(profile.address || profile.phone) && (
-                        <div className="text-[11px] text-[#666666] mt-1 truncate">
+                        <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 truncate">
                           {[profile.phone, profile.address].filter(Boolean).join(' · ')}
                         </div>
                       )}
@@ -2225,9 +2312,9 @@ export function Storefront({
                         setShowProfileMenu(false);
                         onOpenAccount();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF7E9] flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
-                      <UserIcon className="w-4 h-4 text-[#092C68]" />
+                      <UserIcon className="w-4 h-4 text-[#092558] dark:text-[#D4A44A]" />
                       <span>
                         {lang === 'hi' ? 'प्रोफ़ाइल और ऑर्डर' : 'Profile & Orders'}
                       </span>
@@ -2241,7 +2328,7 @@ export function Storefront({
                           setShowProfileMenu(false);
                           onOpenAdmin();
                         }}
-                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#092C68] bg-[#FFF7E9]/70 hover:bg-[#FFEAD0] flex items-center gap-2.5 transition-colors cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left text-sm font-bold text-[#092558] dark:text-[#FFBF24] bg-[#FAF6EF] dark:bg-[#1B2740]/70 hover:bg-[#F3ECE0] dark:hover:bg-[#22304A] flex items-center gap-2.5 transition-colors cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
                         <span>
@@ -2263,7 +2350,7 @@ export function Storefront({
                         setShowProfileMenu(false);
                         onToggleLang();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FFF7E9] flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
                       <Globe className="w-4 h-4 text-[#FF8500]" />
                       <span>
@@ -2271,7 +2358,7 @@ export function Storefront({
                       </span>
                     </button>
 
-                    <div className="my-1 border-t border-[#EADFCB]" />
+                    <div className="my-1 border-t border-[#EAE4D8] dark:border-[#22304A]" />
 
                     <button
                       type="button"
@@ -2280,7 +2367,7 @@ export function Storefront({
                         setShowProfileMenu(false);
                         void signOut();
                       }}
-                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-700 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 text-left text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>{lang === 'hi' ? 'साइन आउट' : 'Sign out'}</span>
@@ -2292,7 +2379,7 @@ export function Storefront({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="h-9 sm:h-10 px-3.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-10 px-4 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <UserIcon className="w-4 h-4" />
                 <span>{lang === 'hi' ? 'साइन इन' : 'Sign in'}</span>
@@ -2301,34 +2388,58 @@ export function Storefront({
           </div>
         </div>
 
-        {/* Sub-bar when browsing Restaurants / Shop Categories / Items */}
-        {(view.v !== 'home' || (currentShop && currentShop.menu.length > 0)) && (
-          <div className="bg-[#072152] border-t border-white/10">
+        {/* Sub-bar integrated cleanly inside curved header */}
+        {view.v !== 'home' && (
+          <div className="border-t border-white/10 dark:border-[#1E2B45]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-3 flex flex-wrap items-center gap-3">
-              {view.v !== 'home' && (
+              <button
+                type="button"
+                onClick={handleBack}
+                className="px-4 h-11 rounded-full bg-white/15 dark:bg-[#131C2E] border border-white/20 dark:border-[#22304A] hover:bg-white/25 text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>{t('back')}</span>
+              </button>
+              <div className="relative flex-1 min-w-[240px] bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-4 pr-1.5 flex items-center gap-2 shadow-sm">
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    currentShop
+                      ? (currentShop.id === 'grocery'
+                          ? t('searchG')
+                          : t('searchR')
+                        ).replace('{n}', shopName(currentShop))
+                      : mobileSearchPlaceholder
+                  }
+                  className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleBack}
-                  className="px-4 py-2 rounded-xl bg-[#FF8500] text-white text-sm font-bold hover:bg-[#e57800] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => setShowMobileFilter(true)}
+                  aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                  className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    hasActiveMobileFilter
+                      ? 'bg-[#FFBF24] text-[#092558]'
+                      : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
+                  }`}
                 >
-                  {t('back')}
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
                 </button>
-              )}
-              {currentShop && currentShop.menu.length > 0 && (
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[#666666] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={(currentShop.id === 'grocery'
-                      ? t('searchG')
-                      : t('searchR')
-                    ).replace('{n}', shopName(currentShop))}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white text-base text-[#092C68] placeholder-[#666666] border-0 outline-none"
-                  />
-                </div>
-              )}
+              </div>
             </div>
           </div>
         )}
@@ -2337,20 +2448,20 @@ export function Storefront({
       {/* Slide-out Hamburger Navigation Drawer */}
       {showDrawer && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowDrawer(false);
           }}
         >
-          <aside className="w-80 max-w-[85vw] bg-white h-full flex flex-col justify-between shadow-2xl nm-fade-up">
+          <aside className="w-80 max-w-[85vw] bg-white dark:bg-[#131C2E] border-r border-[#EAE4D8] dark:border-[#22304A] h-full flex flex-col justify-between shadow-2xl overflow-y-auto nm-fade-up">
             <div>
-              <div className="bg-[#092C68] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="bg-[#092558] dark:bg-[#091120] border-b border-transparent dark:border-[#1E2B45] text-white px-5 py-4 flex items-center justify-between gap-3">
                 <NagriBrandLogo lang={lang} />
                 <button
                   type="button"
                   onClick={() => setShowDrawer(false)}
                   aria-label="Close menu"
-                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-[12px] bg-white/10 dark:bg-[#131C2E] hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2363,10 +2474,10 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'home' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'home'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
                   <Home className="w-4 h-4 text-[#FF8500]" />
@@ -2379,17 +2490,17 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'rests' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery')
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
                   <span className="flex items-center gap-3">
                     <Utensils className="w-4 h-4 text-[#FF8500]" />
                     <span>{t('restaurants')}</span>
                   </span>
-                  <span className="text-xs text-[#666666] tabular-nums">
+                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     {liveRestaurants.length}
                   </span>
                 </button>
@@ -2400,17 +2511,17 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'shop', s: 'grocery' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'shop' && view.s === 'grocery'
-                      ? 'bg-[#EBF5FF] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
                   <span className="flex items-center gap-3">
                     <ShoppingCart className="w-4 h-4 text-[#1685E8]" />
                     <span>{t('grocery')}</span>
                   </span>
-                  <span className="text-xs text-[#666666] tabular-nums">
+                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     {groceryCatalog.length + looseGroceryCatalog.length}
                   </span>
                 </button>
@@ -2421,13 +2532,13 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'categories' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'categories'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
-                  <LayoutGrid className="w-4 h-4 text-[#092C68]" />
+                  <LayoutGrid className="w-4 h-4 text-[#092558] dark:text-[#D4A44A]" />
                   <span>{lang === 'hi' ? 'सभी कैटेगरी' : 'Categories'}</span>
                 </button>
 
@@ -2437,10 +2548,10 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'offers' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'offers'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
                   <Tag className="w-4 h-4 text-[#FF8500]" />
@@ -2453,10 +2564,10 @@ export function Storefront({
                     setShowDrawer(false);
                     navigate({ v: 'wishlist' });
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
                     view.v === 'wishlist'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B2740] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
                   }`}
                 >
                   <span className="flex items-center gap-3">
@@ -2464,7 +2575,7 @@ export function Storefront({
                     <span>{lang === 'hi' ? 'विशलिस्ट' : 'Wishlist'}</span>
                   </span>
                   {wishlistKeys.length > 0 && (
-                    <span className="text-xs text-[#666666] tabular-nums">
+                    <span className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                       {wishlistKeys.length}
                     </span>
                   )}
@@ -2476,7 +2587,7 @@ export function Storefront({
                     setShowDrawer(false);
                     setShowHow(true);
                   }}
-                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#EBF5FF] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] transition-colors cursor-pointer"
                 >
                   <HelpCircle className="w-4 h-4 text-[#1685E8]" />
                   <span>{lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}</span>
@@ -2488,15 +2599,18 @@ export function Storefront({
                     setShowDrawer(false);
                     onToggleLang();
                   }}
-                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] transition-colors cursor-pointer"
                 >
                   <Globe className="w-4 h-4 text-[#FF8500]" />
                   <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
                 </button>
 
+                {/* Theme Switcher Button + 3-Option Dropdown inside Sidebar */}
+                <ThemeSwitcher lang={lang} variant="sidebar" />
+
                 <PWAInstallMenuButton lang={lang} onTriggered={() => setShowDrawer(false)} />
 
-                <div className="my-3 border-t border-[#EADFCB]" />
+                <div className="my-3 border-t border-[#EAE4D8] dark:border-[#22304A]" />
 
                 {user && profile ? (
                   <>
@@ -2506,9 +2620,9 @@ export function Storefront({
                         setShowDrawer(false);
                         onOpenAccount();
                       }}
-                      className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                      className="w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] transition-colors cursor-pointer"
                     >
-                      <UserIcon className="w-4 h-4 text-[#092C68]" />
+                      <UserIcon className="w-4 h-4 text-[#092558] dark:text-[#D4A44A]" />
                       <span>{lang === 'hi' ? 'मेरा अकाउंट और ऑर्डर' : 'My Account & Orders'}</span>
                     </button>
 
@@ -2519,7 +2633,7 @@ export function Storefront({
                           setShowDrawer(false);
                           onOpenAdmin();
                         }}
-                        className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-bold text-sm text-[#092C68] bg-[#FFF7E9] border border-[#FFD9AE] hover:bg-[#FFEAD0] transition-colors cursor-pointer"
+                        className="w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-bold text-sm text-[#092558] dark:text-[#FFBF24] bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#63502A] hover:bg-[#F3ECE0] dark:hover:bg-[#22304A] transition-colors cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#FF8500]" />
                         <span>
@@ -2541,7 +2655,7 @@ export function Storefront({
                       setShowDrawer(false);
                       onOpenLogin();
                     }}
-                    className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 rounded-2xl flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740] transition-colors cursor-pointer"
                   >
                     <UserIcon className="w-4 h-4 text-[#FF8500]" />
                     <span>{lang === 'hi' ? 'Google से साइन इन करें' : 'Sign in with Google'}</span>
@@ -2550,12 +2664,12 @@ export function Storefront({
               </nav>
             </div>
 
-            <div className="p-4 border-t border-[#EADFCB] space-y-2.5 bg-[#FFF7E9]">
+            <div className="p-4 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-2.5 bg-[#FAF6EF] dark:bg-[#0C1322]">
               <a
                 href={`https://wa.me/${storeSettings.whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 px-4 rounded-full bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>{formatWaPhoneDisplay(storeSettings.whatsappNumber)}</span>
@@ -2568,8 +2682,8 @@ export function Storefront({
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 pb-6">
         {(storeSettings.announcementEn || storeSettings.announcementHi) && (
-          <div className="mb-4 rounded-2xl border border-[#FFD9AE] bg-white px-4 py-2.5 shadow-sm text-xs sm:text-sm font-semibold text-[#092C68] flex items-center gap-2.5">
-            <span className="px-2 py-0.5 rounded-md bg-[#FF8500] text-white text-[11px] font-bold shrink-0">
+          <div className="mb-4 rounded-[20px] border border-[#EAE4D8] dark:border-[#63502A] bg-[#F7E8CC] dark:bg-[#1A1916] px-4 py-2.5 shadow-sm text-xs sm:text-sm font-semibold text-[#092558] dark:text-[#F5EFE6] flex items-center gap-2.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FF8500] text-white text-[11px] font-bold shrink-0">
               {lang === 'hi' ? 'सूचना' : 'Notice'}
             </span>
             <span className="leading-snug">
@@ -2583,17 +2697,17 @@ export function Storefront({
         {!storeSettings.orderingEnabled && (
           <div
             role="status"
-            className="mb-4 sm:mb-6 rounded-2xl border-2 border-[#FF8500] bg-white px-4 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="mb-4 sm:mb-6 rounded-[20px] border-2 border-[#FF8500] bg-white dark:bg-[#131C2E] px-4 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#FFF3E0] text-[#FF8500] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-xl bg-[#FFF3E0] dark:bg-[#2A2013] text-[#FF8500] flex items-center justify-center shrink-0 mt-0.5">
                 <AlertTriangle className="w-5 h-5" />
               </div>
-              <div className="text-xs sm:text-sm text-[#092C68] leading-snug">
+              <div className="text-xs sm:text-sm text-[#092558] dark:text-white leading-snug">
                 <div className="font-display font-extrabold">
                   {lang === 'hi' ? 'ऑर्डरिंग अस्थायी रूप से बंद है' : 'Store Ordering Temporarily Paused'}
                 </div>
-                <p className="text-[#666666] mt-0.5">
+                <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                   {lang === 'hi' ? storeSettings.closedMessageHi : storeSettings.closedMessageEn}
                 </p>
               </div>
@@ -2602,7 +2716,7 @@ export function Storefront({
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="px-3.5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold shrink-0 self-start sm:self-center cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white text-xs font-bold shrink-0 self-start sm:self-center cursor-pointer"
               >
                 {lang === 'hi' ? 'स्टोर मैनेज करें' : 'Manage Store'}
               </button>
@@ -2652,16 +2766,16 @@ export function Storefront({
             />
 
             <div className="flex items-center justify-between gap-2">
-              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#10254A] md:text-[#092C68]">
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#092558] dark:text-white">
                 {t('chooseRest')}
               </h1>
-              <span className="md:hidden text-xs font-bold text-[#777777] tabular-nums">
+              <span className="md:hidden text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                 {countLabel(filteredMobileRestaurants.length, 'restaurant')}
               </span>
             </div>
 
             {filteredMobileRestaurants.length === 0 ? (
-              <div className="md:hidden bg-white rounded-2xl border border-[#EADFCB] p-6 text-center text-sm text-[#777777]">
+              <div className="md:hidden bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
                 {t('nothing')}
               </div>
             ) : (
@@ -2680,8 +2794,13 @@ export function Storefront({
             )}
 
             {/* Desktop Restaurant Cards */}
+            {filteredMobileRestaurants.length === 0 ? (
+              <div className="hidden md:block bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-8 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
+                {t('nothing')}
+              </div>
+            ) : (
             <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-              {liveRestaurants.map((r) => {
+              {filteredMobileRestaurants.map((r) => {
                 const isSponsoredRest = sponsoredRestaurantIds.has(r.id);
                 return (
                   <button
@@ -2692,12 +2811,12 @@ export function Storefront({
                       if (matchedAd) trackAdClick(matchedAd.adId);
                       navigate({ v: 'shop', s: r.id });
                     }}
-                    className={`group bg-white border-2 rounded-3xl p-5 text-left shadow-[0_8px_22px_rgba(9,44,104,0.06)] transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
+                    className={`group bg-white dark:bg-[#131C2E] border rounded-[20px] p-5 text-left shadow-[0_8px_22px_rgba(9,37,88,0.06)] dark:shadow-none transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
                       isSponsoredRest
-                        ? 'border-[#FF8500] ring-2 ring-[#FF8500]/15'
+                        ? 'border-[#D4A44A] ring-1 ring-[#D4A44A]/25'
                         : r.isOpen
-                        ? 'border-[#FFD9AE] hover:border-[#FF8500]'
-                        : 'border-red-200 bg-red-50/25 opacity-90'
+                        ? 'border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#D4A44A]/70'
+                        : 'border-red-200 dark:border-red-900/50 bg-red-50/35 dark:bg-red-950/15 opacity-90'
                     }`}
                   >
                     <div className="flex items-center gap-4 min-w-0">
@@ -2709,30 +2828,30 @@ export function Storefront({
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() => handleImageError(`rest_${r.id}`)}
-                          className={`w-16 h-16 rounded-full object-cover border border-[#EADFCB] shrink-0 ${
+                          className={`w-16 h-16 rounded-full object-cover border border-[#EAE4D8] dark:border-[#22304A] shrink-0 ${
                             r.isOpen ? '' : 'grayscale opacity-70'
                           }`}
                         />
                       ) : (
-                        <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] shrink-0">
+                        <span className="w-16 h-16 flex items-center justify-center rounded-full bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] border border-[#EAE4D8] dark:border-[#22304A] shrink-0">
                           <Utensils className="w-7 h-7" />
                         </span>
                       )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <div className="font-display text-lg font-bold text-[#092C68] truncate">
+                          <div className="font-display text-lg font-bold text-[#092558] dark:text-white truncate">
                             {shopName(r)}
                           </div>
                           {isSponsoredRest && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide">
+                            <span className="px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide">
                               {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
                             </span>
                           )}
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                               r.isOpen
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                : 'bg-red-100 text-red-700 border-red-300'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
                             }`}
                           >
                             {r.isOpen
@@ -2745,13 +2864,13 @@ export function Storefront({
                           </span>
                         </div>
                         {r.description && (
-                          <p className="text-xs text-[#666666] truncate mt-0.5">
+                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                             {r.description}
                           </p>
                         )}
-                        <div className="text-xs sm:text-sm text-[#666666] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <div className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                           <span>{r.menu.length ? countLabel(r.menu.length, 'dish') : t('menuSoon')}</span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#092C68]">
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#092558] dark:text-slate-200">
                             <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
                             <span>
                               {lang === 'hi'
@@ -2761,7 +2880,7 @@ export function Storefront({
                           </span>
                         </div>
                         {!r.isOpen && (
-                          <div className="text-xs font-bold text-red-700 mt-0.5 tabular-nums">
+                          <div className="text-xs font-bold text-red-600 dark:text-red-400 mt-0.5 tabular-nums">
                             {lang === 'hi'
                               ? r.scheduleStatus.nextOpenTimeTextHi
                               : r.scheduleStatus.nextOpenTimeTextEn}
@@ -2771,7 +2890,7 @@ export function Storefront({
                     </div>
                     <span
                       aria-hidden="true"
-                      className="w-10 h-10 rounded-full bg-[#FF8500] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform"
+                      className="w-10 h-10 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform"
                     >
                       <ArrowRight className="w-5 h-5" />
                     </span>
@@ -2779,6 +2898,7 @@ export function Storefront({
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
@@ -2791,6 +2911,7 @@ export function Storefront({
             restaurantCategories={restaurantCategoriesList}
             restaurants={liveRestaurants}
             brokenImages={brokenImages}
+            searchQuery={searchQuery}
             onImageError={handleImageError}
             onSelectCategory={handleSelectCategory}
           />
@@ -2852,14 +2973,14 @@ export function Storefront({
 
         {/* SHOP NOT FOUND */}
         {view.v === 'shop' && !currentShop && (
-          <div className="bg-white border-2 border-[#EADFCB] rounded-3xl p-8 text-center max-w-lg mx-auto my-8 shadow-sm space-y-4">
-            <h2 className="font-display text-xl font-bold text-[#092C68]">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center max-w-lg mx-auto my-8 shadow-sm space-y-4">
+            <h2 className="font-display text-xl font-bold text-[#092558] dark:text-white">
               {lang === 'hi' ? 'दुकान उपलब्ध नहीं है' : 'Shop currently unavailable'}
             </h2>
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
-              className="px-5 py-2.5 rounded-xl bg-[#092C68] text-white text-sm font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white text-sm font-bold cursor-pointer"
             >
               {lang === 'hi' ? 'होम पर वापस जाएँ' : 'Back to Home'}
             </button>
@@ -2868,8 +2989,8 @@ export function Storefront({
 
         {/* CLOSED RESTAURANT NOTICE BANNER */}
         {view.v === 'shop' && currentShop && currentShop.id !== 'grocery' && !currentShop.isOpen && (
-          <div className="mb-4 rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+          <div className="mb-4 rounded-[20px] border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-xs sm:text-sm text-red-900 dark:text-red-200 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="font-bold">
                 {lang === 'hi'
@@ -2877,7 +2998,7 @@ export function Storefront({
                   : `${shopName(currentShop)} is currently CLOSED and not accepting orders right now.`}
               </div>
               {currentShop.scheduleStatus && (
-                <div className="text-xs font-semibold text-red-800 tabular-nums">
+                <div className="text-xs font-semibold text-red-800 dark:text-red-300 tabular-nums">
                   {lang === 'hi'
                     ? `${currentShop.scheduleStatus.nextOpenTimeTextHi} · नियमित समय: ${currentShop.scheduleStatus.scheduleLabelHi}`
                     : `${currentShop.scheduleStatus.nextOpenTimeTextEn} · Regular Hours: ${currentShop.scheduleStatus.scheduleLabelEn}`}
@@ -2889,7 +3010,7 @@ export function Storefront({
 
         {/* DESKTOP RESTAURANT HEADER STATUS BAR */}
         {view.v === 'shop' && currentShop && currentShop.id !== 'grocery' && (
-          <div className="hidden md:flex items-center justify-between gap-4 bg-white border border-[#EADFCB] rounded-2xl p-4 mb-5 shadow-sm">
+          <div className="hidden md:flex items-center justify-between gap-4 bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 mb-5 shadow-sm">
             <div className="flex items-center gap-3.5 min-w-0">
               {currentShop.logo && !brokenImages[`dlogo_${currentShop.id}`] ? (
                 <img
@@ -2901,23 +3022,23 @@ export function Storefront({
                   onError={() =>
                     setBrokenImages((p) => ({ ...p, [`dlogo_${currentShop.id}`]: true }))
                   }
-                  className="w-12 h-12 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                  className="w-12 h-12 rounded-full object-cover border border-[#EAE4D8] dark:border-[#22304A] shrink-0"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-[#FFF7E9] text-[#FF8500] border border-[#FFD9AE] flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-full bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center shrink-0">
                   <Utensils className="w-6 h-6" />
                 </div>
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="font-display font-extrabold text-xl text-[#092C68] truncate">
+                  <h1 className="font-display font-extrabold text-xl text-[#092558] dark:text-white truncate">
                     {shopName(currentShop)}
                   </h1>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
                       currentShop.isOpen
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : 'bg-red-100 text-red-700 border-red-300'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                        : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
                     }`}
                   >
                     {currentShop.isOpen
@@ -2930,7 +3051,7 @@ export function Storefront({
                   </span>
                 </div>
                 {currentShop.description && (
-                  <p className="text-xs text-[#666666] truncate mt-0.5">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                     {currentShop.description}
                   </p>
                 )}
@@ -2939,7 +3060,7 @@ export function Storefront({
 
             {currentShop.scheduleStatus && (
               <div className="text-right shrink-0 space-y-0.5">
-                <div className="text-xs font-bold text-[#092C68] inline-flex items-center gap-1 tabular-nums">
+                <div className="text-xs font-bold text-[#092558] dark:text-white inline-flex items-center gap-1 tabular-nums">
                   <Clock className="w-3.5 h-3.5 text-[#FF8500]" />
                   <span>
                     {lang === 'hi'
@@ -2949,7 +3070,7 @@ export function Storefront({
                 </div>
                 <div
                   className={`text-[11px] font-semibold tabular-nums ${
-                    currentShop.isOpen ? 'text-emerald-700' : 'text-red-700'
+                    currentShop.isOpen ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                   }`}
                 >
                   {lang === 'hi'
@@ -2961,18 +3082,72 @@ export function Storefront({
           </div>
         )}
 
+        {/* HORIZONTAL CAPSULE CATEGORY PILLS (Shop View — Light & Dark Theme Match) */}
+        {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && (
+          <div className="mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-2 w-max py-1">
+              <button
+                type="button"
+                onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
+                className={`h-9 px-4 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                  view.c === 'ALL'
+                    ? 'bg-white dark:bg-[#131C2E] border-[1.5px] border-[#092558] dark:border-[#3B82F6] text-[#092558] dark:text-white shadow-sm'
+                    : 'bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558]/80 dark:text-slate-300 hover:border-[#092558]/40 dark:hover:border-[#3B82F6]/60'
+                }`}
+              >
+                <span>{currentShop.id === 'grocery' ? '🛒' : '🍽️'}</span>
+                <span>{lang === 'hi' ? 'सभी' : 'All'}</span>
+              </button>
+
+              {currentShop.id === 'grocery' && looseGroceryCategories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate({ v: 'shop', s: 'grocery', c: 'LOOSE_ALL' })}
+                  className={`h-9 px-4 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                    view.c === 'LOOSE_ALL'
+                      ? 'bg-white dark:bg-[#131C2E] border-[1.5px] border-[#092558] dark:border-[#3B82F6] text-[#092558] dark:text-white shadow-sm'
+                      : 'bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558]/80 dark:text-slate-300 hover:border-[#092558]/40 dark:hover:border-[#3B82F6]/60'
+                  }`}
+                >
+                  <span>🌾</span>
+                  <span>{lang === 'hi' ? 'खुला किराना' : 'Loose Items'}</span>
+                </button>
+              )}
+
+              {currentCategories.map((cat) => {
+                const isActive = view.c === cat;
+                return (
+                  <button
+                    key={`pill_${cat}`}
+                    type="button"
+                    onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                    className={`h-9 px-4 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-white dark:bg-[#131C2E] border-[1.5px] border-[#092558] dark:border-[#3B82F6] text-[#092558] dark:text-white shadow-sm'
+                        : 'bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558]/80 dark:text-slate-300 hover:border-[#092558]/40 dark:hover:border-[#3B82F6]/60'
+                    }`}
+                  >
+                    <span>{EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}</span>
+                    <span>{catName(cat, currentShop.id)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* SHOP COMING SOON */}
         {view.v === 'shop' && currentShop && !currentShop.menu.length && (
-          <div className="bg-white border-2 border-[#EADFCB] rounded-3xl p-8 text-center max-w-lg mx-auto my-8 shadow-sm">
-            <div className="w-16 h-16 rounded-full bg-[#FFF7E9] text-[#FF8500] flex items-center justify-center mx-auto mb-4">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center max-w-lg mx-auto my-8 shadow-sm">
+            <div className="w-16 h-16 rounded-full bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] flex items-center justify-center mx-auto mb-4">
               <Utensils className="w-8 h-8" />
             </div>
-            <h2 className="font-display text-xl font-bold text-[#092C68] mb-1">
+            <h2 className="font-display text-xl font-bold text-[#092558] dark:text-white mb-1">
               {currentShop.id === 'grocery'
                 ? t('grocSoonT')
                 : t('menuSoonT').replace('{n}', shopName(currentShop))}
             </h2>
-            <p className="text-sm text-[#666666]">{t('checkBack')}</p>
+            <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">{t('checkBack')}</p>
           </div>
         )}
 
@@ -2981,9 +3156,9 @@ export function Storefront({
           <div className="md:hidden space-y-4 nm-fade-up">
             {/* Restaurant Cover / Header Card (when viewing a Restaurant) */}
             {currentShop.id !== 'grocery' && (
-              <div className="bg-white rounded-2xl border border-[#EADFCB] overflow-hidden shadow-sm">
+              <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden shadow-sm">
                 {currentShop.coverImageUrl && !brokenImages[`mcover_${currentShop.id}`] && (
-                  <div className="w-full h-32 bg-[#FFF8F0] overflow-hidden">
+                  <div className="w-full h-32 bg-[#FAF6EF] dark:bg-[#1B2740] overflow-hidden">
                     <img
                       src={currentShop.coverImageUrl}
                       alt={shopName(currentShop)}
@@ -3008,23 +3183,23 @@ export function Storefront({
                       onError={() =>
                         setBrokenImages((p) => ({ ...p, [`mlogo_${currentShop.id}`]: true }))
                       }
-                      className="w-12 h-12 rounded-full object-cover border border-[#EADFCB] shrink-0"
+                      className="w-12 h-12 rounded-full object-cover border border-[#EAE4D8] dark:border-[#22304A] shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-full bg-[#FFF8F0] text-[#FF8500] flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-full bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] flex items-center justify-center shrink-0">
                       <Utensils className="w-6 h-6" />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="font-display font-extrabold text-base text-[#10254A] truncate">
+                      <h1 className="font-display font-extrabold text-base text-[#092558] dark:text-white truncate">
                         {shopName(currentShop)}
                       </h1>
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                           currentShop.isOpen
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            : 'bg-red-100 text-red-700 border-red-300'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
                         }`}
                       >
                         {currentShop.isOpen
@@ -3037,7 +3212,7 @@ export function Storefront({
                       </span>
                     </div>
                     {currentShop.scheduleStatus && (
-                      <p className="text-[11px] font-bold text-[#092C68] mt-0.5 inline-flex items-center gap-1 tabular-nums">
+                      <p className="text-[11px] font-bold text-[#092558] dark:text-slate-200 mt-0.5 inline-flex items-center gap-1 tabular-nums">
                         <Clock className="w-3 h-3 text-[#FF8500] shrink-0" />
                         <span>
                           {lang === 'hi'
@@ -3047,7 +3222,7 @@ export function Storefront({
                       </p>
                     )}
                     {(currentShop.description || currentShop.address) && (
-                      <p className="text-xs text-[#777777] truncate mt-0.5">
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                         {currentShop.description || currentShop.address}
                       </p>
                     )}
@@ -3069,16 +3244,16 @@ export function Storefront({
 
             {/* Custom Grocery List Collapsible Card (Preserved on Mobile Grocery) */}
             {currentShop.id === 'grocery' && (
-              <div className="bg-white rounded-2xl border border-[#EADFCB] overflow-hidden shadow-sm">
+              <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden shadow-sm">
                 <button
                   type="button"
                   onClick={() => setShowMobileCustomBox((p) => !p)}
                   className="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
                 >
-                  <span className="font-display font-bold text-xs text-[#218838]">
+                  <span className="font-display font-bold text-xs text-[#16A34A] dark:text-[#22C55E]">
                     + {t('customTitle')}
                   </span>
-                  <span className="text-[11px] font-bold text-[#102D63]">
+                  <span className="text-[11px] font-bold text-[#092558] dark:text-[#FFBF24]">
                     {showMobileCustomBox
                       ? lang === 'hi'
                         ? 'बंद करें'
@@ -3089,21 +3264,21 @@ export function Storefront({
                   </span>
                 </button>
                 {showMobileCustomBox && (
-                  <div className="px-3.5 pb-3.5 pt-1 border-t border-[#EADFCB]">
-                    <p className="text-[11px] text-[#777777] mb-2">{t('customHint')}</p>
+                  <div className="px-3.5 pb-3.5 pt-1 border-t border-[#EAE4D8] dark:border-[#22304A]">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mb-2">{t('customHint')}</p>
                     <textarea
                       value={customText}
                       onChange={(e) => setCustomText(e.target.value)}
                       placeholder={t('customPh')}
                       rows={3}
-                      className="w-full p-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF8F0] text-sm text-[#10254A] outline-none focus:border-[#218838]"
+                      className="w-full p-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#16A34A]"
                     />
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-[#218838]">{customMsg}</span>
+                      <span className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E]">{customMsg}</span>
                       <button
                         type="button"
                         onClick={handleAddCustomList}
-                        className="px-4 py-2 rounded-xl bg-[#218838] text-white text-xs font-bold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold cursor-pointer"
                       >
                         {t('customBtn')}
                       </button>
@@ -3120,12 +3295,12 @@ export function Storefront({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h2 className="font-display font-extrabold text-base text-[#10254A]">
+                        <h2 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                           {lang === 'hi'
                             ? 'खुला किराना और दैनिक सामान'
                             : 'Loose Grocery & Daily Essentials'}
                         </h2>
-                        <p className="text-[11px] text-[#777777]">
+                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           {lang === 'hi'
                             ? 'वज़न या मात्रा के अनुसार चुनें (आलू, प्याज, दाल, चावल, आटा...)'
                             : 'Sold by weight or quantity (Vegetables, Dal, Rice, Flour...)'}
@@ -3153,7 +3328,7 @@ export function Storefront({
                             onClick={() =>
                               navigate({ v: 'shop', s: 'grocery', c: cat.name })
                             }
-                            className="bg-white rounded-2xl border-2 border-[#FFD9AE] hover:border-[#FF8500] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                            className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#D4A44A] overflow-hidden text-center shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none active:scale-[0.98] transition-all cursor-pointer flex flex-col p-2"
                           >
                             {cat.imageUrl && !brokenImages[imgKey] ? (
                               <img
@@ -3165,18 +3340,18 @@ export function Storefront({
                                 onError={() =>
                                   setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                                 }
-                                className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                                className="w-full aspect-[4/3] object-cover rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740]"
                               />
                             ) : (
-                              <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                              <div className="w-full aspect-[4/3] rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740] flex items-center justify-center text-3xl">
                                 {cat.emoji || '🌾'}
                               </div>
                             )}
-                            <div className="p-2.5 flex-1 flex flex-col justify-center">
-                              <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
+                            <div className="pt-2 pb-1 px-1 flex-1 flex flex-col justify-center">
+                              <div className="font-display font-bold text-[13px] text-[#092558] dark:text-white leading-snug line-clamp-2">
                                 {label}
                               </div>
-                              <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
+                              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
                                 {countLabel(cat.itemCount, 'item')}
                               </div>
                             </div>
@@ -3189,14 +3364,14 @@ export function Storefront({
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-display font-extrabold text-base text-[#10254A]">
+                    <h2 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                       {currentShop.id === 'grocery'
                         ? lang === 'hi'
                           ? 'पैकेज्ड किराना'
                           : 'Packaged Grocery'
                         : t('chooseCat')}
                     </h2>
-                    <span className="text-xs font-bold text-[#777777] tabular-nums">
+                    <span className="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                       {currentCategories.length}{' '}
                       {lang === 'hi'
                         ? 'कैटेगरी'
@@ -3217,7 +3392,7 @@ export function Storefront({
                           key={cat}
                           type="button"
                           onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
-                          className="bg-white rounded-2xl border border-[#EADFCB] hover:border-[#102D63] overflow-hidden text-center shadow-[0_6px_16px_rgba(16,45,99,0.06)] active:scale-[0.98] transition-all cursor-pointer flex flex-col"
+                          className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] overflow-hidden text-center shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none active:scale-[0.98] transition-all cursor-pointer flex flex-col p-2"
                         >
                           {catImage && !brokenImages[imgKey] ? (
                             <img
@@ -3229,18 +3404,18 @@ export function Storefront({
                               onError={() =>
                                 setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                               }
-                              className="w-full aspect-[4/3] object-cover bg-[#FFF8F0]"
+                              className="w-full aspect-[4/3] object-cover rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740]"
                             />
                           ) : (
-                            <div className="w-full aspect-[4/3] bg-[#FFF8F0] flex items-center justify-center text-3xl">
+                            <div className="w-full aspect-[4/3] rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740] flex items-center justify-center text-3xl">
                               {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
                             </div>
                           )}
-                          <div className="p-2.5 flex-1 flex flex-col justify-center">
-                            <div className="font-display font-bold text-[13px] text-[#10254A] leading-snug line-clamp-2">
+                          <div className="pt-2 pb-1 px-1 flex-1 flex flex-col justify-center">
+                            <div className="font-display font-bold text-[13px] text-[#092558] dark:text-white leading-snug line-clamp-2">
                               {label}
                             </div>
-                            <div className="text-[11px] text-[#777777] mt-0.5 tabular-nums">
+                            <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
                               {countLabel(count, 'item')}
                             </div>
                           </div>
@@ -3263,13 +3438,13 @@ export function Storefront({
                         type="button"
                         onClick={() => navigate({ v: 'shop', s: currentShop.id })}
                         aria-label={t('chooseCat')}
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[#EADFCB] text-[#102D63] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                       >
                         <ArrowLeft className="w-3 h-3" />
                         <span>{lang === 'hi' ? 'कैटेगरी' : 'Categories'}</span>
                       </button>
                     )}
-                    <h2 className="font-display font-extrabold text-base text-[#10254A] truncate">
+                    <h2 className="font-display font-extrabold text-base text-[#092558] dark:text-white truncate">
                       {searchQuery.trim()
                         ? lang === 'hi'
                           ? `"${searchQuery.trim()}"`
@@ -3279,7 +3454,7 @@ export function Storefront({
                         : t('chooseCat')}
                     </h2>
                   </div>
-                  <span className="text-xs font-bold text-[#777777] tabular-nums shrink-0">
+                  <span className="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">
                     {countLabel(
                       mobileShopItems.length + mobileLooseItems.length,
                       currentShop.id === 'grocery' ? 'product' : 'dish'
@@ -3338,8 +3513,8 @@ export function Storefront({
 
                 {/* Two-Column Mobile Product / Food Grid (Packaged Grocery & Restaurants) */}
                 {mobileShopItems.length === 0 && mobileLooseItems.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-[#EADFCB] p-6 text-center space-y-2">
-                    <p className="text-sm font-medium text-[#777777]">{t('nothing')}</p>
+                  <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-2">
+                    <p className="text-sm font-medium text-[#64748B] dark:text-[#94A3B8]">{t('nothing')}</p>
                     {hasActiveMobileFilter && (
                       <button
                         type="button"
@@ -3350,7 +3525,7 @@ export function Storefront({
                             sortBy: 'default',
                           })
                         }
-                        className="px-4 py-2 rounded-xl bg-[#102D63] text-white text-xs font-bold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white text-xs font-bold cursor-pointer"
                       >
                         {lang === 'hi' ? 'फ़िल्टर साफ़ करें' : 'Clear Filters'}
                       </button>
@@ -3359,7 +3534,7 @@ export function Storefront({
                 ) : mobileShopItems.length > 0 ? (
                   <div className="space-y-2.5">
                     {currentShop.id === 'grocery' && mobileLooseItems.length > 0 && (
-                      <h3 className="font-display font-bold text-xs uppercase tracking-wider text-[#102D63] pt-1">
+                      <h3 className="font-display font-bold text-xs uppercase tracking-wider text-[#092558] dark:text-[#D4A44A] pt-1">
                         {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
                       </h3>
                     )}
@@ -3446,27 +3621,27 @@ export function Storefront({
         )}
 
         {/* DESKTOP SHOP CATEGORIES VIEW (>= 768px — Preserved & Enhanced with Dual Grocery Sections) */}
-        {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && !view.c && !searchQuery.trim() && (
+        {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && !view.c && !searchQuery.trim() && !hasActiveMobileFilter && (
           <div className="hidden md:block space-y-6">
             {currentShop.id === 'grocery' && (
-              <div className="bg-white border-2 border-[#3d7a3a] rounded-2xl p-4 sm:p-5">
-                <h2 className="font-display font-bold text-base text-[#0b2a6b]">
+              <div className="bg-white dark:bg-[#131C2E] border border-[#16A34A]/60 dark:border-[#22C55E]/40 rounded-[20px] p-4 sm:p-5 shadow-sm">
+                <h2 className="font-display font-bold text-base text-[#092558] dark:text-white">
                   {t('customTitle')}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#7a6a5a] mt-1">{t('customHint')}</p>
+                <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">{t('customHint')}</p>
                 <textarea
                   value={customText}
                   onChange={(e) => setCustomText(e.target.value)}
                   placeholder={t('customPh')}
                   rows={3}
-                  className="w-full mt-3 p-3 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-sm text-[#2a1d12] outline-none focus:border-[#3d7a3a]"
+                  className="w-full mt-3 p-3 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#16A34A]"
                 />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-[#3d7a3a]">{customMsg}</span>
+                  <span className="text-xs font-bold text-[#16A34A] dark:text-[#22C55E]">{customMsg}</span>
                   <button
                     type="button"
                     onClick={handleAddCustomList}
-                    className="px-5 py-2.5 rounded-xl bg-[#3d7a3a] text-white text-sm font-bold hover:bg-[#31632e] transition-colors cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-bold transition-colors cursor-pointer"
                   >
                     {t('customBtn')}
                   </button>
@@ -3478,12 +3653,12 @@ export function Storefront({
               <div className="space-y-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+                    <h2 className="font-display text-xl font-bold text-[#092558] dark:text-white">
                       {lang === 'hi'
                         ? 'खुला किराना और दैनिक सामान'
                         : 'Loose Grocery & Daily Essentials'}
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#666666] mt-0.5">
+                    <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                       {lang === 'hi'
                         ? 'आलू, प्याज, टमाटर, दाल, चावल, आटा व अन्य ताज़ा सामान वज़न के अनुसार खरीदें'
                         : 'Buy vegetables, grains, flour, sugar, salt & dals by exact weight or quantity'}
@@ -3492,7 +3667,7 @@ export function Storefront({
                   <button
                     type="button"
                     onClick={() => navigate({ v: 'shop', s: 'grocery', c: 'LOOSE_ALL' })}
-                    className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 hover:bg-[#133575] text-white text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer"
                   >
                     {lang === 'hi'
                       ? `सभी खुला किराना देखें (${looseGroceryCatalog.length})`
@@ -3509,7 +3684,7 @@ export function Storefront({
                         key={`dloose_${cat.name}`}
                         type="button"
                         onClick={() => navigate({ v: 'shop', s: 'grocery', c: cat.name })}
-                        className="bg-white border-2 border-[#FFD9AE] hover:border-[#ff8a00] rounded-2xl overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                        className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#D4A44A] rounded-[20px] p-2.5 overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none"
                       >
                         {cat.imageUrl && !brokenImages[imgKey] ? (
                           <img
@@ -3521,18 +3696,18 @@ export function Storefront({
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
-                            className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
+                            className="w-full aspect-[4/3] object-cover rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740]"
                           />
                         ) : (
-                          <div className="w-full aspect-[4/3] bg-[#fff7ea] flex items-center justify-center text-4xl">
+                          <div className="w-full aspect-[4/3] rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740] flex items-center justify-center text-4xl">
                             {cat.emoji || '🌾'}
                           </div>
                         )}
-                        <div className="p-3.5 flex-1 flex flex-col justify-center">
-                          <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
+                        <div className="pt-2.5 pb-1 px-1 flex-1 flex flex-col justify-center">
+                          <div className="font-display font-bold text-base text-[#092558] dark:text-white leading-snug">
                             {label}
                           </div>
-                          <div className="text-xs sm:text-sm text-[#666666] mt-1">
+                          <div className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
                             {countLabel(cat.itemCount, 'item')}
                           </div>
                         </div>
@@ -3544,7 +3719,7 @@ export function Storefront({
             )}
 
             <div className="space-y-4">
-              <h2 className="font-display text-xl font-bold text-[#0b2a6b]">
+              <h2 className="font-display text-xl font-bold text-[#092558] dark:text-white">
                 {currentShop.id === 'grocery'
                   ? lang === 'hi'
                     ? 'पैकेज्ड किराना'
@@ -3555,10 +3730,10 @@ export function Storefront({
               <button
                 type="button"
                 onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
-                className="w-full bg-[#ff8a00] hover:bg-[#e57c00] text-white rounded-2xl p-4 text-center font-display font-bold text-base transition-colors cursor-pointer"
+                className="w-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] border border-transparent dark:border-[#D4A44A]/50 text-white rounded-[20px] p-4 text-center font-display font-bold text-base transition-colors cursor-pointer"
               >
                 <div>{currentShop.id === 'grocery' ? t('allProd') : t('fullMenu')}</div>
-                <div className="text-xs font-normal text-white/90 mt-0.5">
+                <div className="text-xs font-normal text-white/80 mt-0.5">
                   {countLabel(
                     currentShop.id === 'grocery'
                       ? currentShop.menu.length + looseGroceryCatalog.length
@@ -3578,7 +3753,7 @@ export function Storefront({
                       key={cat}
                       type="button"
                       onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
-                      className="bg-white border border-[#eadfce] hover:border-[#ff8a00] rounded-2xl overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                      className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] rounded-[20px] p-2.5 overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none"
                     >
                       {catImage && !brokenImages[imgKey] ? (
                         <img
@@ -3588,18 +3763,18 @@ export function Storefront({
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() => setBrokenImages((p) => ({ ...p, [imgKey]: true }))}
-                          className="w-full aspect-[4/3] object-cover bg-[#fff7ea]"
+                          className="w-full aspect-[4/3] object-cover rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740]"
                         />
                       ) : (
-                        <div className="w-full aspect-[4/3] bg-[#fff7ea] flex items-center justify-center text-4xl">
+                        <div className="w-full aspect-[4/3] rounded-[14px] bg-[#FAF6EF] dark:bg-[#1B2740] flex items-center justify-center text-4xl">
                           {EMOJI[cat] || (currentShop.id === 'grocery' ? '🛒' : '🍴')}
                         </div>
                       )}
-                      <div className="p-3.5 flex-1 flex flex-col justify-center">
-                        <div className="font-display font-bold text-base text-[#0b2a6b] leading-snug">
+                      <div className="pt-2.5 pb-1 px-1 flex-1 flex flex-col justify-center">
+                        <div className="font-display font-bold text-base text-[#092558] dark:text-white leading-snug">
                           {catName(cat, currentShop.id)}
                         </div>
-                        <div className="text-xs sm:text-sm text-[#666666] mt-1">
+                        <div className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
                           {countLabel(count, 'item')}
                         </div>
                       </div>
@@ -3612,10 +3787,10 @@ export function Storefront({
         )}
 
         {/* DESKTOP ITEMS LIST / SEARCH RESULTS (>= 768px) */}
-        {view.v === 'shop' && currentShop && (view.c || searchQuery.trim()) && (
+        {view.v === 'shop' && currentShop && (view.c || searchQuery.trim() || hasActiveMobileFilter) && (
           <div className="hidden md:block space-y-6">
             {view.c && view.c !== 'ALL' && !searchQuery.trim() && (
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0b2a6b]">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#092558] dark:text-white">
                 {catName(view.c, currentShop.id)}
               </h2>
             )}
@@ -3623,7 +3798,7 @@ export function Storefront({
             {currentShop.id === 'grocery' && filteredLooseItems.length > 0 && (
               <div className="space-y-3">
                 {!isViewingLooseOnly && (
-                  <h3 className="font-display font-extrabold text-base text-[#0b2a6b]">
+                  <h3 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                     {lang === 'hi'
                       ? 'खुला किराना और दैनिक सामान'
                       : 'Loose Grocery & Daily Essentials'}
@@ -3668,13 +3843,13 @@ export function Storefront({
             )}
 
             {filteredItems.length === 0 && filteredLooseItems.length === 0 ? (
-              <p className="text-base text-[#7a6a5a] py-8 text-center bg-white rounded-2xl border border-[#eadfce]">
+              <p className="text-base text-[#64748B] dark:text-[#94A3B8] py-8 text-center bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A]">
                 {t('nothing')}
               </p>
             ) : filteredItems.length > 0 ? (
               <div className="space-y-3">
                 {currentShop.id === 'grocery' && filteredLooseItems.length > 0 && (
-                  <h3 className="font-display font-extrabold text-base text-[#0b2a6b]">
+                  <h3 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                     {lang === 'hi' ? 'पैकेज्ड किराना' : 'Packaged Grocery'}
                   </h3>
                 )}
@@ -3718,12 +3893,12 @@ export function Storefront({
                   return (
                     <div
                       key={m.id}
-                      className={`bg-white border rounded-2xl p-3.5 flex items-center gap-3.5 ${
+                      className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-3.5 flex items-center gap-3.5 shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none ${
                         isTopSponsored
-                          ? 'border-[#FF8500] ring-1 ring-[#FF8500]/20'
+                          ? 'border-[#D4A44A] ring-1 ring-[#D4A44A]/20'
                           : isAvailable
-                          ? 'border-[#eadfce]'
-                          : 'border-red-200 bg-red-50/35 opacity-85'
+                          ? 'border-[#EAE4D8] dark:border-[#22304A]'
+                          : 'border-red-200 dark:border-red-900/50 bg-red-50/35 dark:bg-red-950/15 opacity-85'
                       }`}
                     >
                       <button
@@ -3736,10 +3911,10 @@ export function Storefront({
                             setPreviewItem({ shopId: currentShop.id, item: m, photo });
                           }
                         }}
-                        className={`w-20 h-20 rounded-xl shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
+                        className={`w-20 h-20 rounded-[14px] shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
                           photo && !brokenImages[imgKey]
-                            ? 'bg-white border border-[#EADFCB]/80 p-1'
-                            : 'border-2 border-dashed border-[#ff8a00] bg-[#fff3e0] text-[#ff8a00] text-[11px] font-semibold'
+                            ? 'bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] p-1'
+                            : 'border-2 border-dashed border-[#D4A44A] bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] text-[11px] font-semibold'
                         }`}
                       >
                         {photo && !brokenImages[imgKey] ? (
@@ -3752,7 +3927,7 @@ export function Storefront({
                             onError={() =>
                               setBrokenImages((p) => ({ ...p, [imgKey]: true }))
                             }
-                            className={`w-full h-full object-contain rounded-lg ${
+                            className={`w-full h-full object-contain rounded-[10px] ${
                               isAvailable ? '' : 'grayscale opacity-65'
                             }`}
                           />
@@ -3766,21 +3941,21 @@ export function Storefront({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <div className="font-display font-bold text-[15px] sm:text-base text-[#092C68] leading-snug">
+                          <div className="font-display font-bold text-[15px] sm:text-base text-[#092558] dark:text-white leading-snug">
                             {dishName(currentShop, m)}
                           </div>
                           {isTopSponsored && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#092C68] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] text-[#FFBF24] text-[10px] font-extrabold uppercase tracking-wide shrink-0">
                               {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
                             </span>
                           )}
                         </div>
                         {description && (
-                          <p className="text-[11px] text-[#666666] line-clamp-1 mt-0.5">
+                          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-1 mt-0.5">
                             {description}
                           </p>
                         )}
-                        <div className="text-sm font-semibold text-[#555555] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
+                        <div className="text-sm font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
                           {(() => {
                             const displayMetrics =
                               currentShop.id !== 'grocery'
@@ -3796,13 +3971,13 @@ export function Storefront({
                                   {m.u && <span>{m.u}</span>}
                                   {displayMetrics && (
                                     <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                      <span className="line-through text-xs text-[#999999]">
+                                      <span className="line-through text-xs text-[#94A3B8]">
                                         ₹{formatRupeeAmount(displayMetrics.displayPrice)}
                                       </span>
-                                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold leading-none">
+                                      <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold leading-none">
                                         {displayMetrics.discountPercent}% OFF
                                       </span>
-                                      <span className="text-[11px] font-bold text-emerald-700">
+                                      <span className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E]">
                                         {lang === 'hi'
                                           ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
                                           : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
@@ -3818,16 +3993,16 @@ export function Storefront({
                                 <>
                                   {m.u && <span>{m.u} ·</span>}
                                   <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[#092C68] font-extrabold text-base">
+                                    <span className="text-[#092558] dark:text-white font-extrabold text-base">
                                       ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
                                     </span>
-                                    <span className="line-through text-xs text-[#999999]">
+                                    <span className="line-through text-xs text-[#94A3B8]">
                                       ₹{formatRupeeAmount(displayMetrics.displayPrice)}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold leading-none">
+                                    <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold leading-none">
                                       {displayMetrics.discountPercent}% OFF
                                     </span>
-                                    <span className="text-[11px] font-bold text-emerald-700">
+                                    <span className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E]">
                                       {lang === 'hi'
                                         ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
                                         : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
@@ -3842,13 +4017,13 @@ export function Storefront({
                                 {m.u && <span>{m.u} ·</span>}
                                 {discountPrice !== undefined && discountPrice < regularPrice ? (
                                   <span className="inline-flex items-center gap-1.5">
-                                    <span className="text-[#092C68] font-bold">₹{discountPrice}</span>
-                                    <span className="line-through text-xs text-[#999999]">
+                                    <span className="text-[#092558] dark:text-white font-bold">₹{discountPrice}</span>
+                                    <span className="line-through text-xs text-[#94A3B8]">
                                       ₹{regularPrice}
                                     </span>
                                   </span>
                                 ) : (
-                                  <span>
+                                  <span className="text-[#092558] dark:text-white font-bold">
                                     {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
                                   </span>
                                 )}
@@ -3856,14 +4031,14 @@ export function Storefront({
                             );
                           })()}
                           {m.needsPriceReview && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-bold">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
                               {lang === 'hi' ? 'कीमत समीक्षा के लिए चिह्नित' : 'Price needs review'}
                             </span>
                           )}
                         </div>
                         {m.priceNote && (
-                          <div className="text-[11px] text-[#7a6a5a] mt-0.5 leading-snug">
+                          <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 leading-snug">
                             {m.priceNote}
                           </div>
                         )}
@@ -3873,7 +4048,7 @@ export function Storefront({
                           </div>
                         )}
                         {!isAvailable && (
-                          <div className="text-xs font-bold text-red-700 mt-0.5">
+                          <div className="text-xs font-bold text-red-600 dark:text-red-400 mt-0.5">
                             {currentShop.id !== 'grocery' && !currentShop.isOpen
                               ? lang === 'hi'
                                 ? 'रेस्टोरेंट बंद है'
@@ -3887,7 +4062,7 @@ export function Storefront({
 
                       <div className="flex flex-col gap-1.5 items-end shrink-0">
                         {!isAvailable ? (
-                          <span className="px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-xs font-bold whitespace-nowrap">
+                          <span className="px-3 py-1.5 rounded-full bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 text-xs font-bold whitespace-nowrap">
                             {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
                           </span>
                         ) : m.h ? (
@@ -3895,34 +4070,34 @@ export function Storefront({
                             <button
                               type="button"
                               onClick={() => addToCart(itemKey, 'Half')}
-                              className="px-3 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
+                              className="px-3.5 py-1.5 rounded-full border border-[#092558]/20 dark:border-[#D4A44A]/50 bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] text-white text-xs font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
                             >
                               {t('half')} ₹{m.h} {halfQty > 0 ? `(${halfQty})` : '+'}
                             </button>
                             <button
                               type="button"
                               onClick={() => addToCart(itemKey, 'Full')}
-                              className="px-3 py-1.5 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
+                              className="px-3.5 py-1.5 rounded-full border border-[#092558]/20 dark:border-[#D4A44A]/50 bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] text-white text-xs font-bold whitespace-nowrap transition-colors tabular-nums cursor-pointer"
                             >
                               {t('full')} ₹{m.f} {fullQty > 0 ? `(${fullQty})` : '+'}
                             </button>
                           </>
                         ) : fullQty > 0 ? (
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-2 bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 rounded-full p-1 text-white">
                             <button
                               type="button"
                               onClick={() => changeQty(`${itemKey}|Full`, -1)}
-                              className="w-9 h-9 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 font-bold flex items-center justify-center cursor-pointer"
                             >
                               −
                             </button>
-                            <span className="text-sm sm:text-base font-bold tabular-nums w-5 text-center">
+                            <span className="text-sm font-bold tabular-nums w-5 text-center">
                               {fullQty}
                             </span>
                             <button
                               type="button"
                               onClick={() => changeQty(`${itemKey}|Full`, 1)}
-                              className="w-9 h-9 rounded-lg border border-[#ff8a00] text-[#ff8a00] font-bold flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 font-bold flex items-center justify-center cursor-pointer"
                             >
                               +
                             </button>
@@ -3931,9 +4106,9 @@ export function Storefront({
                           <button
                             type="button"
                             onClick={() => addToCart(itemKey, 'Full')}
-                            className="px-3.5 py-2 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] hover:bg-[#ff8a00] hover:text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer"
+                            className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] border border-transparent dark:border-[#D4A44A]/50 text-white text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer"
                           >
-                            {t('add')}
+                            + {t('add')}
                           </button>
                         )}
                       </div>
@@ -3967,13 +4142,13 @@ export function Storefront({
 
       {/* Sticky Bottom Cart Bar — Desktop (>= 768px) */}
       {totals.n > 0 && (
-        <div className="hidden md:block fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#EADFCB] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,44,104,0.08)]">
+        <div className="hidden md:block fixed left-0 right-0 bottom-0 z-30 bg-white dark:bg-[#091120] border-t border-[#EAE4D8] dark:border-[#1E2B45] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,37,88,0.08)] dark:shadow-[0_-6px_20px_rgba(0,0,0,0.45)]">
           <button
             type="button"
             onClick={() => setShowCart(true)}
-            className="w-full max-w-xl mx-auto flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#092C68] text-white font-display font-bold text-sm sm:text-base hover:bg-[#072152] transition-colors tabular-nums cursor-pointer"
+            className="w-full max-w-xl mx-auto flex items-center justify-center gap-2 py-3 px-5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm sm:text-base hover:bg-[#133575] dark:hover:bg-[#23407A] transition-colors tabular-nums cursor-pointer"
           >
-            <ShoppingBag className="w-4 h-4 shrink-0" />
+            <ShoppingBag className="w-4 h-4 shrink-0 text-[#FFBF24]" />
             <span>
               {t('viewOrder')} · {countLabel(totals.n, 'item')} · ₹{totals.total}
             </span>
@@ -3987,7 +4162,7 @@ export function Storefront({
           <button
             type="button"
             onClick={() => setShowCart(true)}
-            className="w-full h-11 px-4 rounded-2xl bg-[#102D63] hover:bg-[#173C78] text-white font-display font-bold text-xs flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(16,45,99,0.28)] cursor-pointer"
+            className="w-full h-11 px-4 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] border border-transparent dark:border-[#D4A44A]/60 text-white font-display font-bold text-xs flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(9,37,88,0.28)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.6)] cursor-pointer"
           >
             <span className="flex items-center gap-2 tabular-nums">
               <ShoppingBag className="w-4 h-4 text-[#FFBF24] shrink-0" />
@@ -4046,20 +4221,20 @@ export function Storefront({
       {/* Checkout / Cart Sheet Modal */}
       {showCart && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCart(false);
           }}
         >
-          <div className="bg-[#fffaf3] w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#eadfce] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <div className="bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-white w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display font-bold text-lg text-[#0b2a6b]">
+              <h3 className="font-display font-bold text-lg text-[#092558] dark:text-white">
                 {t('yourOrder')}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCart(false)}
-                className="p-1.5 text-[#7a6a5a] hover:text-[#2a1d12] cursor-pointer"
+                className="p-1.5 rounded-full text-[#64748B] dark:text-[#94A3B8] hover:text-[#092558] dark:hover:text-white cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -4070,7 +4245,7 @@ export function Storefront({
               const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
               return (
                 <div key={sid} className="mb-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#ff8a00] py-1">
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#FF8500] py-1">
                     {shopName(sh)}
                   </div>
                   {keys.map((k) => {
@@ -4079,19 +4254,19 @@ export function Storefront({
                     return (
                       <div
                         key={k}
-                        className="flex items-center justify-between gap-3 py-2.5 border-b border-[#eadfce]"
+                        className="flex items-center justify-between gap-3 py-2.5 border-b border-[#EAE4D8] dark:border-[#22304A]"
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#2a1d12]">
+                          <div className="text-sm font-semibold text-[#092558] dark:text-white">
                             {info.displayName}
                           </div>
-                          <div className="text-xs text-[#7a6a5a] tabular-nums">
+                          <div className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                             {info.custom ? (
                               t('priceTBD')
                             ) : (
                               <>
                                 {'displayPrice' in info && info.displayPrice ? (
-                                  <span className="line-through text-[#999999] mr-1.5">
+                                  <span className="line-through text-[#94A3B8] mr-1.5">
                                     ₹{formatRupeeAmount(info.displayPrice)}
                                   </span>
                                 ) : null}
@@ -4100,11 +4275,11 @@ export function Storefront({
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0 bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 rounded-full p-1 text-white">
                           <button
                             type="button"
                             onClick={() => changeQty(k, -1)}
-                            className="w-8 h-8 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] font-bold cursor-pointer"
+                            className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 font-bold flex items-center justify-center cursor-pointer"
                           >
                             −
                           </button>
@@ -4114,7 +4289,7 @@ export function Storefront({
                           <button
                             type="button"
                             onClick={() => changeQty(k, 1)}
-                            className="w-8 h-8 rounded-lg border border-[#ff8a00] bg-white text-[#ff8a00] font-bold cursor-pointer"
+                            className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 font-bold flex items-center justify-center cursor-pointer"
                           >
                             +
                           </button>
@@ -4128,9 +4303,9 @@ export function Storefront({
 
             {/* Offers & Coupon Code Panel */}
             {activeCustomerOffers.length > 0 && (
-              <div className="my-3 p-3 rounded-xl bg-white border border-[#eadfce] space-y-2.5">
+              <div className="my-3 p-3.5 rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-display font-bold text-xs text-[#0b2a6b] inline-flex items-center gap-1.5">
+                  <span className="font-display font-bold text-xs text-[#092558] dark:text-white inline-flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
                     <span>{lang === 'hi' ? 'कूपन और ऑफ़र लागू करें' : 'Apply Coupon or Offer'}</span>
                   </span>
@@ -4142,7 +4317,7 @@ export function Storefront({
                         setCouponInput('');
                         setCouponFeedback(null);
                       }}
-                      className="text-[11px] font-bold text-red-700 underline cursor-pointer"
+                      className="text-[11px] font-bold text-red-600 dark:text-red-400 underline cursor-pointer"
                     >
                       {lang === 'hi' ? 'हटाएँ' : 'Remove'}
                     </button>
@@ -4155,12 +4330,12 @@ export function Storefront({
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                     placeholder={lang === 'hi' ? 'कूपन कोड लिखें...' : 'Enter coupon code...'}
-                    className="flex-1 px-3 py-2 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-xs font-bold uppercase text-[#0b2a6b] outline-none"
+                    className="flex-1 px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold uppercase text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => handleApplyCouponCode()}
-                    className="px-3.5 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold cursor-pointer shrink-0"
+                    className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 hover:bg-[#133575] text-white text-xs font-bold cursor-pointer shrink-0"
                   >
                     {lang === 'hi' ? 'लागू करें' : 'Apply'}
                   </button>
@@ -4169,7 +4344,9 @@ export function Storefront({
                 {couponFeedback && (
                   <p
                     className={`text-[11px] font-semibold ${
-                      couponFeedback.type === 'ok' ? 'text-emerald-700' : 'text-red-700'
+                      couponFeedback.type === 'ok'
+                        ? 'text-[#16A34A] dark:text-[#22C55E]'
+                        : 'text-red-600 dark:text-red-400'
                     }`}
                   >
                     {couponFeedback.text}
@@ -4185,18 +4362,18 @@ export function Storefront({
                         key={offer.offerId}
                         type="button"
                         onClick={() => handleSelectOfferInCart(offer)}
-                        className={`w-full p-2 rounded-xl border text-left flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors ${
+                        className={`w-full p-2.5 rounded-2xl border text-left flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-emerald-50 border-emerald-400'
-                            : 'bg-[#FFF7E9] border-[#EADFCB] hover:border-[#FF8500]'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700'
+                            : 'bg-[#FAF6EF] dark:bg-[#1B2740] border-[#EAE4D8] dark:border-[#22304A] hover:border-[#D4A44A]'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="font-bold text-[#092C68] truncate">
+                          <div className="font-bold text-[#092558] dark:text-white truncate">
                             {offer.couponCode ? `${offer.couponCode} · ` : ''}
                             {lang === 'hi' ? offer.titleHi || offer.title : offer.title}
                           </div>
-                          <div className="text-[10px] text-[#666666] truncate">
+                          <div className="text-[10px] text-[#64748B] dark:text-[#94A3B8] truncate">
                             {check.eligible
                               ? lang === 'hi'
                                 ? `₹${check.discountAmount} की बचत`
@@ -4207,12 +4384,12 @@ export function Storefront({
                           </div>
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                             isSelected
-                              ? 'bg-emerald-600 text-white'
+                              ? 'bg-[#16A34A] text-white'
                               : check.eligible
                               ? 'bg-[#FF8500] text-white'
-                              : 'bg-white border border-[#EADFCB] text-[#666666]'
+                              : 'bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] text-[#64748B] dark:text-[#94A3B8]'
                           }`}
                         >
                           {isSelected
@@ -4231,12 +4408,12 @@ export function Storefront({
             )}
 
             <div className="space-y-1.5 py-3 text-sm tabular-nums">
-              <div className="flex justify-between text-[#7a6a5a]">
+              <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8]">
                 <span>{t('subtotal')}</span>
                 <span>₹{totals.subtotal}</span>
               </div>
               {totals.discount > 0 && appliedOffer && (
-                <div className="flex justify-between text-emerald-700 font-semibold">
+                <div className="flex justify-between text-[#16A34A] dark:text-[#22C55E] font-semibold">
                   <span>
                     {appliedOffer.couponCode
                       ? lang === 'hi'
@@ -4249,7 +4426,7 @@ export function Storefront({
                   <span>−₹{totals.discount}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#7a6a5a] pb-2 border-b border-[#eadfce]">
+              <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8] pb-2 border-b border-[#EAE4D8] dark:border-[#22304A]">
                 <span className="flex items-center gap-1.5">
                   <span>{t('delivery')}</span>
                   {totals.deliverySummary.matchedAreaRule && !totals.deliverySummary.freeDeliveryApplied && (
@@ -4259,7 +4436,7 @@ export function Storefront({
                   )}
                 </span>
                 {totals.delivery === 0 ? (
-                  <span className="font-bold text-emerald-700">
+                  <span className="font-bold text-[#16A34A] dark:text-[#22C55E]">
                     {lang === 'hi' ? 'फ्री डिलीवरी' : 'Free Delivery'}
                   </span>
                 ) : (
@@ -4269,21 +4446,21 @@ export function Storefront({
               {storeSettings.freeDeliveryThreshold > 0 &&
                 !totals.deliverySummary.freeDeliveryApplied &&
                 totals.subtotal > 0 && (
-                  <p className="text-[11px] font-semibold text-emerald-700">
+                  <p className="text-[11px] font-semibold text-[#16A34A] dark:text-[#22C55E]">
                     {lang === 'hi'
                       ? `₹${Math.ceil(storeSettings.freeDeliveryThreshold - totals.subtotal)} और जोड़ें और फ्री डिलीवरी पाएं`
                       : `Add ₹${Math.ceil(storeSettings.freeDeliveryThreshold - totals.subtotal)} more for Free Delivery`}
                   </p>
                 )}
-              <div className="flex justify-between font-display font-bold text-base text-[#0b2a6b] pt-1">
+              <div className="flex justify-between font-display font-bold text-base text-[#092558] dark:text-white pt-1">
                 <span>{t('total')}</span>
                 <span>₹{totals.total}</span>
               </div>
             </div>
 
-            <div className="space-y-3 mt-2 bg-white border border-[#eadfce] rounded-xl p-3.5">
+            <div className="space-y-3 mt-2 bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display font-bold text-xs text-[#0b2a6b]">
+                <span className="font-display font-bold text-xs text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'ग्राहक विवरण और लोकेशन' : 'Your Details & Location'}
                 </span>
                 {profile && (
@@ -4296,7 +4473,7 @@ export function Storefront({
                       setCustomerLocality(profile.locality || '');
                       setShareAccountLocation(true);
                     }}
-                    className="text-[11px] font-semibold text-[#0b2a6b] underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#092558] dark:text-[#FFBF24] underline cursor-pointer"
                   >
                     {lang === 'hi' ? 'अकाउंट से भरें' : 'Use saved account details'}
                   </button>
@@ -4309,23 +4486,23 @@ export function Storefront({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder={lang === 'hi' ? 'आपका नाम' : 'Your Name'}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
                 />
                 <input
                   type="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder={lang === 'hi' ? 'फ़ोन नंबर' : 'Phone Number'}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-medium text-[#2a1d12] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-medium text-[#092558] dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={shareAccountLocation}
                   onChange={(e) => setShareAccountLocation(e.target.checked)}
-                  className="w-4 h-4 accent-[#0b2a6b] rounded"
+                  className="w-4 h-4 accent-[#092558] dark:accent-[#FFBF24] rounded"
                 />
                 <span>
                   {lang === 'hi'
@@ -4341,25 +4518,25 @@ export function Storefront({
                     value={customerStreet}
                     onChange={(e) => setCustomerStreet(e.target.value)}
                     placeholder={lang === 'hi' ? 'गली / मकान नंबर' : 'Street / House No.'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
                   />
                   <input
                     type="text"
                     value={customerLocality}
                     onChange={(e) => setCustomerLocality(e.target.value)}
                     placeholder={lang === 'hi' ? 'मोहल्ला / क्षेत्र' : 'Locality / Area'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#eadfce] bg-[#fffaf3] text-base sm:text-sm outline-none focus:border-[#092C68]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
                   />
                 </div>
               )}
 
               {user && (
-                <label className="flex items-center gap-2 text-xs text-[#7a6a5a] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={saveDetailsToAccount}
                     onChange={(e) => setSaveDetailsToAccount(e.target.checked)}
-                    className="w-4 h-4 accent-[#0b2a6b] rounded"
+                    className="w-4 h-4 accent-[#092558] dark:accent-[#FFBF24] rounded"
                   />
                   <span>
                     {lang === 'hi'
@@ -4371,18 +4548,18 @@ export function Storefront({
             </div>
 
             {/* Live WhatsApp Message Preview */}
-            <div className="mt-3 rounded-xl border border-[#eadfce] bg-white p-3">
-              <div className="text-[11px] font-bold text-[#3d7a3a] mb-1.5">
+            <div className="mt-3 rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] p-3.5">
+              <div className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E] mb-1.5">
                 {lang === 'hi' ? 'WhatsApp मैसेज प्रीव्यू' : 'WhatsApp Message Preview'}
               </div>
-              <pre className="text-xs text-[#2a1d12] whitespace-pre-wrap font-sans leading-relaxed max-h-36 overflow-y-auto">
+              <pre className="text-xs text-[#092558] dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-36 overflow-y-auto">
                 {whatsAppPreviewMsg}
               </pre>
             </div>
 
             {!user && (
-              <div className="mt-3 p-3 rounded-xl bg-white border border-[#eadfce] flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#7a6a5a]">
+              <div className="mt-3 p-3.5 rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-between gap-2 text-xs">
+                <span className="text-[#64748B] dark:text-[#94A3B8]">
                   {lang === 'hi'
                     ? 'ऑर्डर हिस्ट्री सेव करने के लिए Google से साइन इन करें।'
                     : 'Sign in with Google to save this order in your account.'}
@@ -4393,7 +4570,7 @@ export function Storefront({
                     setShowCart(false);
                     onOpenLogin();
                   }}
-                  className="font-bold text-[#0b2a6b] underline shrink-0 cursor-pointer"
+                  className="font-bold text-[#092558] dark:text-[#FFBF24] underline shrink-0 cursor-pointer"
                 >
                   {lang === 'hi' ? 'साइन इन' : 'Sign in'}
                 </button>
@@ -4401,11 +4578,11 @@ export function Storefront({
             )}
 
             {orderNotice && (
-              <p className="mt-2 text-xs font-semibold text-[#3d7a3a]">{orderNotice}</p>
+              <p className="mt-2 text-xs font-semibold text-[#16A34A] dark:text-[#22C55E]">{orderNotice}</p>
             )}
 
             {orderErrorNotice && (
-              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-semibold text-red-800">
+              <div className="mt-3 p-3 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-300">
                 {orderErrorNotice}
               </div>
             )}
@@ -4416,7 +4593,7 @@ export function Storefront({
                 return info.shop.id !== 'grocery' && !info.shop.isOpen;
               });
               return (
-                <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-2">
+                <div className="mt-3 p-3 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-300 space-y-2">
                   <p className="font-semibold">
                     {hasClosedRestaurantItem
                       ? lang === 'hi'
@@ -4429,7 +4606,7 @@ export function Storefront({
                   <button
                     type="button"
                     onClick={removeUnavailableFromCart}
-                    className="px-3 py-1.5 rounded-lg bg-red-700 text-white font-bold text-xs cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-red-700 text-white font-bold text-xs cursor-pointer"
                   >
                     {lang === 'hi' ? 'अनुपलब्ध आइटम हटाएँ' : 'Remove unavailable items'}
                   </button>
@@ -4438,7 +4615,7 @@ export function Storefront({
             })()}
 
             {!storeSettings.orderingEnabled && (
-              <div className="mt-3 p-3 rounded-xl bg-[#FFF3E0] border border-[#FF8500] text-xs text-[#092C68]">
+              <div className="mt-3 p-3 rounded-2xl bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#FF8500] dark:border-[#63502A] text-xs text-[#092558] dark:text-[#F5EFE6]">
                 <span className="font-bold">
                   {lang === 'hi' ? 'स्टोर अभी बंद है: ' : 'Store Paused: '}
                 </span>
@@ -4449,7 +4626,7 @@ export function Storefront({
             )}
 
             {totals.deliverySummary.belowMinOrder && (
-              <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold">
+              <div className="mt-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700 text-xs text-amber-950 dark:text-amber-200 font-semibold">
                 {lang === 'hi'
                   ? `न्यूनतम ऑर्डर ₹${storeSettings.minOrderAmount} है। ऑर्डर भेजने के लिए ₹${totals.deliverySummary.minOrderRemaining} का सामान और जोड़ें।`
                   : `Minimum order amount is ₹${storeSettings.minOrderAmount}. Add ₹${totals.deliverySummary.minOrderRemaining} more to continue.`}
@@ -4465,7 +4642,7 @@ export function Storefront({
                 totals.deliverySummary.belowMinOrder
               }
               onClick={handleWhatsAppCheckout}
-              className="w-full mt-3 py-3.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full mt-3 py-3.5 px-4 rounded-full bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {sendingOrder
                 ? lang === 'hi'
@@ -4480,7 +4657,7 @@ export function Storefront({
             <button
               type="button"
               onClick={() => setShowCart(false)}
-              className="w-full mt-2 py-2 text-sm text-[#7a6a5a] hover:text-[#2a1d12] cursor-pointer"
+              className="w-full mt-2 py-2 text-sm text-[#64748B] dark:text-[#94A3B8] hover:text-[#092558] dark:hover:text-white cursor-pointer"
             >
               {t('keep')}
             </button>
@@ -4532,21 +4709,21 @@ export function Storefront({
 
         return (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPreviewItem(null);
           }}
         >
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-5 text-center relative shadow-2xl">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[24px] max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-5 text-center relative shadow-2xl">
             <button
               type="button"
               onClick={() => setPreviewItem(null)}
               aria-label="Close"
-              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-[#092C68]/85 hover:bg-[#092C68] text-white flex items-center justify-center cursor-pointer shadow-sm"
+              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-[#0A2558]/90 dark:bg-[#1B3261] hover:bg-[#0A2558] text-white flex items-center justify-center cursor-pointer shadow-sm"
             >
               <X className="w-4 h-4" />
             </button>
-            <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-xl bg-[#FBF9F5] border border-[#EADFCB]/80 flex items-center justify-center p-3 mb-3 overflow-hidden">
+            <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-[16px] bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-3 mb-3 overflow-hidden">
               {!brokenImages[previewKey] ? (
                 <img
                   src={previewItem.photo}
@@ -4557,7 +4734,7 @@ export function Storefront({
                   className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
                 />
               ) : (
-                <div className="py-10 px-4 text-center text-[#7a6a5a]">
+                <div className="py-10 px-4 text-center text-[#64748B] dark:text-[#94A3B8]">
                   <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-[#FF8500]" />
                   <p className="text-xs font-medium">
                     {lang === 'hi' ? 'इमेज लोड नहीं हो सकी' : 'Preview image unavailable'}
@@ -4565,15 +4742,15 @@ export function Storefront({
                 </div>
               )}
             </div>
-            <div className="font-display font-bold text-base sm:text-lg text-[#0b2a6b]">
+            <div className="font-display font-bold text-base sm:text-lg text-[#092558] dark:text-white">
               {previewTitle}
             </div>
             {previewDescription && (
-              <p className="text-xs text-[#666666] mt-1 leading-relaxed">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 leading-relaxed">
                 {previewDescription}
               </p>
             )}
-            <div className="text-sm text-[#7a6a5a] mt-1 tabular-nums flex items-center justify-center gap-2 flex-wrap">
+            <div className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex items-center justify-center gap-2 flex-wrap">
               {(() => {
                 const previewDisplayMetrics =
                   !looseItemMatch && previewItem.shopId !== 'grocery' && stdItem
@@ -4586,15 +4763,15 @@ export function Storefront({
                 if (looseItemMatch) {
                   return discountPrice !== undefined && discountPrice < regularPrice ? (
                     <>
-                      <span className="font-bold text-[#092C68]">
+                      <span className="font-bold text-[#092558] dark:text-white">
                         ₹{formatLoosePrice(discountPrice)} / {looseItemMatch.unit}
                       </span>
-                      <span className="line-through text-xs text-[#999999]">
+                      <span className="line-through text-xs text-[#94A3B8]">
                         ₹{formatLoosePrice(regularPrice)}
                       </span>
                     </>
                   ) : (
-                    <span className="font-bold text-[#092C68]">
+                    <span className="font-bold text-[#092558] dark:text-white">
                       ₹{formatLoosePrice(looseItemMatch.price)} / {looseItemMatch.unit}
                     </span>
                   );
@@ -4603,16 +4780,18 @@ export function Storefront({
                 if (stdItem?.h) {
                   return (
                     <>
-                      <span>{`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}</span>
+                      <span className="font-bold text-[#092558] dark:text-white">
+                        {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
+                      </span>
                       {previewDisplayMetrics && (
                         <>
-                          <span className="line-through text-xs text-[#999999]">
+                          <span className="line-through text-xs text-[#94A3B8]">
                             ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold">
                             {previewDisplayMetrics.discountPercent}% OFF
                           </span>
-                          <span className="text-xs font-bold text-emerald-700">
+                          <span className="text-xs font-bold text-[#16A34A] dark:text-[#22C55E]">
                             {lang === 'hi'
                               ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
                               : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
@@ -4626,16 +4805,16 @@ export function Storefront({
                 if (previewDisplayMetrics) {
                   return (
                     <>
-                      <span className="font-extrabold text-[#092C68] text-base">
+                      <span className="font-extrabold text-[#092558] dark:text-white text-base">
                         ₹{formatRupeeAmount(previewDisplayMetrics.sellingPrice)}
                       </span>
-                      <span className="line-through text-xs text-[#999999]">
+                      <span className="line-through text-xs text-[#94A3B8]">
                         ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold">
                         {previewDisplayMetrics.discountPercent}% OFF
                       </span>
-                      <span className="text-xs font-bold text-emerald-700">
+                      <span className="text-xs font-bold text-[#16A34A] dark:text-[#22C55E]">
                         {lang === 'hi'
                           ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
                           : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
@@ -4647,14 +4826,14 @@ export function Storefront({
                 if (discountPrice !== undefined && discountPrice < regularPrice) {
                   return (
                     <>
-                      <span className="font-bold text-[#092C68]">₹{discountPrice}</span>
-                      <span className="line-through text-xs text-[#999999]">₹{regularPrice}</span>
+                      <span className="font-bold text-[#092558] dark:text-white">₹{discountPrice}</span>
+                      <span className="line-through text-xs text-[#94A3B8]">₹{regularPrice}</span>
                     </>
                   );
                 }
 
                 return (
-                  <span>
+                  <span className="font-bold text-[#092558] dark:text-white">
                     {stdItem?.f !== null && stdItem?.f !== undefined
                       ? `₹${stdItem.f}`
                       : t('priceTBD')}
@@ -4663,18 +4842,18 @@ export function Storefront({
               })()}
             </div>
             {stdItem?.needsPriceReview && (
-              <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+              <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 {lang === 'hi' ? 'कीमत समीक्षा के लिए चिह्नित' : 'Flagged for manual price review'}
               </div>
             )}
             {stdItem?.priceNote && (
-              <p className="text-xs text-[#666666] mt-1.5 leading-snug">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5 leading-snug">
                 {stdItem.priceNote}
               </p>
             )}
             {!previewAvail ? (
-              <div className="w-full mt-4 py-2.5 rounded-xl bg-red-100 text-red-700 font-display font-bold text-sm">
+              <div className="w-full mt-4 py-2.5 rounded-full bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-display font-bold text-sm">
                 {previewItem.shopId !== 'grocery' && previewShop && !previewShop.isOpen
                   ? lang === 'hi'
                     ? 'यह रेस्टोरेंट अभी बंद है'
@@ -4690,7 +4869,7 @@ export function Storefront({
                   addLooseToCart(looseItemMatch, 1, looseItemMatch.unit);
                   setPreviewItem(null);
                 }}
-                className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
+                className="w-full mt-4 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm hover:bg-[#133575] cursor-pointer"
               >
                 {lang === 'hi'
                   ? `1 ${looseItemMatch.unit} कार्ट में जोड़ें · ₹${formatLoosePrice(looseItemMatch.price)}`
@@ -4703,7 +4882,7 @@ export function Storefront({
                   addToCart(`${previewItem.shopId}|${previewItem.item.id}`, 'Full');
                   setPreviewItem(null);
                 }}
-                className="w-full mt-4 py-2.5 rounded-xl bg-[#ff8a00] text-white font-display font-bold text-sm hover:bg-[#e57c00] cursor-pointer"
+                className="w-full mt-4 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm hover:bg-[#133575] cursor-pointer"
               >
                 {stdItem?.h ? t('addFull') : t('add')}
               </button>
@@ -4716,7 +4895,7 @@ export function Storefront({
       {/* How To Order Modal */}
       {showHow && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setShowHow(false);
@@ -4728,8 +4907,8 @@ export function Storefront({
             }
           }}
         >
-          <div className="bg-[#FFF7E9] rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[88dvh] overflow-y-auto border border-[#EADFCB] shadow-2xl nm-fade-up">
-            <div className="relative w-full aspect-[16/9] bg-[#DFF0FF] overflow-hidden">
+          <div className="bg-[#FAF6EF] dark:bg-[#131C2E] rounded-[24px] max-w-md w-full max-h-[88dvh] overflow-y-auto border border-[#EAE4D8] dark:border-[#22304A] shadow-2xl nm-fade-up">
+            <div className="relative w-full aspect-[16/9] bg-[#DFF0FF] dark:bg-[#1B2740] overflow-hidden">
               <img
                 src={scooterDeliveryImg}
                 alt={lang === 'hi' ? 'नागरी मार्ट डिलीवरी' : 'NagriMart delivery'}
@@ -4742,16 +4921,16 @@ export function Storefront({
                 type="button"
                 onClick={() => setShowHow(false)}
                 aria-label="Close"
-                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#092C68]/80 text-white flex items-center justify-center hover:bg-[#092C68] cursor-pointer"
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#0A2558]/85 text-white flex items-center justify-center hover:bg-[#0A2558] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5">
-              <h3 className="font-display text-xl font-extrabold text-[#092C68]">
+              <h3 className="font-display text-xl font-extrabold text-[#092558] dark:text-white">
                 {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}
               </h3>
-              <p className="text-xs text-[#666666] mt-0.5 mb-4">{t('howSub')}</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 mb-4">{t('howSub')}</p>
               <div className="space-y-3">
                 {[
                   [t('s1t'), t('s1d')],
@@ -4762,17 +4941,17 @@ export function Storefront({
                 ].map(([title, desc], idx) => (
                   <div
                     key={idx}
-                    className="flex items-start gap-3 pb-3 border-b border-[#EADFCB] last:border-0"
+                    className="flex items-start gap-3 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A] last:border-0"
                   >
                     <div className="w-7 h-7 rounded-full bg-[#FF8500] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       {idx + 1}
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed">
-                      <div className="font-display font-bold text-[#092C68]">{title}</div>
-                      <div className="text-[#444444] mt-0.5">
+                      <div className="font-display font-bold text-[#092558] dark:text-white">{title}</div>
+                      <div className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                       {desc.split(/(<em>.*?<\/em>)/g).map((part, i) =>
                         part.startsWith('<em>') && part.endsWith('</em>') ? (
-                          <strong key={i} className="font-semibold text-[#0b2a6b]">
+                          <strong key={i} className="font-semibold text-[#092558] dark:text-white">
                             {part.slice(4, -5)}
                           </strong>
                         ) : (
@@ -4794,7 +4973,7 @@ export function Storefront({
                     // ignore
                   }
                 }}
-                className="w-full mt-4 py-3 rounded-xl bg-[#092C68] text-white font-display font-bold text-sm hover:bg-[#072152] cursor-pointer"
+                className="w-full mt-4 py-3 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm hover:bg-[#133575] cursor-pointer"
               >
                 {t('gotIt')}
               </button>

@@ -209,16 +209,40 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
   const statusBadge = (status: EffectiveAdStatus) => {
     const map: Record<EffectiveAdStatus, { cls: string; en: string; hi: string }> = {
-      active: { cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', en: 'Active', hi: 'सक्रिय' },
-      pending: { cls: 'bg-amber-100 text-amber-900 border-amber-300', en: 'Pending Approval', hi: 'अनुमोदन लंबित' },
-      scheduled: { cls: 'bg-blue-100 text-blue-800 border-blue-200', en: 'Scheduled', hi: 'निर्धारित' },
-      expired: { cls: 'bg-slate-100 text-slate-700 border-slate-300', en: 'Expired', hi: 'समाप्त' },
-      rejected: { cls: 'bg-red-100 text-red-800 border-red-200', en: 'Rejected', hi: 'अस्वीकृत' },
-      inactive: { cls: 'bg-orange-100 text-orange-800 border-orange-200', en: 'Paused', hi: 'रुका हुआ' },
+      active: {
+        cls: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700/50',
+        en: 'Active',
+        hi: 'सक्रिय',
+      },
+      pending: {
+        cls: 'bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700/50',
+        en: 'Pending Approval',
+        hi: 'अनुमोदन लंबित',
+      },
+      scheduled: {
+        cls: 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-700/50',
+        en: 'Scheduled',
+        hi: 'निर्धारित',
+      },
+      expired: {
+        cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+        en: 'Expired',
+        hi: 'समाप्त',
+      },
+      rejected: {
+        cls: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 border-red-200 dark:border-red-700/50',
+        en: 'Rejected',
+        hi: 'अस्वीकृत',
+      },
+      inactive: {
+        cls: 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-200 border-orange-200 dark:border-orange-700/50',
+        en: 'Paused',
+        hi: 'रुका हुआ',
+      },
     };
     const item = map[status];
     return (
-      <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${item.cls}`}>
+      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${item.cls}`}>
         {lang === 'hi' ? item.hi : item.en}
       </span>
     );
@@ -535,10 +559,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
   return (
     <div className="space-y-5">
       {/* Header + Sub-tabs */}
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4 transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68] flex items-center gap-2">
+            <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white flex items-center gap-2">
               <Megaphone className="w-5 h-5 text-[#FF8500]" />
               <span>
                 {lang === 'hi'
@@ -546,7 +570,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   : 'Advertisements & Sponsorships'}
               </span>
             </h3>
-            <p className="text-xs text-[#666666] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
               {lang === 'hi'
                 ? 'रेस्टोरेंट के अनुरोध स्वीकृत करें, मैन्युअल विज्ञापन बनाएँ, प्लान की कीमतें बदलें और एनालिटिक्स देखें।'
                 : 'Approve restaurant ad requests, create manual placements, configure subscription plans, and track performance.'}
@@ -567,10 +591,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-display font-bold transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
                 subTab === id
-                  ? 'bg-[#092C68] text-white shadow-sm'
-                  : 'bg-[#FFF7E9] text-[#092C68] hover:bg-[#FFEAD0] border border-[#EADFCB]'
+                  ? 'bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A] text-white shadow-sm'
+                  : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] border border-[#EAE4D8] dark:border-[#22304A]'
               }`}
             >
               {label}
@@ -580,10 +604,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
         {feedback && (
           <div
-            className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+            className={`px-4 py-2.5 rounded-2xl border text-xs font-semibold ${
               feedback.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-800 dark:text-red-200'
             }`}
           >
             {feedback.text}
@@ -611,10 +635,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 key={key}
                 type="button"
                 onClick={() => setStatusFilter(key)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
                   statusFilter === key
                     ? 'bg-[#FF8500] text-white border-[#FF8500]'
-                    : 'bg-white text-[#092C68] border-[#EADFCB] hover:bg-[#FFF7E9]'
+                    : 'bg-white dark:bg-[#131C2E] text-[#092558] dark:text-slate-200 border-[#EAE4D8] dark:border-[#22304A] hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
                 }`}
               >
                 {text}
@@ -623,15 +647,15 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           </div>
 
           {filteredAds.length === 0 ? (
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-8 text-center space-y-3">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-8 text-center space-y-3">
               <Megaphone className="w-8 h-8 text-[#FF8500] mx-auto" />
-              <div className="font-display font-bold text-sm text-[#092C68]">
+              <div className="font-display font-bold text-sm text-[#092558] dark:text-white">
                 {lang === 'hi' ? 'इस श्रेणी में कोई विज्ञापन नहीं मिला।' : 'No sponsored ads in this filter.'}
               </div>
               <button
                 type="button"
                 onClick={() => setSubTab('create')}
-                className="px-4 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 {lang === 'hi' ? '+ नया विज्ञापन बनाएँ' : '+ Create Sponsored Ad'}
               </button>
@@ -648,21 +672,23 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 return (
                   <div
                     key={ad.adId}
-                    className={`bg-white border rounded-2xl p-4 space-y-3 ${
+                    className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-4 space-y-3 transition-colors ${
                       effectiveStatus === 'pending'
-                        ? 'border-amber-400 shadow-sm'
+                        ? 'border-amber-400 dark:border-amber-500/70 shadow-sm'
                         : effectiveStatus === 'active'
-                        ? 'border-emerald-300'
-                        : 'border-[#EADFCB]'
+                        ? 'border-emerald-300 dark:border-emerald-700/60'
+                        : 'border-[#EAE4D8] dark:border-[#22304A]'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-16 h-16 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] overflow-hidden shrink-0 flex items-center justify-center">
+                        <div className="w-16 h-16 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden shrink-0 flex items-center justify-center">
                           {thumb ? (
                             <img
                               src={thumb}
                               alt={ad.itemName || ad.restaurantName}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-contain"
                             />
@@ -673,7 +699,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             {statusBadge(effectiveStatus)}
-                            <span className="px-2 py-0.5 rounded-md bg-[#FFF7E9] border border-[#EADFCB] text-[10px] font-bold text-[#092C68]">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-bold text-[#092558] dark:text-slate-200">
                               {ad.source === 'subscription_slot'
                                 ? lang === 'hi'
                                   ? `सदस्यता स्लॉट #${ad.slotIndex ?? 1}`
@@ -687,18 +713,18 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                                 : 'Admin Created'}
                             </span>
                             {ad.source !== 'subscription_slot' && typeof ad.slotIndex === 'number' && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#092C68] text-white text-[10px] font-extrabold tabular-nums">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/60 text-white text-[10px] font-extrabold tabular-nums">
                                 {lang === 'hi' ? `स्लॉट #${ad.slotIndex}` : `Slot #${ad.slotIndex}`}
                               </span>
                             )}
                             {billing && (
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
                                   billing.paymentStatus === 'paid'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50'
                                     : billing.paymentStatus === 'waived'
-                                    ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                    : 'bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/50'
                                 }`}
                               >
                                 ₹{billing.price} · {billing.paymentStatus.toUpperCase()}
@@ -706,13 +732,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                             )}
                           </div>
 
-                          <div className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+                          <div className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
                             {ad.itemName ? `${ad.itemName} — ` : ''}
                             {ad.restaurantName}
                           </div>
 
                           {ad.bannerHeadline && (
-                            <div className="text-xs font-semibold text-[#555555]">
+                            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                               “{ad.bannerHeadline}”
                             </div>
                           )}
@@ -721,14 +747,14 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                             {placements.map((p) => (
                               <span
                                 key={p}
-                                className="px-2 py-0.5 rounded-md bg-[#EBF5FF] text-[#092C68] text-[10px] font-bold"
+                                className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-[#092558] dark:text-blue-200 border border-blue-100 dark:border-blue-800/40 text-[10px] font-bold"
                               >
                                 {placementLabel(p)}
                               </span>
                             ))}
                           </div>
 
-                          <div className="text-[11px] text-[#666666] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                          <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
                             <span>
                               {lang === 'hi' ? 'अवधि:' : 'Duration:'} {ad.durationDays}{' '}
                               {lang === 'hi' ? 'दिन' : 'days'}
@@ -744,7 +770,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                           </div>
 
                           {ad.rejectionReason && effectiveStatus === 'rejected' && (
-                            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1">
+                            <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700/50 rounded-xl px-2.5 py-1">
                               {lang === 'hi' ? 'कारण:' : 'Reason:'} {ad.rejectionReason}
                             </div>
                           )}
@@ -752,30 +778,30 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                       </div>
 
                       {/* Right Metrics Summary */}
-                      <div className="grid grid-cols-4 sm:grid-cols-2 gap-2 shrink-0 text-center bg-[#FFF7E9] border border-[#EADFCB] rounded-xl p-2 text-[11px] tabular-nums">
+                      <div className="grid grid-cols-4 sm:grid-cols-2 gap-2 shrink-0 text-center bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-2.5 text-[11px] tabular-nums">
                         <div>
-                          <div className="text-[#666666]">{lang === 'hi' ? 'व्यू' : 'Views'}</div>
-                          <div className="font-extrabold text-[#092C68]">{metrics?.impressions ?? 0}</div>
+                          <div className="text-slate-600 dark:text-[#94A3B8]">{lang === 'hi' ? 'व्यू' : 'Views'}</div>
+                          <div className="font-extrabold text-[#092558] dark:text-white">{metrics?.impressions ?? 0}</div>
                         </div>
                         <div>
-                          <div className="text-[#666666]">{lang === 'hi' ? 'क्लिक' : 'Clicks'}</div>
-                          <div className="font-extrabold text-[#092C68]">{metrics?.clicks ?? 0}</div>
+                          <div className="text-slate-600 dark:text-[#94A3B8]">{lang === 'hi' ? 'क्लिक' : 'Clicks'}</div>
+                          <div className="font-extrabold text-[#092558] dark:text-white">{metrics?.clicks ?? 0}</div>
                         </div>
                         <div>
-                          <div className="text-[#666666]">{lang === 'hi' ? 'ऑर्डर' : 'Orders'}</div>
-                          <div className="font-extrabold text-[#218838]">{metrics?.ordersCount ?? 0}</div>
+                          <div className="text-slate-600 dark:text-[#94A3B8]">{lang === 'hi' ? 'ऑर्डर' : 'Orders'}</div>
+                          <div className="font-extrabold text-emerald-700 dark:text-emerald-400">{metrics?.ordersCount ?? 0}</div>
                         </div>
                         <div>
-                          <div className="text-[#666666]">{lang === 'hi' ? 'सेल' : 'Sales'}</div>
-                          <div className="font-extrabold text-[#218838]">₹{metrics?.attributedRevenue ?? 0}</div>
+                          <div className="text-slate-600 dark:text-[#94A3B8]">{lang === 'hi' ? 'सेल' : 'Sales'}</div>
+                          <div className="font-extrabold text-emerald-700 dark:text-emerald-400">₹{metrics?.attributedRevenue ?? 0}</div>
                         </div>
                       </div>
                     </div>
 
                     {/* Reject Reason Inline Prompt */}
                     {rejectingAdId === ad.adId && (
-                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2">
-                        <label className="block text-xs font-bold text-red-900">
+                      <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700/50 space-y-2">
+                        <label className="block text-xs font-bold text-red-900 dark:text-red-200">
                           {lang === 'hi' ? 'अस्वीकृति कारण (वैकल्पिक)' : 'Rejection Reason (shown to restaurant)'}
                         </label>
                         <input
@@ -783,7 +809,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                           value={rejectionReason}
                           onChange={(e) => setRejectionReason(e.target.value)}
                           placeholder={lang === 'hi' ? 'जैसे: भुगतान सत्यापित नहीं हुआ' : 'e.g. Payment pending or product unavailable'}
-                          className="w-full px-3 py-2 rounded-lg border border-red-300 bg-white text-xs text-[#092C68] outline-none"
+                          className="w-full px-3 py-2 rounded-xl border border-red-300 dark:border-red-700/60 bg-white dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none"
                         />
                         <div className="flex items-center justify-end gap-2">
                           <button
@@ -792,7 +818,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                               setRejectingAdId(null);
                               setRejectionReason('');
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-white border border-[#EADFCB] text-xs font-bold cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
                           >
                             {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                           </button>
@@ -800,7 +826,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleRejectSubmit(ad.adId)}
-                            className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            className="px-3.5 py-1.5 rounded-full bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                           >
                             {lang === 'hi' ? 'अस्वीकृत करें' : 'Confirm Reject'}
                           </button>
@@ -809,14 +835,14 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     )}
 
                     {/* Action Controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#EAE4D8] dark:border-[#22304A]">
                       <div className="flex flex-wrap items-center gap-2">
                         {ad.approvalStatus !== 'approved' && (
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleApproveAndActivate(ad)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>{lang === 'hi' ? 'स्वीकृत और सक्रिय करें' : 'Approve & Activate'}</span>
@@ -831,7 +857,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                               setRejectingAdId(ad.adId);
                               setRejectionReason('');
                             }}
-                            className="px-3 py-1.5 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#182235] border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>{lang === 'hi' ? 'अस्वीकृत करें' : 'Reject'}</span>
@@ -848,10 +874,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                                 isActive: !ad.isActive,
                               })
                             }
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border disabled:opacity-50 ${
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer border disabled:opacity-50 transition-colors ${
                               ad.isActive
-                                ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                                : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                                ? 'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                : 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                             }`}
                           >
                             {ad.isActive
@@ -874,7 +900,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                               paymentStatus: e.target.value as AdPaymentStatus,
                             })
                           }
-                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none cursor-pointer"
+                          className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none cursor-pointer"
                         >
                           <option value="pending">{lang === 'hi' ? 'भुगतान लंबित' : 'Payment: Pending'}</option>
                           <option value="paid">{lang === 'hi' ? 'भुगतान पूर्ण' : 'Payment: Paid'}</option>
@@ -887,7 +913,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleQuickExtend(ad, 3)}
-                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
                         >
                           +3d
                         </button>
@@ -895,7 +921,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleQuickExtend(ad, 7)}
-                          className="px-2.5 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
                         >
                           +7d
                         </button>
@@ -903,7 +929,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                           type="button"
                           disabled={isBusy}
                           onClick={() => openEditModal(ad)}
-                          className="px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-white hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>{lang === 'hi' ? 'संपादित करें' : 'Edit'}</span>
@@ -931,14 +957,14 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                                   setBusyId(null);
                                 }
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-red-700 text-white text-xs font-bold cursor-pointer"
+                              className="px-3 py-1.5 rounded-full bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer"
                             >
                               {lang === 'hi' ? 'पुष्टि करें' : 'Confirm'}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteAdId(null)}
-                              className="px-2 py-1.5 rounded-xl border border-[#EADFCB] bg-white text-xs font-bold cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
                             >
                               {lang === 'hi' ? 'रद्द' : 'No'}
                             </button>
@@ -948,7 +974,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                             type="button"
                             disabled={isBusy}
                             onClick={() => setConfirmDeleteAdId(ad.adId)}
-                            className="px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            className="p-2 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#182235] hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -967,13 +993,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       {subTab === 'create' && (
         <form
           onSubmit={handleCreateManualAd}
-          className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-6 space-y-4 max-w-4xl"
+          className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-6 space-y-4 max-w-4xl"
         >
           <div>
-            <h4 className="font-display font-extrabold text-base text-[#092C68]">
+            <h4 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
               {lang === 'hi' ? 'मैन्युअल प्रायोजित विज्ञापन बनाएँ' : 'Create Sponsored Advertisement Manually'}
             </h4>
-            <p className="text-xs text-[#666666] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
               {lang === 'hi'
                 ? 'बिना रेस्टोरेंट अनुरोध के सीधे कोई भी डिश, रेस्टोरेंट या होमपेज बैनर प्रमोट करें।'
                 : 'Promote any restaurant dish, kitchen card, or homepage banner directly with custom dates and pricing.'}
@@ -982,7 +1008,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'रेस्टोरेंट चुनें' : 'Select Restaurant'}
               </label>
               <select
@@ -991,7 +1017,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   setManualRestId(e.target.value);
                   setManualFoodId('');
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-semibold text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-semibold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               >
                 {allRestaurants.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -1002,13 +1028,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'डिश चुनें' : 'Select Dish / Menu Item'}
               </label>
               <select
                 value={manualFoodId}
                 onChange={(e) => setManualFoodId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-semibold text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-semibold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               >
                 <option value="">
                   {manualPlacement === 'featured_restaurant' || manualPlacement === 'homepage_banner'
@@ -1032,7 +1058,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           {/* Slot / Position Assignment (Super Admin Exclusive) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'प्रायोजन प्रकार' : 'Sponsorship Mode'}
               </label>
               <select
@@ -1044,7 +1070,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     setManualSlotIndex('1');
                   }
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               >
                 <option value="manual_ad">
                   {lang === 'hi' ? 'मैन्युअल प्रायोजित उत्पाद' : 'Manual Sponsored Placement'}
@@ -1055,13 +1081,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'स्लॉट / पोजीशन (वैकल्पिक)' : 'Slot / Position'}
               </label>
               <select
                 value={manualSlotIndex}
                 onChange={(e) => setManualSlotIndex(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               >
                 {manualSource !== 'subscription_slot' && (
                   <option value="">{lang === 'hi' ? '-- कोई स्लॉट नंबर नहीं --' : '-- No Specific Slot --'}</option>
@@ -1077,7 +1103,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
           {/* Primary Placement + Multi-placement */}
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-[#092C68]">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200">
               {lang === 'hi' ? 'विज्ञापन स्थान (Placements)' : 'Ad Placements'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1092,7 +1118,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     if (p === 'featured_restaurant') setManualShowFR(true);
                     if (p === 'homepage_banner') setManualShowHB(true);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   <option value="featured_products">{placementLabel('featured_products')}</option>
                   <option value="top_food">{placementLabel('top_food')}</option>
@@ -1100,40 +1126,40 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   <option value="homepage_banner">{placementLabel('homepage_banner')}</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092C68]">
-                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+              <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092558] dark:text-slate-200">
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={manualShowFP || manualPlacement === 'featured_products'}
                     onChange={(e) => setManualShowFP(e.target.checked)}
-                    className="accent-[#092C68]"
+                    className="accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{placementLabel('featured_products')}</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={manualShowTF || manualPlacement === 'top_food'}
                     onChange={(e) => setManualShowTF(e.target.checked)}
-                    className="accent-[#092C68]"
+                    className="accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{placementLabel('top_food')}</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={manualShowFR || manualPlacement === 'featured_restaurant'}
                     onChange={(e) => setManualShowFR(e.target.checked)}
-                    className="accent-[#092C68]"
+                    className="accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{placementLabel('featured_restaurant')}</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={manualShowHB || manualPlacement === 'homepage_banner'}
                     onChange={(e) => setManualShowHB(e.target.checked)}
-                    className="accent-[#092C68]"
+                    className="accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{placementLabel('homepage_banner')}</span>
                 </label>
@@ -1144,7 +1170,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           {/* Optional Promo Copy & Banner Upload */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'प्रमोशनल शीर्षक (वैकल्पिक)' : 'Promo Headline (optional)'}
               </label>
               <input
@@ -1153,11 +1179,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 value={manualHeadline}
                 onChange={(e) => setManualHeadline(e.target.value)}
                 placeholder={lang === 'hi' ? 'जैसे: स्पेशल थाली कॉम्बो ऑफर' : 'e.g. Chef Special Biryani — Fresh Today'}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'सब-टेक्स्ट (वैकल्पिक)' : 'Promo Subtitle (optional)'}
               </label>
               <input
@@ -1166,7 +1192,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 value={manualSubcopy}
                 onChange={(e) => setManualSubcopy(e.target.value)}
                 placeholder={lang === 'hi' ? 'ताज़ा और स्वादिष्ट डिलीवरी' : 'Hot & fresh local favorite'}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
           </div>
@@ -1185,7 +1211,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           {/* Quick Duration Presets from Live Plans */}
           {predefinedSubscriptionPlans.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-xs font-bold text-[#092C68]">
+              <div className="text-xs font-bold text-[#092558] dark:text-slate-200">
                 {lang === 'hi' ? 'प्लान से अवधि व कीमत चुनें:' : 'Quick Fill from Subscription Plans:'}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1194,7 +1220,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     key={p.planId}
                     type="button"
                     onClick={() => applyPresetDurationToManual(p.durationDays, p.price)}
-                    className="px-3 py-1.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] hover:bg-[#FFEAD0] text-xs font-bold text-[#092C68] cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer whitespace-nowrap transition-colors"
                   >
                     {lang === 'hi' ? p.labelHi || p.label : p.label} · ₹{p.price}
                   </button>
@@ -1206,7 +1232,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           {/* Custom Dates & Price */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'प्रारंभ तिथि व समय' : 'Start Date & Time'}
               </label>
               <input
@@ -1214,11 +1240,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 required
                 value={manualStartStr}
                 onChange={(e) => setManualStartStr(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'समाप्ति तिथि व समय' : 'Expiry Date & Time'}
               </label>
               <input
@@ -1226,11 +1252,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 required
                 value={manualEndStr}
                 onChange={(e) => setManualEndStr(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'कस्टम विज्ञापन शुल्क (₹)' : 'Custom Ad Price (₹)'}
               </label>
               <input
@@ -1239,17 +1265,17 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 max={100000}
                 value={manualPrice}
                 onChange={(e) => setManualPrice(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#092C68] mb-1">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                 {lang === 'hi' ? 'भुगतान स्थिति' : 'Payment Status'}
               </label>
               <select
                 value={manualPaymentStatus}
                 onChange={(e) => setManualPaymentStatus(e.target.value as AdPaymentStatus)}
-                className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68] outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
               >
                 <option value="paid">{lang === 'hi' ? 'भुगतान पूर्ण (Paid)' : 'Paid'}</option>
                 <option value="pending">{lang === 'hi' ? 'लंबित (Pending)' : 'Pending'}</option>
@@ -1259,12 +1285,12 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={manualActiveNow}
                 onChange={(e) => setManualActiveNow(e.target.checked)}
-                className="w-4 h-4 accent-[#092C68]"
+                className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
               />
               <span>
                 {lang === 'hi'
@@ -1276,7 +1302,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
             <button
               type="submit"
               disabled={busyId === 'create_manual'}
-              className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -1296,13 +1322,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       {/* TAB 3: FIXED 4 SUBSCRIPTION PLAN SETTINGS */}
       {subTab === 'pricing' && (
         <div className="space-y-4">
-          <div className="bg-[#FFF7E9] border border-[#EADFCB] rounded-2xl p-4 text-xs text-[#092C68]">
+          <div className="bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#EADFCB] dark:border-[#63502A] rounded-2xl p-4 text-xs text-[#092558] dark:text-[#F7E8CC]">
             <strong>
               {lang === 'hi'
                 ? '4 मानक प्लान: Basic, Standard, Premium और Free Trial'
                 : 'Predefined Plans Only: Basic, Standard, Premium & Free Trial'}
             </strong>
-            <span className="text-[#555555] ml-1.5">
+            <span className="text-slate-700 dark:text-amber-200/80 ml-1.5">
               {lang === 'hi'
                 ? 'किसी भी प्लान की कीमत, अवधि, उत्पाद स्लॉट या सक्रिय स्थिति बदलने के लिए नीचे Edit पर क्लिक करें।'
                 : 'Click Edit on any plan card below to update price, duration, sponsored product slots, or availability.'}
@@ -1312,10 +1338,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
           {editingPlanId && editingPlanRef && (
             <form
               onSubmit={handleSavePlan}
-              className="bg-white border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-3"
+              className="bg-white dark:bg-[#131C2E] border-2 border-[#092558] dark:border-[#D4A44A] rounded-[20px] p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <h4 className="font-display font-bold text-sm text-[#092C68]">
+                <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white">
                   {lang === 'hi' ? 'प्लान संपादित करें:' : 'Edit Plan Settings:'}{' '}
                   {lang === 'hi'
                     ? editingPlanRef.labelHi || editingPlanRef.label
@@ -1327,7 +1353,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     setEditingPlanId(null);
                     setEditingPlanRef(null);
                   }}
-                  className="text-xs font-bold text-[#666666] underline cursor-pointer"
+                  className="text-xs font-bold text-slate-600 dark:text-[#94A3B8] underline cursor-pointer"
                 >
                   {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                 </button>
@@ -1335,7 +1361,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'कीमत (₹)' : 'Price (₹)'}
                   </label>
                   <input
@@ -1346,11 +1372,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     disabled={editingPlanRef.isTrial}
                     value={editingPlanRef.isTrial ? '0' : planPrice}
                     onChange={(e) => setPlanPrice(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none disabled:opacity-60"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] disabled:opacity-60 tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'अवधि (दिन)' : 'Duration (Days)'}
                   </label>
                   <input
@@ -1360,11 +1386,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     max={365}
                     value={planDays}
                     onChange={(e) => setPlanDays(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#092C68] mb-1">
+                  <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1">
                     {lang === 'hi' ? 'उत्पाद स्लॉट' : 'Allowed Product Slots'}
                   </label>
                   <input
@@ -1374,18 +1400,18 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                     max={50}
                     value={planSlots}
                     onChange={(e) => setPlanSlots(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={planActive}
                     onChange={(e) => setPlanActive(e.target.checked)}
-                    className="w-4 h-4 accent-[#092C68]"
+                    className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{lang === 'hi' ? 'प्लान सक्रिय है' : 'Active Plan'}</span>
                 </label>
@@ -1393,7 +1419,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 <button
                   type="submit"
                   disabled={busyId === 'save_plan'}
-                  className="px-4 py-2 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
                 >
                   {lang === 'hi' ? 'प्लान अपडेट करें' : 'Save Plan Settings'}
                 </button>
@@ -1406,18 +1432,18 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
             {predefinedSubscriptionPlans.map((plan) => (
               <div
                 key={plan.planId}
-                className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
-                  plan.isActive ? 'border-[#EADFCB]' : 'border-slate-200 opacity-75'
+                className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-4 flex flex-col justify-between gap-3 ${
+                  plan.isActive ? 'border-[#EAE4D8] dark:border-[#22304A]' : 'border-slate-200 dark:border-[#22304A] opacity-75'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-display font-extrabold text-base text-[#092C68]">
+                    <div className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                       {lang === 'hi' ? plan.labelHi || plan.label : plan.label}
                     </div>
-                    <div className="text-xs text-[#666666] tabular-nums">
+                    <div className="text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
                       {plan.durationDays} {lang === 'hi' ? 'दिन' : plan.durationDays === 1 ? 'Day' : 'Days'} ·{' '}
-                      <strong>{plan.productSlots}</strong> {plan.productSlots === 1 ? 'Slot' : 'Slots'}
+                      <strong className="text-[#092558] dark:text-slate-200">{plan.productSlots}</strong> {plan.productSlots === 1 ? 'Slot' : 'Slots'}
                     </div>
                   </div>
                   <div className="font-display font-extrabold text-xl text-[#FF8500] tabular-nums">
@@ -1425,7 +1451,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EADFCB]">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
                   <button
                     type="button"
                     onClick={() =>
@@ -1434,10 +1460,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                         isActive: !plan.isActive,
                       })
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                       plan.isActive
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-700'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     {plan.isActive
@@ -1452,7 +1478,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   <button
                     type="button"
                     onClick={() => loadPlanForEdit(plan)}
-                    className="px-2.5 py-1 rounded-lg border border-[#EADFCB] text-xs font-bold text-[#092C68] hover:bg-[#FFF7E9] cursor-pointer inline-flex items-center gap-1"
+                    className="px-3 py-1 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                   >
                     <Edit3 className="w-3 h-3" />
                     <span>{lang === 'hi' ? 'बदलें' : 'Edit'}</span>
@@ -1468,42 +1494,42 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       {subTab === 'analytics' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4">
-              <div className="text-xs font-semibold text-[#666666] flex items-center gap-1.5">
-                <Megaphone className="w-3.5 h-3.5 text-[#092C68]" />
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4">
+              <div className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8] flex items-center gap-1.5">
+                <Megaphone className="w-3.5 h-3.5 text-[#092558] dark:text-[#D4A44A]" />
                 <span>{lang === 'hi' ? 'कुल प्रायोजन' : 'Total Sponsorships'}</span>
               </div>
-              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {analytics.total}
               </div>
-              <div className="text-[11px] text-[#666666] mt-0.5 tabular-nums">
+              <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] mt-0.5 tabular-nums">
                 {analytics.activeCount} {lang === 'hi' ? 'सक्रिय' : 'active'} · {analytics.pendingCount}{' '}
                 {lang === 'hi' ? 'लंबित' : 'pending'}
               </div>
             </div>
 
-            <div className="bg-white border border-emerald-200 rounded-2xl p-4">
-              <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+            <div className="bg-white dark:bg-[#131C2E] border border-emerald-200 dark:border-emerald-900/50 rounded-[20px] p-4">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <DollarSign className="w-3.5 h-3.5" />
                 <span>{lang === 'hi' ? 'विज्ञापन राजस्व (Paid)' : 'Paid Ad Revenue'}</span>
               </div>
-              <div className="font-display font-extrabold text-2xl text-emerald-700 tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
                 ₹{analytics.paidRevenue}
               </div>
-              <div className="text-[11px] text-amber-800 mt-0.5 tabular-nums">
+              <div className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5 tabular-nums">
                 + ₹{analytics.pendingRevenue} {lang === 'hi' ? 'लंबित' : 'pending'}
               </div>
             </div>
 
-            <div className="bg-white border border-[#EADFCB] rounded-2xl p-4">
-              <div className="text-xs font-semibold text-[#666666] flex items-center gap-1.5">
-                <Eye className="w-3.5 h-3.5 text-[#1685E8]" />
+            <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4">
+              <div className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8] flex items-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-[#1685E8] dark:text-sky-400" />
                 <span>{lang === 'hi' ? 'इम्प्रेशन व क्लिक' : 'Impressions & Clicks'}</span>
               </div>
-              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {analytics.totalImpressions}
               </div>
-              <div className="text-[11px] text-[#1685E8] mt-0.5 flex items-center gap-1 tabular-nums">
+              <div className="text-[11px] text-[#1685E8] dark:text-sky-400 mt-0.5 flex items-center gap-1 tabular-nums">
                 <MousePointerClick className="w-3 h-3" />
                 <span>
                   {analytics.totalClicks} {lang === 'hi' ? 'क्लिक' : 'clicks'} (
@@ -1515,33 +1541,33 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
               </div>
             </div>
 
-            <div className="bg-white border border-[#FFD9AE] rounded-2xl p-4">
+            <div className="bg-white dark:bg-[#131C2E] border border-[#FFD9AE] dark:border-amber-800/50 rounded-[20px] p-4">
               <div className="text-xs font-semibold text-[#FF8500] flex items-center gap-1.5">
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>{lang === 'hi' ? 'प्रायोजित ऑर्डर' : 'Sponsored Orders'}</span>
               </div>
-              <div className="font-display font-extrabold text-2xl text-[#092C68] tabular-nums mt-1">
+              <div className="font-display font-extrabold text-2xl text-[#092558] dark:text-white tabular-nums mt-1">
                 {analytics.totalOrders}
               </div>
-              <div className="text-[11px] text-[#218838] font-bold mt-0.5 tabular-nums">
+              <div className="text-[11px] text-[#218838] dark:text-emerald-400 font-bold mt-0.5 tabular-nums">
                 ₹{analytics.totalAttributedRevenue} {lang === 'hi' ? 'बिक्री' : 'attributed sales'}
               </div>
             </div>
           </div>
 
-          <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 overflow-x-auto">
-            <h4 className="font-display font-bold text-sm text-[#092C68] mb-3 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 overflow-x-auto">
+            <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white mb-3 flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-[#FF8500]" />
               <span>{lang === 'hi' ? 'प्रत्येक विज्ञापन का प्रदर्शन' : 'Campaign Performance Breakdown'}</span>
             </h4>
             {adsWithStatus.length === 0 ? (
-              <p className="text-xs text-[#666666] py-4">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] py-4">
                 {lang === 'hi' ? 'अभी कोई विज्ञापन डेटा उपलब्ध नहीं है।' : 'No campaign data yet.'}
               </p>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#EADFCB] text-[#666666]">
+                  <tr className="border-b border-[#EAE4D8] dark:border-[#22304A] text-slate-600 dark:text-[#94A3B8]">
                     <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'रेस्टोरेंट / डिश' : 'Restaurant / Dish'}</th>
                     <th className="py-2 pr-3 font-bold">{lang === 'hi' ? 'स्थिति' : 'Status'}</th>
                     <th className="py-2 pr-3 font-bold tabular-nums">{lang === 'hi' ? 'शुल्क' : 'Fee'}</th>
@@ -1553,12 +1579,12 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 </thead>
                 <tbody>
                   {adsWithStatus.map(({ ad, effectiveStatus, billing, metrics }) => (
-                    <tr key={ad.adId} className="border-b border-[#EADFCB]/60 last:border-0">
+                    <tr key={ad.adId} className="border-b border-[#EAE4D8]/60 dark:border-[#22304A]/70 last:border-0 text-[#092558] dark:text-slate-200">
                       <td className="py-2.5 pr-3">
-                        <div className="font-bold text-[#092C68]">
+                        <div className="font-bold text-[#092558] dark:text-white">
                           {ad.itemName || ad.bannerHeadline || ad.restaurantName}
                         </div>
-                        <div className="text-[11px] text-[#666666]">{ad.restaurantName}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">{ad.restaurantName}</div>
                       </td>
                       <td className="py-2.5 pr-3">{statusBadge(effectiveStatus)}</td>
                       <td className="py-2.5 pr-3 tabular-nums">
@@ -1570,10 +1596,10 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                       <td className="py-2.5 pr-3 tabular-nums font-semibold">
                         {metrics?.clicks ?? 0}
                       </td>
-                      <td className="py-2.5 pr-3 tabular-nums font-semibold text-emerald-700">
+                      <td className="py-2.5 pr-3 tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                         {metrics?.ordersCount ?? 0}
                       </td>
-                      <td className="py-2.5 tabular-nums font-bold text-[#092C68]">
+                      <td className="py-2.5 tabular-nums font-bold text-[#092558] dark:text-white">
                         ₹{metrics?.attributedRevenue ?? 0}
                       </td>
                     </tr>
@@ -1588,38 +1614,38 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
       {/* EDIT AD MODAL */}
       {editingAd && (
         <div
-          className="fixed inset-0 z-[70] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditingAd(null);
           }}
         >
           <form
             onSubmit={handleSaveEditModal}
-            className="bg-white w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#EADFCB] p-5 space-y-4 shadow-2xl"
+            className="bg-white dark:bg-[#131C2E] w-full sm:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] p-5 space-y-4 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EADFCB]">
-              <h4 className="font-display font-extrabold text-base text-[#092C68]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EAE4D8] dark:border-[#22304A]">
+              <h4 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
                 {lang === 'hi' ? 'प्रायोजन संपादित करें' : 'Edit Sponsorship'} —{' '}
                 {editingAd.itemName || editingAd.restaurantName}
               </h4>
               <button
                 type="button"
                 onClick={() => setEditingAd(null)}
-                className="w-8 h-8 rounded-lg bg-[#FFF7E9] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center cursor-pointer text-[#092558] dark:text-slate-200 hover:bg-[#F7E8CC] dark:hover:bg-[#22304A] transition-colors"
               >
-                <X className="w-4 h-4 text-[#092C68]" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'स्वीकृति स्थिति' : 'Approval Status'}
                 </label>
                 <select
                   value={editApprovalStatus}
                   onChange={(e) => setEditApprovalStatus(e.target.value as AdApprovalStatus)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   <option value="pending">Pending</option>
                   <option value="approved">Approved</option>
@@ -1627,13 +1653,13 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'स्लॉट / पोजीशन' : 'Slot / Position'}
                 </label>
                 <select
                   value={editSlotIndex}
                   onChange={(e) => setEditSlotIndex(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   <option value="">{lang === 'hi' ? 'कोई स्लॉट नहीं' : 'Unassigned'}</option>
                   {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => (
@@ -1644,7 +1670,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'स्रोत प्रकार' : 'Ad Source'}
                 </label>
                 <select
@@ -1654,7 +1680,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                       e.target.value as 'subscription_slot' | 'manual_ad' | 'request_ad'
                     )
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold text-[#092C68]"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   <option value="manual_ad">Manual Ad</option>
                   <option value="subscription_slot">Subscription Slot</option>
@@ -1662,52 +1688,52 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                 </select>
               </div>
               <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={editIsActive}
                     onChange={(e) => setEditIsActive(e.target.checked)}
-                    className="w-4 h-4 accent-[#092C68]"
+                    className="w-4 h-4 accent-[#092558] dark:accent-[#D4A44A]"
                   />
                   <span>{lang === 'hi' ? 'विज्ञापन सक्रिय' : 'Ad Active'}</span>
                 </label>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092C68]">
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+            <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#092558] dark:text-slate-200">
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editShowFeaturedProducts}
                   onChange={(e) => setEditShowFeaturedProducts(e.target.checked)}
-                  className="accent-[#092C68]"
+                  className="accent-[#092558] dark:accent-[#D4A44A]"
                 />
                 <span>{placementLabel('featured_products')}</span>
               </label>
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editShowTopFood}
                   onChange={(e) => setEditShowTopFood(e.target.checked)}
-                  className="accent-[#092C68]"
+                  className="accent-[#092558] dark:accent-[#D4A44A]"
                 />
                 <span>{placementLabel('top_food')}</span>
               </label>
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editShowFeaturedRestaurant}
                   onChange={(e) => setEditShowFeaturedRestaurant(e.target.checked)}
-                  className="accent-[#092C68]"
+                  className="accent-[#092558] dark:accent-[#D4A44A]"
                 />
                 <span>{placementLabel('featured_restaurant')}</span>
               </label>
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] cursor-pointer">
+              <label className="flex items-center gap-2 p-2 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editShowHomepageBanner}
                   onChange={(e) => setEditShowHomepageBanner(e.target.checked)}
-                  className="accent-[#092C68]"
+                  className="accent-[#092558] dark:accent-[#D4A44A]"
                 />
                 <span>{placementLabel('homepage_banner')}</span>
               </label>
@@ -1715,29 +1741,29 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'प्रारंभ तिथि' : 'Start Date & Time'}
                 </label>
                 <input
                   type="datetime-local"
                   value={editStartStr}
                   onChange={(e) => setEditStartStr(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'समाप्ति तिथि' : 'Expiry Date & Time'}
                 </label>
                 <input
                   type="datetime-local"
                   value={editEndStr}
                   onChange={(e) => setEditEndStr(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'शुल्क (₹)' : 'Price (₹)'}
                 </label>
                 <input
@@ -1745,17 +1771,17 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   min={0}
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A] tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'भुगतान स्थिति' : 'Payment Status'}
                 </label>
                 <select
                   value={editPaymentStatus}
                   onChange={(e) => setEditPaymentStatus(e.target.value as AdPaymentStatus)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 >
                   <option value="pending">Pending</option>
                   <option value="paid">Paid</option>
@@ -1766,7 +1792,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'बैनर शीर्षक' : 'Banner Headline'}
                 </label>
                 <input
@@ -1774,11 +1800,11 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   maxLength={120}
                   value={editHeadline}
                   onChange={(e) => setEditHeadline(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#092C68] mb-1">
+                <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
                   {lang === 'hi' ? 'सब-टेक्स्ट' : 'Banner Subcopy'}
                 </label>
                 <input
@@ -1786,7 +1812,7 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
                   maxLength={200}
                   value={editSubcopy}
                   onChange={(e) => setEditSubcopy(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
             </div>
@@ -1804,14 +1830,14 @@ export function AdminAdsManager({ lang }: AdminAdsManagerProps) {
               <button
                 type="button"
                 onClick={() => setEditingAd(null)}
-                className="px-4 py-2 rounded-xl border border-[#EADFCB] text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
               </button>
               <button
                 type="submit"
                 disabled={busyId === editingAd.adId}
-                className="px-5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 {lang === 'hi' ? 'बदलाव सेव करें' : 'Save Changes'}
               </button>

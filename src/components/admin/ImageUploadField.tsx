@@ -67,18 +67,18 @@ export function ImageUploadField({
 
   return (
     <div className="space-y-2">
-      <label className="block text-xs font-bold text-[#092C68]">{label}</label>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl border border-[#EADFCB] bg-[#FFF7E9]">
-        <div className="w-20 h-20 rounded-xl bg-white border border-[#EADFCB] flex items-center justify-center p-1 overflow-hidden shrink-0">
+      <label className="block text-xs font-bold text-[#092558] dark:text-slate-200">{label}</label>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-[16px] border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235]">
+        <div className="w-20 h-20 rounded-[14px] bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-1 overflow-hidden shrink-0">
           {value ? (
             <img
               src={value}
               alt={label}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-contain rounded-lg"
+              className="w-full h-full object-contain rounded-[10px]"
             />
           ) : (
-            <span className="text-[11px] font-medium text-[#7a6a5a] text-center px-1">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8] text-center px-1">
               {lang === 'hi' ? 'कोई इमेज नहीं' : 'No image'}
             </span>
           )}
@@ -90,7 +90,7 @@ export function ImageUploadField({
               type="button"
               disabled={disabled || uploading}
               onClick={() => inputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] border border-transparent dark:border-[#D4A44A] hover:bg-[#081d47] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {value ? (
                 <RefreshCw className={`w-3.5 h-3.5 ${uploading ? 'animate-spin' : ''}`} />
@@ -120,20 +120,20 @@ export function ImageUploadField({
                   setError(null);
                   onChange('');
                 }}
-                className="px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-red-950/40 hover:bg-red-50 dark:hover:bg-red-950/70 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{lang === 'hi' ? 'हटाएँ' : 'Remove'}</span>
               </button>
             )}
           </div>
-          <p className="text-[11px] text-[#666666]">
+          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
             {lang === 'hi'
               ? 'JPG, JPEG, PNG या WEBP · ऑटो-कम्प्रेस और पूर्ण अनुपात में सेव होता है'
               : 'JPG, JPEG, PNG, or WEBP · Auto-compressed without cropping'}
           </p>
           {!uploadReady && (
-            <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-[#1A1916] border border-amber-200 dark:border-[#63502A] rounded-[10px] px-2.5 py-1">
               {lang === 'hi'
                 ? 'नए अपलोड के लिए Website Settings → Image Hosting (Cloudinary Free) में Cloud Name और Unsigned Preset सेव करें।'
                 : 'To upload new device photos, set your free Cloudinary Cloud Name & Unsigned Upload Preset in Website Settings.'}
@@ -143,7 +143,7 @@ export function ImageUploadField({
       </div>
 
       {error && (
-        <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+        <p className="text-xs font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 rounded-[10px] px-2.5 py-1.5">
           {error}
         </p>
       )}

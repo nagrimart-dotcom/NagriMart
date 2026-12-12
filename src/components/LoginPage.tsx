@@ -18,6 +18,7 @@ import { LangCode, useAuth } from '../contexts/AuthContext';
 import { WHATSAPP_NUMBER } from '../data/nagriData';
 import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 import { NagriBrandLogo } from './NagriBrandLogo';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface LoginPageProps {
   lang: LangCode;
@@ -155,15 +156,9 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
   const activeError = validationError || authError;
 
   return (
-    <div
-      className="min-h-screen w-full flex flex-col bg-[#FFF7E9] text-[#172F58] overflow-x-clip"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 12% 14%, rgba(255, 224, 178, 0.36), transparent 36%), radial-gradient(circle at 88% 22%, rgba(255, 198, 128, 0.28), transparent 38%), linear-gradient(180deg, #FFF7E9 0%, #FFF4DF 100%)',
-      }}
-    >
-      {/* Navy Navigation Header matching Homepage & Reference */}
-      <header className="sticky top-0 z-30 w-full bg-[#092C68] text-white shadow-[0_4px_18px_rgba(9,44,104,0.18)]">
+    <div className="min-h-screen w-full flex flex-col bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-slate-100 overflow-x-clip">
+      {/* Navy Navigation Header matching Storefront curved design */}
+      <header className="sticky top-0 z-30 w-full bg-[#092558] dark:bg-[#091120] border-b border-transparent dark:border-[#1E2B45] rounded-b-[24px] text-white shadow-[0_4px_18px_rgba(9,37,88,0.18)]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Hamburger + NagriMart Brand */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -171,9 +166,9 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
               type="button"
               onClick={() => setShowDrawer(true)}
               aria-label={lang === 'hi' ? 'मेनू खोलें' : 'Open menu'}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-[12px] bg-white/10 hover:bg-white/20 flex items-center justify-center text-white active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5" />
             </button>
 
             <NagriBrandLogo
@@ -223,15 +218,15 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
             if (e.target === e.currentTarget) setShowDrawer(false);
           }}
         >
-          <aside className="w-80 max-w-[85vw] bg-white h-full flex flex-col justify-between shadow-2xl nm-fade-up">
-            <div>
-              <div className="bg-[#092C68] text-white px-5 py-4 flex items-center justify-between gap-3">
+          <aside className="w-80 max-w-[85vw] bg-white dark:bg-[#131C2E] h-full flex flex-col justify-between shadow-2xl border-r border-[#EAE4D8] dark:border-[#22304A] nm-fade-up">
+            <div className="overflow-y-auto">
+              <div className="bg-[#092558] dark:bg-[#091120] border-b border-transparent dark:border-[#1E2B45] text-white px-5 py-4 flex items-center justify-between gap-3">
                 <NagriBrandLogo lang={lang} />
                 <button
                   type="button"
                   onClick={() => setShowDrawer(false)}
                   aria-label="Close menu"
-                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-[12px] bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -244,13 +239,13 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                     setShowDrawer(false);
                     switchMode('signin');
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-[14px] flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
                     mode === 'signin'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B3261] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
                   }`}
                 >
-                  <User className="w-4 h-4 text-[#092C68]" />
+                  <User className="w-4 h-4 text-[#092558] dark:text-[#60A5FA]" />
                   <span>{c.signInTab}</span>
                 </button>
 
@@ -260,10 +255,10 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                     setShowDrawer(false);
                     switchMode('create');
                   }}
-                  className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3 rounded-[14px] flex items-center gap-3 font-display font-semibold text-sm transition-colors cursor-pointer ${
                     mode === 'create'
-                      ? 'bg-[#FFF7E9] text-[#092C68]'
-                      : 'text-[#092C68] hover:bg-[#FFF7E9]'
+                      ? 'bg-[#FAF6EF] dark:bg-[#1B3261] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235]'
                   }`}
                 >
                   <UserPlus className="w-4 h-4 text-[#FF8500]" />
@@ -276,7 +271,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                     setShowDrawer(false);
                     onContinueAsGuest();
                   }}
-                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 rounded-[14px] flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235] transition-colors cursor-pointer"
                 >
                   <Utensils className="w-4 h-4 text-[#FF8500]" />
                   <span>{c.viewMenu}</span>
@@ -288,27 +283,31 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                     setShowDrawer(false);
                     onToggleLang();
                   }}
-                  className="w-full px-4 py-3 rounded-xl flex items-center gap-3 font-display font-semibold text-sm text-[#092C68] hover:bg-[#FFF7E9] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 rounded-[14px] flex items-center gap-3 font-display font-semibold text-sm text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#182235] transition-colors cursor-pointer"
                 >
-                  <Globe className="w-4 h-4 text-[#1685E8]" />
+                  <Globe className="w-4 h-4 text-[#1685E8] dark:text-[#60A5FA]" />
                   <span>{lang === 'hi' ? 'Switch to English' : 'हिन्दी में देखें'}</span>
                 </button>
 
-                <div className="my-3 border-t border-[#EADFCB]" />
+                <div className="pt-2">
+                  <ThemeSwitcher lang={lang} variant="sidebar" />
+                </div>
 
-                <div className="px-4 py-3 rounded-xl bg-[#EAF3FF] text-xs text-[#172F58] flex items-start gap-2.5">
-                  <HelpCircle className="w-4 h-4 text-[#1685E8] shrink-0 mt-0.5" />
+                <div className="my-3 border-t border-[#EAE4D8] dark:border-[#22304A]" />
+
+                <div className="px-4 py-3 rounded-[14px] bg-[#EAF3FF] dark:bg-[#182235] border border-transparent dark:border-[#22304A] text-xs text-[#092558] dark:text-slate-200 flex items-start gap-2.5">
+                  <HelpCircle className="w-4 h-4 text-[#1685E8] dark:text-[#60A5FA] shrink-0 mt-0.5" />
                   <span>{c.securityText}</span>
                 </div>
               </nav>
             </div>
 
-            <div className="p-4 border-t border-[#EADFCB] bg-[#FFF7E9]">
+            <div className="p-4 border-t border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322]">
               <a
                 href={`https://wa.me/${WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 rounded-xl bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 px-4 rounded-full bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>+91 62636 08042</span>
@@ -320,8 +319,8 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
 
       {/* Main Hero + Overlapping Authentication Card */}
       <main className="flex-1 w-full">
-        {/* Hero Banner with Cream Backdrop, Orange Decorative Curves & 3D Food/Grocery Illustration */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF7E9] via-[#FFF3DC] to-[#FFE5BC] border-b border-[#F2DFC0]">
+        {/* Hero Banner with Cream/Dark Navy Backdrop, Orange Decorative Curves & 3D Food/Grocery Illustration */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#FAF6EF] via-[#FFF3DC] to-[#F7E8CC] dark:from-[#0C1322] dark:via-[#111B2E] dark:to-[#16223A] border-b border-[#EAE4D8] dark:border-[#22304A]">
           {/* Decorative Orange Sweeps matching reference */}
           <svg
             viewBox="0 0 1440 420"
@@ -347,7 +346,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
               {/* Left Copy */}
               <div className="md:col-span-6 lg:col-span-7 space-y-2.5 sm:space-y-4">
                 <h1
-                  className="font-display font-extrabold text-[#092C68] tracking-tight leading-[1.08]"
+                  className="font-display font-extrabold text-[#092558] dark:text-white tracking-tight leading-[1.08]"
                   style={{
                     fontSize: 'clamp(1.85rem, 4vw, 3.35rem)',
                     textWrap: 'balance',
@@ -355,7 +354,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                 >
                   {mode === 'create' ? c.heroTitleCreateStart : c.heroTitleSignInStart}{' '}
                   <br className="hidden sm:inline" />
-                  <span className="text-[#092C68]">
+                  <span className="text-[#092558] dark:text-white">
                     {lang === 'hi' ? 'नागरी' : 'Nagri'}
                   </span>
                   <span className="text-[#FF8500]">
@@ -364,7 +363,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                   {lang === 'hi' ? 'अकाउंट' : 'account'}
                 </h1>
 
-                <p className="text-sm sm:text-lg lg:text-xl text-[#4D4D4D] font-medium max-w-lg leading-relaxed">
+                <p className="text-sm sm:text-lg lg:text-xl text-slate-600 dark:text-[#94A3B8] font-medium max-w-lg leading-relaxed">
                   {mode === 'create' ? c.heroDescCreate : c.heroDescSignIn}
                 </p>
 
@@ -386,7 +385,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
 
               {/* Right Illustration: Burger, Vegetables, Milk Bottle & NagriMart Bag */}
               <div className="md:col-span-6 lg:col-span-5 flex justify-center md:justify-end">
-                <div className="w-full max-w-[300px] sm:max-w-[380px] lg:max-w-[430px] rounded-2xl overflow-hidden shadow-[0_14px_32px_rgba(9,44,104,0.14)] nm-float bg-[#FFF3DC]">
+                <div className="w-full max-w-[300px] sm:max-w-[380px] lg:max-w-[430px] rounded-[20px] overflow-hidden shadow-[0_14px_32px_rgba(9,37,88,0.14)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.45)] border border-[#EAE4D8] dark:border-[#22304A] nm-float bg-[#FFF3DC] dark:bg-[#131C2E]">
                   <img
                     src={heroFoodImg}
                     alt={
@@ -405,27 +404,27 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
           </div>
         </section>
 
-        {/* Centered White Rounded Authentication Card overlapping Hero */}
+        {/* Centered Rounded Authentication Card overlapping Hero */}
         <div className="relative z-20 max-w-2xl mx-auto px-3 sm:px-6 -mt-8 sm:-mt-12 pb-10 sm:pb-14">
           <form
             onSubmit={handleGoogleAuth}
-            className="bg-white rounded-3xl border border-[#EADFCB] shadow-[0_18px_46px_rgba(9,44,104,0.12)] p-5 sm:p-8 nm-fade-up"
+            className="bg-white dark:bg-[#131C2E] rounded-[24px] border border-[#EAE4D8] dark:border-[#22304A] shadow-[0_18px_46px_rgba(9,37,88,0.12)] dark:shadow-[0_18px_46px_rgba(0,0,0,0.45)] p-5 sm:p-8 nm-fade-up"
           >
             {/* Tabs: Sign In / Create Account */}
             <div
               role="tablist"
               aria-label={lang === 'hi' ? 'अकाउंट विकल्प' : 'Authentication options'}
-              className="max-w-md mx-auto grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border border-[#E5DEC9] bg-[#FFF7E9] mb-6"
+              className="max-w-md mx-auto grid grid-cols-2 gap-1.5 p-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] mb-6"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'signin'}
                 onClick={() => switchMode('signin')}
-                className={`py-2.5 px-3 sm:px-4 rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                className={`py-2.5 px-3 sm:px-4 rounded-full font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
                   mode === 'signin'
-                    ? 'bg-[#092C68] text-white shadow-sm'
-                    : 'bg-white text-[#172F58] hover:bg-[#FFFDF8]'
+                    ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border border-transparent dark:border-[#D4A44A] shadow-sm'
+                    : 'bg-transparent text-[#092558] dark:text-slate-300 hover:bg-white/70 dark:hover:bg-[#182235]'
                 }`}
               >
                 <User className="w-4 h-4 shrink-0" />
@@ -437,10 +436,10 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                 role="tab"
                 aria-selected={mode === 'create'}
                 onClick={() => switchMode('create')}
-                className={`py-2.5 px-3 sm:px-4 rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                className={`py-2.5 px-3 sm:px-4 rounded-full font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
                   mode === 'create'
-                    ? 'bg-[#092C68] text-white shadow-sm'
-                    : 'bg-white text-[#172F58] hover:bg-[#FFFDF8]'
+                    ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border border-transparent dark:border-[#D4A44A] shadow-sm'
+                    : 'bg-transparent text-[#092558] dark:text-slate-300 hover:bg-white/70 dark:hover:bg-[#182235]'
                 }`}
               >
                 <UserPlus className="w-4 h-4 shrink-0" />
@@ -454,12 +453,12 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                 <div>
                   <label
                     htmlFor="nm-reg-phone"
-                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092558] dark:text-slate-200 mb-1.5"
                   >
                     {c.phoneLabel} <span className="text-[#FF8500]">*</span>
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
-                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                  <div className="flex items-stretch rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] overflow-hidden focus-within:border-[#092558] dark:focus-within:border-[#D4A44A] focus-within:ring-2 focus-within:ring-[#092558]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] dark:bg-[#182235] text-[#092558] dark:text-[#60A5FA] flex items-center justify-center border-r border-[#EAE4D8] dark:border-[#22304A] shrink-0">
                       <Phone className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <input
@@ -474,7 +473,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                         if (validationError) setValidationError(null);
                       }}
                       placeholder={c.phonePh}
-                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                      className="w-full px-3.5 py-3 bg-transparent text-base text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                     />
                   </div>
                 </div>
@@ -482,12 +481,12 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                 <div>
                   <label
                     htmlFor="nm-reg-street"
-                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092558] dark:text-slate-200 mb-1.5"
                   >
                     {c.streetLabel} <span className="text-[#FF8500]">*</span>
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
-                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                  <div className="flex items-stretch rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] overflow-hidden focus-within:border-[#092558] dark:focus-within:border-[#D4A44A] focus-within:ring-2 focus-within:ring-[#092558]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] dark:bg-[#182235] text-[#092558] dark:text-[#60A5FA] flex items-center justify-center border-r border-[#EAE4D8] dark:border-[#22304A] shrink-0">
                       <Home className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <input
@@ -501,7 +500,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                         if (validationError) setValidationError(null);
                       }}
                       placeholder={c.streetPh}
-                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                      className="w-full px-3.5 py-3 bg-transparent text-base text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                     />
                   </div>
                 </div>
@@ -509,12 +508,12 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                 <div>
                   <label
                     htmlFor="nm-reg-locality"
-                    className="block font-display font-bold text-xs sm:text-sm text-[#092C68] mb-1.5"
+                    className="block font-display font-bold text-xs sm:text-sm text-[#092558] dark:text-slate-200 mb-1.5"
                   >
                     {c.localityLabel} <span className="text-[#FF8500]">*</span>
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#DFD6C5] bg-white overflow-hidden focus-within:border-[#092C68] focus-within:ring-2 focus-within:ring-[#092C68]/10 transition-all">
-                    <span className="w-11 sm:w-12 bg-[#EAF3FF] text-[#092C68] flex items-center justify-center border-r border-[#DFD6C5] shrink-0">
+                  <div className="flex items-stretch rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] overflow-hidden focus-within:border-[#092558] dark:focus-within:border-[#D4A44A] focus-within:ring-2 focus-within:ring-[#092558]/10 transition-all">
+                    <span className="w-11 sm:w-12 bg-[#EAF3FF] dark:bg-[#182235] text-[#092558] dark:text-[#60A5FA] flex items-center justify-center border-r border-[#EAE4D8] dark:border-[#22304A] shrink-0">
                       <MapPin className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <input
@@ -527,17 +526,17 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                         if (validationError) setValidationError(null);
                       }}
                       placeholder={c.localityPh}
-                      className="w-full px-3.5 py-3 bg-white text-base text-[#172F58] placeholder-[#8A8A8A] outline-none"
+                      className="w-full px-3.5 py-3 bg-transparent text-base text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                     />
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="mb-6 rounded-2xl bg-[#FFF7E9] border border-[#EADFCB] p-4 sm:p-5 text-center space-y-1.5">
-                <h2 className="font-display font-bold text-base sm:text-lg text-[#092C68]">
+              <div className="mb-6 rounded-[18px] bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] p-4 sm:p-5 text-center space-y-1.5">
+                <h2 className="font-display font-bold text-base sm:text-lg text-[#092558] dark:text-white">
                   {c.signInHelperTitle}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-md mx-auto">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-[#94A3B8] leading-relaxed max-w-md mx-auto">
                   {c.signInHelperDesc}
                 </p>
               </div>
@@ -547,7 +546,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
             {activeError && (
               <div
                 role="alert"
-                className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800"
+                className="mb-4 p-3.5 rounded-[14px] bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200"
               >
                 {activeError}
               </div>
@@ -557,7 +556,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full min-h-[50px] flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-[#092C68] hover:bg-[#072152] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full min-h-[50px] flex items-center justify-center gap-3 px-5 py-3 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#081d47] dark:hover:bg-[#23407A] border border-transparent dark:border-[#D4A44A] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {authLoading ? (
                 <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
@@ -588,38 +587,38 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
 
             {/* OR Divider */}
             <div className="my-4 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#EADFCB]" />
-              <span className="text-xs font-bold uppercase tracking-wider text-[#777777]">
+              <div className="h-px flex-1 bg-[#EAE4D8] dark:bg-[#22304A]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 {lang === 'hi' ? 'या' : 'OR'}
               </span>
-              <div className="h-px flex-1 bg-[#EADFCB]" />
+              <div className="h-px flex-1 bg-[#EAE4D8] dark:bg-[#22304A]" />
             </div>
 
             {/* Orange Action Button: Browse Storefront & Order via WhatsApp */}
             <button
               type="button"
               onClick={onContinueAsGuest}
-              className="w-full min-h-[50px] flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-[#FF8500] hover:bg-[#e57800] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all cursor-pointer"
+              className="w-full min-h-[50px] flex items-center justify-center gap-2.5 px-5 py-3 rounded-full bg-[#FF8500] hover:bg-[#e57800] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base shadow-sm transition-all cursor-pointer"
             >
               <MessageCircle className="w-5 h-5 shrink-0" />
               <span>{c.whatsappBrowseBtn}</span>
             </button>
 
             {/* Light Blue Security Information Banner */}
-            <div className="mt-5 rounded-xl bg-[#EAF3FF] px-4 py-3 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-[#172F58]">
-              <ShieldCheck className="w-5 h-5 text-[#1685E8] shrink-0" />
+            <div className="mt-5 rounded-[14px] bg-[#EAF3FF] dark:bg-[#182235] border border-transparent dark:border-[#22304A] px-4 py-3 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-[#092558] dark:text-slate-200">
+              <ShieldCheck className="w-5 h-5 text-[#1685E8] dark:text-[#60A5FA] shrink-0" />
               <span>{c.securityText}</span>
             </div>
 
             {/* Bottom Account Mode Toggle Link */}
-            <div className="mt-5 text-center text-xs sm:text-sm text-[#666666]">
+            <div className="mt-5 text-center text-xs sm:text-sm text-slate-500 dark:text-[#94A3B8]">
               {mode === 'create' ? (
                 <>
                   <span>{c.alreadyHaveAccount} </span>
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className="font-display font-bold text-[#092C68] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
+                    className="font-display font-bold text-[#092558] dark:text-[#FFBF24] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
                   >
                     <span>{c.signInTab}</span>
                     <ChevronRight className="w-4 h-4" />
@@ -631,7 +630,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
                   <button
                     type="button"
                     onClick={() => switchMode('create')}
-                    className="font-display font-bold text-[#092C68] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
+                    className="font-display font-bold text-[#092558] dark:text-[#FFBF24] hover:text-[#FF8500] inline-flex items-center gap-0.5 cursor-pointer"
                   >
                     <span>{c.createTab}</span>
                     <ChevronRight className="w-4 h-4" />
@@ -645,7 +644,7 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
 
       {/* Curved Navy & Orange Footer Decoration */}
       <footer className="mt-auto relative overflow-hidden">
-        <div className="w-full overflow-hidden leading-none bg-[#FFF7E9]">
+        <div className="w-full overflow-hidden leading-none bg-[#FAF6EF] dark:bg-[#0C1322]">
           <svg
             viewBox="0 0 1440 80"
             preserveAspectRatio="none"
@@ -653,12 +652,15 @@ export function LoginPage({ lang, onToggleLang, onContinueAsGuest }: LoginPagePr
             aria-hidden="true"
           >
             <path d="M0,22 C360,74 860,6 1440,48 L1440,80 L0,80 Z" fill="#FF8500" />
-            <path d="M0,40 C400,82 920,16 1440,60 L1440,80 L0,80 Z" fill="#092C68" />
+            <path
+              d="M0,40 C400,82 920,16 1440,60 L1440,80 L0,80 Z"
+              className="fill-[#092558] dark:fill-[#091120]"
+            />
           </svg>
         </div>
 
-        <div className="bg-[#092C68] text-white/90 px-4 sm:px-6 py-4 text-center space-y-2.5">
-          <div className="max-w-3xl mx-auto rounded-xl bg-white/10 border border-white/15 px-3.5 py-2 text-xs text-white/90 leading-snug">
+        <div className="bg-[#092558] dark:bg-[#091120] text-white/90 px-4 sm:px-6 py-4 text-center space-y-2.5">
+          <div className="max-w-3xl mx-auto rounded-[14px] bg-white/10 border border-white/15 px-3.5 py-2 text-xs text-white/90 leading-snug">
             {lang === 'hi'
               ? 'यदि वेबसाइट ठीक से काम नहीं कर रही है, तो कृपया पेज को रिफ्रेश करें और दोबारा कोशिश करें।'
               : 'If the website is not working properly, please refresh the page and try again.'}

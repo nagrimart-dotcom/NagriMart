@@ -30,7 +30,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ lang }) => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-16 md:top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-xl bg-[#092C68] border border-white/20 px-3.5 py-2 text-xs font-semibold text-white shadow-lg whitespace-nowrap"
+      className="fixed top-16 md:top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full bg-[#092558] dark:bg-[#131C2E] border border-white/20 dark:border-[#D4A44A]/60 px-4 py-2 text-xs font-semibold text-white shadow-lg whitespace-nowrap"
     >
       <WifiOff className="w-3.5 h-3.5 text-[#FF8500] shrink-0" />
       <span>

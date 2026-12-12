@@ -565,20 +565,20 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors">
         <div>
-          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092C68]">
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white">
             {lang === 'hi'
               ? 'रेस्टोरेंट ओनर प्रबंधन (Restaurant Owner Management)'
               : 'Restaurant Owner Management'}
           </h3>
-          <p className="text-xs text-[#666666] mt-0.5">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
             {lang === 'hi'
               ? 'केवल सुपर एडमिन रेस्टोरेंट मालिक Gmail असाइन, आमंत्रित, सक्रिय/बंद और ऑर्डर अनुमति नियंत्रित कर सकते हैं।'
               : 'Create restaurant owner accounts, assign Gmail logins, send invitations, toggle order access, or revoke access instantly.'}
           </p>
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-[#FFF7E9] border border-[#EADFCB] text-xs font-extrabold text-[#092C68] tabular-nums shrink-0">
+        <div className="px-3.5 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-extrabold text-[#092558] dark:text-white tabular-nums shrink-0">
           {owners.filter((o) => o.isActive).length} {lang === 'hi' ? 'सक्रिय ओनर' : 'Active Owners'} / {owners.length}
         </div>
       </div>
@@ -586,25 +586,25 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
       {/* Create Restaurant Owner Account Form */}
       <form
         onSubmit={handleCreateOwner}
-        className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-4"
+        className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4 transition-colors"
       >
         <div className="flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-[#FF8500]" />
-          <h4 className="font-display font-extrabold text-sm sm:text-base text-[#092C68]">
+          <h4 className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white">
             {lang === 'hi' ? 'नया रेस्टोरेंट ओनर अकाउंट बनाएँ' : 'Create Restaurant Owner Account'}
           </h4>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'रेस्टोरेंट चुनें *' : 'Select Existing Restaurant *'}
             </label>
             <select
               required
               value={selectedRestId}
               onChange={(e) => setSelectedRestId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm font-bold text-[#092C68] outline-none focus:border-[#092C68]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             >
               {allRestaurants.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -615,7 +615,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'मालिक का Gmail पता *' : "Restaurant Owner's Gmail *"}
             </label>
             <input
@@ -625,12 +625,12 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
               placeholder="foodievilla@gmail.com"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#092C68] mb-1">
+            <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
               {lang === 'hi' ? 'मालिक का नाम / नोट' : 'Owner Name / Note (Optional)'}
             </label>
             <input
@@ -639,28 +639,28 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
               value={ownerLabel}
               onChange={(e) => setOwnerLabel(e.target.value)}
               placeholder={lang === 'hi' ? 'जैसे: राहुल शर्मा' : 'e.g., Rahul Sharma'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-sm text-[#092C68] outline-none focus:border-[#092C68]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 pt-1">
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
             <input
               type="checkbox"
               checked={isActiveOnCreate}
               onChange={(e) => setIsActiveOnCreate(e.target.checked)}
-              className="w-4 h-4 accent-[#092C68]"
+              className="w-4 h-4 accent-[#0A2558] dark:accent-[#D4A44A]"
             />
             <span>{lang === 'hi' ? 'तुरंत सक्रिय करें (Active)' : 'Active Immediately'}</span>
           </label>
 
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092C68] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
             <input
               type="checkbox"
               checked={canViewOrdersOnCreate}
               onChange={(e) => setCanViewOrdersOnCreate(e.target.checked)}
-              className="w-4 h-4 accent-[#092C68]"
+              className="w-4 h-4 accent-[#0A2558] dark:accent-[#D4A44A]"
             />
             <span>
               {lang === 'hi'
@@ -672,10 +672,10 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
 
         {feedback && (
           <p
-            className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
+            className={`text-xs font-semibold px-3.5 py-2.5 rounded-2xl border ${
               feedback.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-700/50 text-red-800 dark:text-red-200'
             }`}
           >
             {feedback.text}
@@ -686,7 +686,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
           <button
             type="submit"
             disabled={busyKey === 'create'}
-            className="px-5 py-2.5 rounded-xl bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            className="px-5 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
           >
             <Send className="w-4 h-4" />
             <span>
@@ -704,17 +704,17 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
 
       {/* Email Invitation Action Card */}
       {invitePreview && (
-        <div className="bg-blue-50 border-2 border-[#092C68] rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+        <div className="bg-[#FAF6EF] dark:bg-[#182235] border-2 border-[#092558] dark:border-[#D4A44A] rounded-[20px] p-4 sm:p-5 space-y-3 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Mail className="w-5 h-5 text-[#092C68] shrink-0" />
+              <Mail className="w-5 h-5 text-[#092558] dark:text-[#D4A44A] shrink-0" />
               <div>
-                <h4 className="font-display font-extrabold text-sm text-[#092C68]">
+                <h4 className="font-display font-extrabold text-sm text-[#092558] dark:text-white">
                   {lang === 'hi'
                     ? `${invitePreview.restaurantName} के लिए ईमेल निमंत्रण तैयार है`
                     : `Invitation Email Ready for ${invitePreview.restaurantName}`}
                 </h4>
-                <p className="text-xs text-[#334155]">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                   {lang === 'hi'
                     ? `असाइन किया गया Gmail: ${invitePreview.email}`
                     : `Assigned Gmail: ${invitePreview.email}`}
@@ -724,13 +724,13 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
             <button
               type="button"
               onClick={() => setInvitePreview(null)}
-              className="p-1 rounded-lg text-[#666666] hover:bg-white cursor-pointer"
+              className="p-1.5 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-[#131C2E] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <pre className="text-xs text-[#092C68] bg-white border border-blue-200 rounded-xl p-3 whitespace-pre-wrap font-sans">
+          <pre className="text-xs text-[#092558] dark:text-slate-200 bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] rounded-2xl p-3.5 whitespace-pre-wrap font-sans">
             {invitePreview.body}
           </pre>
 
@@ -739,7 +739,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
               href={`mailto:${encodeURIComponent(invitePreview.email)}?subject=${encodeURIComponent(
                 invitePreview.subject
               )}&body=${encodeURIComponent(invitePreview.body)}`}
-              className="px-4 py-2 rounded-xl bg-[#092C68] hover:bg-[#072152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Mail className="w-3.5 h-3.5" />
               <span>
@@ -750,7 +750,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
             <button
               type="button"
               onClick={() => void handleCopyInvite()}
-              className="px-4 py-2 rounded-xl bg-white border border-[#092C68] text-[#092C68] hover:bg-[#FFF7E9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-white dark:bg-[#131C2E] border border-[#092558] dark:border-[#D4A44A] text-[#092558] dark:text-white hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>
@@ -768,9 +768,9 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
       )}
 
       {/* Existing Restaurant Owners List */}
-      <div className="bg-white border border-[#EADFCB] rounded-2xl p-4 sm:p-5 space-y-3">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-3 transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <h4 className="font-display font-bold text-sm sm:text-base text-[#092C68]">
+          <h4 className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white">
             {lang === 'hi'
               ? `असाइन किए गए रेस्टोरेंट ओनर्स (${owners.length})`
               : `Assigned Restaurant Owners (${owners.length})`}
@@ -780,16 +780,16 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={lang === 'hi' ? 'रेस्टोरेंट या Gmail खोजें...' : 'Search restaurant or Gmail...'}
-            className="w-full sm:w-64 px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+            className="w-full sm:w-64 px-4 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
           />
         </div>
 
         {loading ? (
-          <p className="text-xs text-[#666666] py-4 text-center">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8] py-4 text-center">
             {lang === 'hi' ? 'ओनर सूची लोड हो रही है...' : 'Loading restaurant owners...'}
           </p>
         ) : filteredOwners.length === 0 ? (
-          <div className="py-6 text-center text-xs text-[#666666] bg-[#FFF7E9] rounded-xl border border-[#EADFCB]">
+          <div className="py-6 text-center text-xs text-slate-600 dark:text-[#94A3B8] bg-[#FAF6EF] dark:bg-[#182235] rounded-2xl border border-[#EAE4D8] dark:border-[#22304A]">
             {lang === 'hi'
               ? 'अभी कोई रेस्टोरेंट ओनर अकाउंट नहीं जोड़ा गया है।'
               : 'No restaurant owner accounts assigned yet.'}
@@ -809,27 +809,27 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
               return (
                 <div
                   key={owner.email}
-                  className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 ${
+                  className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
                     owner.isActive
-                      ? 'bg-[#FFF7E9]/70 border-[#EADFCB]'
-                      : 'bg-slate-50 border-slate-300 opacity-85'
+                      ? 'bg-[#FAF6EF] dark:bg-[#182235] border-[#EAE4D8] dark:border-[#22304A]'
+                      : 'bg-slate-50 dark:bg-[#0C1322]/70 border-slate-300 dark:border-[#22304A] opacity-85'
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#092C68] text-white text-xs font-extrabold">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/60 text-white text-xs font-extrabold">
                           <Store className="w-3 h-3" />
                           <span>{restName}</span>
                         </span>
-                        <span className="font-display font-bold text-sm text-[#092C68] break-all">
+                        <span className="font-display font-bold text-sm text-[#092558] dark:text-white break-all">
                           {owner.email}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                             owner.isActive
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                              : 'bg-red-100 text-red-800 border border-red-200'
+                              ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700/50'
+                              : 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-700/50'
                           }`}
                         >
                           {owner.isActive ? (
@@ -848,10 +848,10 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                           </span>
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             owner.inviteStatus === 'accepted'
-                              ? 'bg-blue-50 text-blue-800 border-blue-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                              ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-700/50'
+                              : 'bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-700/50'
                           }`}
                         >
                           {owner.inviteStatus === 'accepted'
@@ -864,7 +864,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         </span>
                       </div>
 
-                      <div className="text-[11px] text-[#666666] flex flex-wrap gap-x-3 gap-y-0.5">
+                      <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] flex flex-wrap gap-x-3 gap-y-0.5">
                         {owner.label && (
                           <span>
                             {lang === 'hi' ? 'नाम:' : 'Owner:'} {owner.label}
@@ -890,9 +890,9 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         type="button"
                         disabled={busyKey === `active_${owner.email}`}
                         onClick={() => void handleToggleActive(owner)}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
                           owner.isActive
-                            ? 'bg-white border border-amber-300 text-amber-800 hover:bg-amber-50'
+                            ? 'bg-white dark:bg-[#131C2E] border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30'
                             : 'bg-emerald-600 text-white hover:bg-emerald-700'
                         }`}
                       >
@@ -912,7 +912,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         type="button"
                         disabled={busyKey === `invite_${owner.email}`}
                         onClick={() => void handleResendInvite(owner)}
-                        className="px-2.5 py-1.5 rounded-xl bg-white border border-[#EADFCB] hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'निमंत्रण पुनः भेजें' : 'Resend / Reset Invite'}</span>
@@ -924,7 +924,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                           setEditingEmailFor(isEditingThisEmail ? null : owner.email);
                           setReplacementEmail('');
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-white border border-[#EADFCB] hover:bg-[#FFF7E9] text-[#092C68] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:bg-[#FAF6EF] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'ईमेल बदलें' : 'Change Email'}</span>
@@ -935,7 +935,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         onClick={() =>
                           setConfirmRemoveEmail(isConfirmingRemove ? null : owner.email)
                         }
-                        className="px-2.5 py-1.5 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{lang === 'hi' ? 'हटाएँ' : 'Remove'}</span>
@@ -944,8 +944,8 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                   </div>
 
                   {/* Granular Super Admin Permission Toggles */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EADFCB]/80">
-                    <span className="text-[11px] font-bold text-[#666666] inline-flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EAE4D8] dark:border-[#22304A]">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] inline-flex items-center gap-1">
                       <KeyRound className="w-3 h-3" />
                       <span>{lang === 'hi' ? 'ओनर अनुमतियाँ:' : 'Owner Permissions:'}</span>
                     </span>
@@ -954,10 +954,10 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                       type="button"
                       disabled={busyKey === `canViewOrders_${owner.email}`}
                       onClick={() => void handleTogglePermission(owner, 'canViewOrders')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
                         owner.canViewOrders
-                          ? 'bg-blue-50 border-blue-200 text-blue-800'
-                          : 'bg-white border-slate-200 text-slate-500'
+                          ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-700/50 text-blue-800 dark:text-blue-200'
+                          : 'bg-white dark:bg-[#131C2E] border-slate-200 dark:border-[#22304A] text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       <ClipboardList className="w-3 h-3" />
@@ -972,7 +972,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                   {isEditingThisEmail && (
                     <form
                       onSubmit={(e) => void handleChangeEmail(e, owner)}
-                      className="bg-white border border-[#092C68] rounded-xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                      className="bg-white dark:bg-[#131C2E] border border-[#092558] dark:border-[#D4A44A] rounded-2xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
                     >
                       <input
                         type="email"
@@ -983,20 +983,20 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         placeholder={
                           lang === 'hi' ? 'नया Gmail पता दर्ज करें...' : 'Enter new Gmail address...'
                         }
-                        className="flex-1 px-3 py-2 rounded-xl border border-[#EADFCB] bg-[#FFF7E9] text-xs text-[#092C68] outline-none"
+                        className="flex-1 px-3.5 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-xs text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                       />
                       <div className="flex items-center gap-2">
                         <button
                           type="submit"
                           disabled={busyKey === `email_${owner.email}`}
-                          className="px-3.5 py-2 rounded-xl bg-[#092C68] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
                           {lang === 'hi' ? 'ईमेल अपडेट करें' : 'Save New Email'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingEmailFor(null)}
-                          className="px-3 py-2 rounded-xl border border-[#EADFCB] text-xs font-bold text-[#666666] cursor-pointer"
+                          className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#182235] text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                         >
                           {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                         </button>
@@ -1006,9 +1006,9 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
 
                   {/* Confirm Remove Access */}
                   {isConfirmingRemove && (
-                    <div className="bg-red-50 border border-red-300 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="text-xs text-red-900 flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+                    <div className="bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-700/60 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="text-xs text-red-900 dark:text-red-200 flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                         <span>
                           {lang === 'hi'
                             ? `${owner.email} की ${restName} एडमिन पहुँच तुरंत हटाएँ?`
@@ -1019,7 +1019,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                         <button
                           type="button"
                           onClick={() => setConfirmRemoveEmail(null)}
-                          className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-bold text-[#092C68] cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-800/60 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
                         >
                           {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
                         </button>
@@ -1027,7 +1027,7 @@ export function AdminRestaurantOwnersManager({ lang }: { lang: LangCode }) {
                           type="button"
                           disabled={busyKey === `del_${owner.email}`}
                           onClick={() => void handleRemoveOwner(owner)}
-                          className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
                           {lang === 'hi' ? 'हाँ, हटाएँ' : 'Yes, Revoke Access'}
                         </button>
