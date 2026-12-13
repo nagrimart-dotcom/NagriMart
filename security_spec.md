@@ -41,9 +41,3 @@
 25. **Non-Super-Admin Loose Grocery Creation or Deletion**: `CREATE` or `DELETE /looseGroceryProducts/loose_potato` signed in as `staff` or customer -> `PERMISSION_DENIED`.
 26. **Restaurant Owner Display Price Tampering on Restaurant Food**: `CREATE` or `UPDATE /restaurantFoods/fv_1` adding, changing, or removing `displayPrice` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
 27. **Invalid Display Price Value Rejection**: `CREATE` or `UPDATE /restaurantFoods/fv_1` by Super Admin with `displayPrice <= 0` or `displayPrice <= price` -> `PERMISSION_DENIED`.
-28. **Restaurant Owner Spoofing Super Admin Dietary Classification**: `CREATE` or `UPDATE /restaurantFoods/fv_1` setting `vegClassificationSource: "super_admin"` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
-29. **Overwriting Super Admin Dietary Classification Decision**: `UPDATE /restaurantFoods/fv_1` modifying `vegClassification` when `existing().vegClassificationSource == "super_admin"` signed in as restaurant owner -> `PERMISSION_DENIED`.
-30. **Restaurant Owner or Staff Modifying Central Water Bottle Add-on Price/Product**: `CREATE`, `UPDATE`, or `DELETE /foodAddons/bisleri_1l` signed in as restaurant owner, `staff`, or customer -> `PERMISSION_DENIED`.
-31. **Cross-Restaurant Add-on Availability Tampering**: `CREATE` or `UPDATE /restaurantAddonStates/sw__bisleri_1l` signed in as Foodyvilla owner -> `PERMISSION_DENIED`.
-32. **Restaurant Add-on State ID Spoofing**: `CREATE /restaurantAddonStates/sw__bisleri_1l` with `restaurantId: "fv"` signed in as Foodyvilla owner -> `PERMISSION_DENIED`.
-

@@ -506,9 +506,7 @@ service cloud.firestore {
           'foodDocId', 'restaurantId', 'itemId', 'name', 'nameHi', 'description',
           'category', 'price', 'halfPrice', 'discountPrice', 'displayPrice', 'unit', 'imageUrl',
           'available', 'stockQty', 'enabled', 'deleted', 'needsPriceReview',
-          'priceNote', 'isCustom',
-          'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
-          'updatedByUid', 'updatedAt'
+          'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
         ])
         && data.foodDocId is string
         && data.foodDocId == foodDocId
@@ -543,9 +541,6 @@ service cloud.firestore {
         && (!('needsPriceReview' in data) || data.needsPriceReview is bool)
         && (!('priceNote' in data) || (data.priceNote is string && data.priceNote.size() <= 160))
         && (!('isCustom' in data) || data.isCustom is bool)
-        && (!('vegClassification' in data) || data.vegClassification in ['veg', 'non_veg', 'pending_review'])
-        && (!('vegClassificationSource' in data) || data.vegClassificationSource in ['ai', 'super_admin'])
-        && (!('vegClassificationReason' in data) || (data.vegClassificationReason is string && data.vegClassificationReason.size() <= 240))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -610,85 +605,6 @@ service cloud.firestore {
         && (!('announcementHi' in data) || (data.announcementHi is string && data.announcementHi.size() <= 240))
         && (!('cloudinaryCloudName' in data) || (data.cloudinaryCloudName is string && data.cloudinaryCloudName.size() <= 100 && data.cloudinaryCloudName.matches('^[a-zA-Z0-9_\\-]*$')))
         && (!('cloudinaryUploadPreset' in data) || (data.cloudinaryUploadPreset is string && data.cloudinaryUploadPreset.size() <= 100 && data.cloudinaryUploadPreset.matches('^[a-zA-Z0-9_.\\-]*$')))
-        && data.updatedByUid is string
-        && data.updatedByUid == request.auth.uid
-        && isValidId(data.updatedByUid)
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidFoodAddon(data, addonId) {
-      return data.keys().hasAll([
-          'addonId', 'name', 'brand', 'size', 'category', 'price',
-          'isActive', 'updatedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'addonId', 'name', 'nameHi', 'brand', 'size', 'category',
-          'price', 'imageUrl', 'isActive', 'stockQty',
-          'allowAllRestaurants', 'allowedRestaurantIds', 'deleted', 'sortOrder',
-          'updatedByUid', 'updatedAt'
-        ])
-        && data.addonId is string
-        && data.addonId == addonId
-        && data.addonId.size() <= 64
-        && isValidId(data.addonId)
-        && data.name is string
-        && data.name.size() >= 1
-        && data.name.size() <= 120
-        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
-        && data.brand is string
-        && data.brand.size() >= 1
-        && data.brand.size() <= 80
-        && data.size is string
-        && data.size.size() >= 1
-        && data.size.size() <= 40
-        && data.category is string
-        && data.category.size() >= 1
-        && data.category.size() <= 80
-        && data.price is number
-        && data.price >= 0
-        && data.price <= 10000
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
-        && data.isActive is bool
-        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
-        && (!('allowAllRestaurants' in data) || data.allowAllRestaurants is bool)
-        && (!('allowedRestaurantIds' in data) || (
-          data.allowedRestaurantIds is list
-          && data.allowedRestaurantIds.size() <= 100
-          && (data.allowedRestaurantIds.size() == 0 || (data.allowedRestaurantIds[0] is string && isValidId(data.allowedRestaurantIds[0])))
-        ))
-        && (!('deleted' in data) || data.deleted is bool)
-        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
-        && data.updatedByUid is string
-        && data.updatedByUid == request.auth.uid
-        && isValidId(data.updatedByUid)
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidRestaurantAddonState(data, stateId) {
-      return data.keys().hasAll([
-          'stateId', 'restaurantId', 'addonId', 'available', 'stockQty',
-          'updatedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'stateId', 'restaurantId', 'addonId', 'available', 'stockQty',
-          'updatedByRole', 'updatedByUid', 'updatedAt'
-        ])
-        && data.stateId is string
-        && data.stateId == stateId
-        && data.stateId.size() <= 128
-        && isValidId(data.stateId)
-        && data.restaurantId is string
-        && data.restaurantId.size() <= 64
-        && isValidId(data.restaurantId)
-        && data.addonId is string
-        && data.addonId.size() <= 64
-        && isValidId(data.addonId)
-        && data.stateId == (data.restaurantId + '__' + data.addonId)
-        && data.available is bool
-        && data.stockQty is int
-        && data.stockQty >= 0
-        && data.stockQty <= 100000
-        && (!('updatedByRole' in data) || data.updatedByRole in ['super_admin', 'restaurant_owner', 'staff'])
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -1340,7 +1256,6 @@ service cloud.firestore {
             && incoming().enabled == true
             && !('imageUrl' in incoming())
             && !('displayPrice' in incoming())
-            && (!('vegClassificationSource' in incoming()) || incoming().vegClassificationSource == 'ai')
             && incoming().itemId.matches('^[1-9][0-9]{0,2}$')
             && foodDocId == incoming().restaurantId + '_' + incoming().itemId
             && (
@@ -1360,9 +1275,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
               'discountPrice', 'displayPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
-              'deleted', 'needsPriceReview', 'priceNote', 'isCustom',
-              'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
-              'updatedByUid', 'updatedAt'
+              'deleted', 'needsPriceReview', 'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
             ])
             && (
               !('displayPrice' in incoming())
@@ -1377,20 +1290,8 @@ service cloud.firestore {
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameHi', 'description', 'price', 'halfPrice',
-              'discountPrice', 'available', 'stockQty',
-              'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
-              'updatedByUid', 'updatedAt'
+              'discountPrice', 'available', 'stockQty', 'updatedByUid', 'updatedAt'
             ])
-            && (
-              !incoming().diff(existing()).affectedKeys().hasAny([
-                'vegClassification', 'vegClassificationSource', 'vegClassificationReason'
-              ])
-              || (
-                (!('vegClassificationSource' in existing()) || existing().vegClassificationSource != 'super_admin')
-                && ('vegClassificationSource' in incoming())
-                && incoming().vegClassificationSource == 'ai'
-              )
-            )
           )
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'updatedByUid', 'updatedAt'
@@ -1633,55 +1534,6 @@ service cloud.firestore {
         && incoming().performedByUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update, delete: if false;
-    }
-
-    match /foodAddons/{addonId} {
-      allow get, list: if true;
-      allow create: if isValidId(addonId)
-        && isSuperAdmin()
-        && isValidFoodAddon(incoming(), addonId)
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(addonId)
-        && isSuperAdmin()
-        && isValidFoodAddon(incoming(), addonId)
-        && incoming().addonId == existing().addonId
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(addonId) && isSuperAdmin();
-    }
-
-    match /restaurantAddonStates/{stateId} {
-      allow get, list: if true;
-      allow create: if isValidId(stateId)
-        && isValidRestaurantAddonState(incoming(), stateId)
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(incoming().restaurantId)
-            && (!('updatedByRole' in incoming()) || incoming().updatedByRole == 'restaurant_owner')
-            && (
-              incoming().addonId == 'bisleri_1l'
-              || exists(/databases/$(database)/documents/foodAddons/$(incoming().addonId))
-            )
-          )
-        );
-      allow update: if isValidId(stateId)
-        && isValidRestaurantAddonState(incoming(), stateId)
-        && incoming().stateId == existing().stateId
-        && incoming().restaurantId == existing().restaurantId
-        && incoming().addonId == existing().addonId
-        && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin()
-          || (
-            isRestaurantPartner(existing().restaurantId)
-            && (!('updatedByRole' in incoming()) || incoming().updatedByRole == 'restaurant_owner')
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'available', 'stockQty', 'updatedByRole', 'updatedByUid', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isValidId(stateId) && isSuperAdmin();
     }
   }
 }

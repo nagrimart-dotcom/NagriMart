@@ -774,21 +774,6 @@
           "type": "boolean",
           "description": "True if added via Super Admin panel."
         },
-        "vegClassification": {
-          "type": "string",
-          "enum": ["veg", "non_veg", "pending_review"],
-          "description": "Dietary classification of the dish (veg, non_veg, or pending_review)."
-        },
-        "vegClassificationSource": {
-          "type": "string",
-          "enum": ["ai", "super_admin"],
-          "description": "Origin of the classification. Super Admin overrides cannot be overwritten by AI."
-        },
-        "vegClassificationReason": {
-          "type": "string",
-          "maxLength": 240,
-          "description": "Short ingredient/context explanation for the dietary classification."
-        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -1386,64 +1371,6 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["redemptionId", "offerId", "userId", "discountAmount", "orderSubtotal", "createdAt"]
-    },
-    "FoodAddon": {
-      "title": "FoodAddon",
-      "description": "Centrally managed universal restaurant add-on product (e.g. packaged drinking water bottle) controlled exclusively by Super Admin.",
-      "type": "object",
-      "properties": {
-        "addonId": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "nameHi": { "type": "string", "maxLength": 120 },
-        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "size": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "price": { "type": "number" },
-        "imageUrl": { "type": "string", "maxLength": 1000 },
-        "isActive": { "type": "boolean" },
-        "stockQty": { "type": "integer" },
-        "allowAllRestaurants": { "type": "boolean" },
-        "allowedRestaurantIds": { "type": "array" },
-        "deleted": { "type": "boolean" },
-        "sortOrder": { "type": "integer" },
-        "updatedByUid": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": [
-        "addonId",
-        "name",
-        "brand",
-        "size",
-        "category",
-        "price",
-        "isActive",
-        "updatedByUid",
-        "updatedAt"
-      ]
-    },
-    "RestaurantAddonState": {
-      "title": "RestaurantAddonState",
-      "description": "Per-restaurant availability and stock state for universal restaurant add-ons; restaurant owners may toggle availability and stock only for their own restaurant.",
-      "type": "object",
-      "properties": {
-        "stateId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "restaurantId": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "addonId": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "available": { "type": "boolean" },
-        "stockQty": { "type": "integer" },
-        "updatedByRole": { "type": "string", "enum": ["super_admin", "restaurant_owner", "staff"] },
-        "updatedByUid": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": [
-        "stateId",
-        "restaurantId",
-        "addonId",
-        "available",
-        "stockQty",
-        "updatedByUid",
-        "updatedAt"
-      ]
     }
   },
   "firestore": {
@@ -1522,14 +1449,6 @@
     "/subscriptionHistory/{historyId}": {
       "schema": { "$ref": "#/entities/SubscriptionHistory" },
       "description": "Immutable subscription payment and assignment history ledger readable by Super Admin and owning restaurant."
-    },
-    "/foodAddons/{addonId}": {
-      "schema": { "$ref": "#/entities/FoodAddon" },
-      "description": "Centrally managed universal restaurant food add-ons (water bottles) readable publicly and writable solely by Super Admin."
-    },
-    "/restaurantAddonStates/{stateId}": {
-      "schema": { "$ref": "#/entities/RestaurantAddonState" },
-      "description": "Per-restaurant availability and stock settings for food add-ons; editable by Super Admin or owning restaurant owner (availability and stock only)."
     }
   }
 }

@@ -16,7 +16,6 @@ import {
   Boxes,
   ClipboardList,
   Crown,
-  Droplets,
   FolderTree,
   LayoutDashboard,
   Lock,
@@ -60,7 +59,6 @@ import {
   WebsiteSettingsPanel,
 } from './admin/AdminCatalogAndSettings';
 import { AdminFoodManager } from './admin/AdminFoodManager';
-import { AdminFoodAddonsManager } from './admin/AdminFoodAddonsManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
 import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
@@ -91,7 +89,6 @@ type AdminTab =
   | 'owners'
   | 'subscriptions'
   | 'foods'
-  | 'food_addons'
   | 'ads'
   | 'offers'
   | 'categories'
@@ -107,7 +104,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allLooseGroceryItems,
     allRestaurants,
     allCategories,
-    allFoodAddons,
     storeSettings,
   } = useStoreConfig();
   const { adminSponsoredAds, allOffers, allSubscriptionsMap, nowMs } = useMarketing();
@@ -479,14 +475,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelHi: 'डिश और मेनू',
       icon: <Utensils className="w-4 h-4 shrink-0" />,
       badge: kpis.totalFoods,
-    },
-    {
-      id: 'food_addons',
-      labelEn: 'Food Add-ons',
-      labelHi: 'फ़ूड ऐड-ऑन',
-      icon: <Droplets className="w-4 h-4 shrink-0" />,
-      badge: allFoodAddons.length || undefined,
-      superAdminOnly: true,
     },
     {
       id: 'ads',
@@ -1087,13 +1075,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                   isSuperAdmin={isSuperAdmin}
                   initialRestaurantId={foodInitRestId}
                 />
-              </div>
-            )}
-
-            {/* 4A. FOOD ADD-ONS (UNIVERSAL WATER BOTTLES) */}
-            {visitedTabs.has('food_addons') && isSuperAdmin && (
-              <div className={activeTab === 'food_addons' ? 'block' : 'hidden'}>
-                <AdminFoodAddonsManager lang={lang} isSuperAdmin={isSuperAdmin} />
               </div>
             )}
 

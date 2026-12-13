@@ -48,24 +48,16 @@ import {
   GroceryCatalogItem,
   LiveRestaurantFood,
   LooseGroceryItem,
-  RestaurantFoodType,
   useStoreConfig,
 } from '../contexts/StoreConfigContext';
 import {
   calculateLoosePrice,
   formatLoosePrice,
   formatLooseQuantityLabel,
-  LoosePresetOption,
   isCompatibleUnit,
   isLooseUnit,
   LooseUnit,
 } from '../data/looseGroceryData';
-import {
-  DEFAULT_BISLERI_IMAGE_URL,
-  isAddonCartItemId,
-  makeAddonCartItemId,
-  parseAddonIdFromCartItemId,
-} from '../data/foodAddonsData';
 import {
   resolveRestaurantScheduleStatus,
   RestaurantScheduleResolution,
@@ -78,12 +70,7 @@ import {
 } from '../utils/whatsappOrder';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
-import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import { LooseGroceryCard } from './LooseGroceryCard';
-import {
-  NonVegComingSoonView,
-  RestaurantPreferenceSelector,
-} from './RestaurantPreferenceView';
 import { SiteFooter } from './SiteFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { PWAInstallMenuButton } from './PWAInstallPrompt';
@@ -104,7 +91,7 @@ import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796
 
 type ViewState =
   | { v: 'home' }
-  | { v: 'rests'; pref?: RestaurantFoodType }
+  | { v: 'rests' }
   | { v: 'categories' }
   | { v: 'offers' }
   | { v: 'wishlist' }
@@ -119,7 +106,6 @@ interface LiveShopView {
   coverImageUrl?: string;
   phone?: string;
   address?: string;
-  foodType?: RestaurantFoodType;
   isOpen: boolean;
   scheduleStatus?: RestaurantScheduleResolution;
   menu: Array<GroceryCatalogItem | LiveRestaurantFood | MenuItem>;
@@ -141,8 +127,6 @@ function formatWaPhoneDisplay(digits: string): string {
 function parsePathToView(pathname: string): ViewState {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/restaurants') return { v: 'rests' };
-  if (clean === '/restaurants/veg') return { v: 'rests', pref: 'veg' };
-  if (clean === '/restaurants/non-veg') return { v: 'rests', pref: 'non_veg' };
   if (clean === '/categories') return { v: 'categories' };
   if (clean === '/offers') return { v: 'offers' };
   if (clean === '/wishlist') return { v: 'wishlist' };
@@ -157,11 +141,7 @@ function parsePathToView(pathname: string): ViewState {
 }
 
 function viewToPath(st: ViewState): string {
-  if (st.v === 'rests') {
-    if (st.pref === 'veg') return '/restaurants/veg';
-    if (st.pref === 'non_veg') return '/restaurants/non-veg';
-    return '/restaurants';
-  }
+  if (st.v === 'rests') return '/restaurants';
   if (st.v === 'categories') return '/categories';
   if (st.v === 'offers') return '/offers';
   if (st.v === 'wishlist') return '/wishlist';
@@ -220,8 +200,6 @@ export function Storefront({
     getGroceryItemState,
     getLooseGroceryItemState,
     getFoodItemState,
-    getAddonsForRestaurant,
-    getAddonStateForRestaurant,
   } = useStoreConfig();
   const {
     liveSponsoredAds,
@@ -270,7 +248,6 @@ export function Storefront({
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
   const [orderErrorNotice, setOrderErrorNotice] = useState('');
-  const [addonSuggestionDeclined, setAddonSuggestionDeclined] = useState(false);
   const [deliveryOtp, setDeliveryOtp] = useState<string>(() => generateDeliveryOtp());
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [wishlistKeys, setWishlistKeys] = useState<string[]>(() => {
@@ -431,17 +408,9 @@ export function Storefront({
       } else if (view.s === 'grocery') {
         navigate({ v: 'home' });
       } else {
-        const shopPref: RestaurantFoodType =
-          liveShops[view.s]?.foodType === 'non_veg' ? 'non_veg' : 'veg';
-        navigate({ v: 'rests', pref: shopPref });
-      }
-    } else if (view.v === 'rests') {
-      if (view.pref) {
         navigate({ v: 'rests' });
-      } else {
-        navigate({ v: 'home' });
       }
-    } else if (view.v === 'categories' || view.v === 'offers' || view.v === 'wishlist') {
+    } else if (view.v === 'rests' || view.v === 'categories' || view.v === 'offers' || view.v === 'wishlist') {
       navigate({ v: 'home' });
     }
   };
@@ -501,7 +470,6 @@ export function Storefront({
         coverImageUrl: r.coverImageUrl,
         phone: r.phone,
         address: r.address,
-        foodType: r.foodType,
         isOpen: r.isOpen,
         scheduleStatus: r.scheduleStatus,
         menu: r.menu,
@@ -602,76 +570,48 @@ export function Storefront({
           nowMs: Date.now(),
         });
         if (!instantStatus.isOpen) return;
-        const addonId = parseAddonIdFromCartItemId(id);
-        if (addonId) {
-          const addonState = getAddonStateForRestaurant(sid, addonId);
-          if (!addonState || !addonState.canOrderForRestaurant) return;
-          const addonKey = `${shopItem}|${size}`;
-          const currentAddonQty = cartRef.current[addonKey] || 0;
-          if (currentAddonQty >= addonState.effectiveStockQty) return;
-        } else {
-          const foodState = getFoodItemState(sid, id);
-          if (foodState && (!foodState.available || !foodState.enabled)) return;
-        }
+        const foodState = getFoodItemState(sid, id);
+        if (foodState && (!foodState.available || !foodState.enabled)) return;
       }
       const key = `${shopItem}|${size}`;
       setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
     },
-    [
-      addLooseToCart,
-      getAddonStateForRestaurant,
-      getFoodItemState,
-      getGroceryItemState,
-      getLooseGroceryItemState,
-    ]
+    [addLooseToCart, getFoodItemState, getGroceryItemState, getLooseGroceryItemState]
   );
 
-  const changeQty = useCallback(
-    (cartKey: string, delta: number) => {
-      const currentCart = cartRef.current;
-      const nextVal = (currentCart[cartKey] || 0) + delta;
-      const [sid, id] = cartKey.split('|');
+  const changeQty = useCallback((cartKey: string, delta: number) => {
+    const currentCart = cartRef.current;
+    const nextVal = (currentCart[cartKey] || 0) + delta;
+    const isRemoving = nextVal <= 0;
+    const [, id] = cartKey.split('|');
+    const removedMetaId = isRemoving && id && looseCartMetaRef.current[id] ? id : null;
+    const remainingKeysAfter = isRemoving
+      ? Object.keys(currentCart).filter((k) => k !== cartKey).length
+      : Object.keys(currentCart).length;
 
-      if (delta > 0 && sid && id && isAddonCartItemId(id)) {
-        const addonId = parseAddonIdFromCartItemId(id);
-        if (addonId) {
-          const addonState = getAddonStateForRestaurant(sid, addonId);
-          if (!addonState || !addonState.canOrderForRestaurant) return;
-          if (nextVal > addonState.effectiveStockQty) return;
-        }
+    setCart((prev) => {
+      const next = { ...prev };
+      const val = (next[cartKey] || 0) + delta;
+      if (val <= 0) {
+        delete next[cartKey];
+      } else {
+        next[cartKey] = val;
       }
+      return next;
+    });
 
-      const isRemoving = nextVal <= 0;
-      const removedMetaId = isRemoving && id && looseCartMetaRef.current[id] ? id : null;
-      const remainingKeysAfter = isRemoving
-        ? Object.keys(currentCart).filter((k) => k !== cartKey).length
-        : Object.keys(currentCart).length;
-
-      setCart((prev) => {
-        const next = { ...prev };
-        const val = (next[cartKey] || 0) + delta;
-        if (val <= 0) {
-          delete next[cartKey];
-        } else {
-          next[cartKey] = val;
-        }
-        return next;
+    if (isRemoving && remainingKeysAfter === 0) {
+      setShowCart(false);
+    }
+    if (removedMetaId) {
+      setLooseCartMeta((prev) => {
+        if (!prev[removedMetaId]) return prev;
+        const copy = { ...prev };
+        delete copy[removedMetaId];
+        return copy;
       });
-
-      if (isRemoving && remainingKeysAfter === 0) {
-        setShowCart(false);
-      }
-      if (removedMetaId) {
-        setLooseCartMeta((prev) => {
-          if (!prev[removedMetaId]) return prev;
-          const copy = { ...prev };
-          delete copy[removedMetaId];
-          return copy;
-        });
-      }
-    },
-    [getAddonStateForRestaurant]
-  );
+    }
+  }, []);
 
   const handleAddCustomList = () => {
     const lines = customText
@@ -766,36 +706,6 @@ export function Storefront({
         };
       }
 
-      const addonId = parseAddonIdFromCartItemId(id);
-      if (addonId) {
-        const addonState = getAddonStateForRestaurant(sid, addonId);
-        if (!addonState) {
-          return {
-            shop: sh,
-            category: 'Restaurant Add-on',
-            name: addonId,
-            displayName: addonId,
-            price: 0,
-            originalPrice: 0,
-            custom: true,
-            available: false,
-          };
-        }
-        const restEnabled = fallbackRest ? fallbackRest.enabled : true;
-        const available = Boolean(sh.isOpen && restEnabled && addonState.canOrderForRestaurant);
-        const primaryLabel = lang === 'hi' ? addonState.nameHi || addonState.name : addonState.name;
-        return {
-          shop: sh,
-          category: addonState.category || 'Restaurant Add-on',
-          name: `${addonState.name} (${addonState.size})`,
-          displayName: `${primaryLabel} (${addonState.size})`,
-          price: addonState.price,
-          originalPrice: addonState.price,
-          custom: false,
-          available,
-        };
-      }
-
       const m = sh.menu.find((x) => String(x.id) === id);
       if (!m) {
         return {
@@ -867,7 +777,6 @@ export function Storefront({
     [
       customItems,
       dishName,
-      getAddonStateForRestaurant,
       getFoodItemState,
       getGroceryItemState,
       getLooseGroceryItemState,
@@ -965,17 +874,9 @@ export function Storefront({
   const unavailableCartKeys = useMemo(() => {
     return Object.keys(cart).filter((k) => {
       const info = cartItemInfoMap.get(k);
-      if (info && !info.available) return true;
-      const [sid, id] = k.split('|');
-      const addonId = sid && id ? parseAddonIdFromCartItemId(id) : null;
-      if (addonId) {
-        const addonState = getAddonStateForRestaurant(sid, addonId);
-        if (!addonState || !addonState.canOrderForRestaurant) return true;
-        if ((cart[k] || 0) > addonState.effectiveStockQty) return true;
-      }
-      return false;
+      return info ? !info.available : false;
     });
-  }, [cart, cartItemInfoMap, getAddonStateForRestaurant]);
+  }, [cart, cartItemInfoMap]);
 
   const removeUnavailableFromCart = useCallback(() => {
     const keysToRemove = new Set(unavailableCartKeys);
@@ -1024,54 +925,10 @@ export function Storefront({
     return groups;
   }, [cart, cartItemInfoMap]);
 
-  const cartFoodRestaurantIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const [k, qty] of Object.entries(cart)) {
-      if (!qty || qty <= 0) continue;
-      const [sid, id] = k.split('|');
-      if (
-        !sid ||
-        sid === 'grocery' ||
-        sid === 'loose_grocery' ||
-        sid === 'custom' ||
-        isAddonCartItemId(id)
-      ) {
-        continue;
-      }
-      const info = cartItemInfoMap.get(k);
-      if (!info || info.shop.id === 'grocery' || info.custom) continue;
-      const catLower = (info.category || '').toLowerCase();
-      if (catLower.includes('grocery') || catLower === 'milk & dairy') continue;
-      ids.add(sid);
-    }
-    return Array.from(ids);
-  }, [cart, cartItemInfoMap]);
-
-  const completeYourMealSuggestion = useMemo(() => {
-    if (cartFoodRestaurantIds.length === 0) return null;
-    for (const restId of cartFoodRestaurantIds) {
-      const restShop = liveShops[restId];
-      const restMeta = restaurantByIdMap.get(restId);
-      if (!restShop?.isOpen || !restMeta?.enabled) continue;
-      const addons = getAddonsForRestaurant(restId, true);
-      if (addons.length > 0) {
-        return {
-          restaurantId: restId,
-          restaurantName: shopName(restShop),
-          addons,
-        };
-      }
-    }
-    return null;
-  }, [cartFoodRestaurantIds, getAddonsForRestaurant, liveShops, restaurantByIdMap]);
-
   const prevCartCountRef = useRef<number>(0);
   useEffect(() => {
     if (prevCartCountRef.current === 0 && totals.n > 0) {
       setDeliveryOtp(generateDeliveryOtp());
-    }
-    if (totals.n === 0 && prevCartCountRef.current > 0) {
-      setAddonSuggestionDeclined(false);
     }
     prevCartCountRef.current = totals.n;
   }, [totals.n]);
@@ -1281,23 +1138,6 @@ export function Storefront({
           lang === 'hi'
             ? `${restLabel} अभी बंद है (${reopenText})। ऑर्डर करने के लिए कृपया इसके आइटम हटाएँ।`
             : `${restLabel} is currently CLOSED (${reopenText}). Please remove its items to place an order.`
-        );
-        return;
-      }
-    }
-
-    // Revalidate all water bottle add-ons in cart right before order dispatch
-    for (const [cartKey, qty] of Object.entries(cart)) {
-      if (!qty || qty <= 0) continue;
-      const [sid, id] = cartKey.split('|');
-      const addonId = sid && id ? parseAddonIdFromCartItemId(id) : null;
-      if (!addonId) continue;
-      const addonState = getAddonStateForRestaurant(sid, addonId);
-      if (!addonState || !addonState.canOrderForRestaurant || qty > addonState.effectiveStockQty) {
-        setOrderErrorNotice(
-          lang === 'hi'
-            ? `${addonState?.nameHi || addonState?.name || 'पानी की बोतल'} अभी उपलब्ध नहीं है या स्टॉक से अधिक है। कृपया कार्ट अपडेट करें।`
-            : `${addonState?.name || 'Water bottle add-on'} is currently unavailable or out of stock. Please remove or update it to continue.`
         );
         return;
       }
@@ -1803,37 +1643,9 @@ export function Storefront({
     currentShopTopFoodItemIds,
   ]);
 
-  const vegRestaurants = useMemo(
-    () => liveRestaurants.filter((r) => r.foodType !== 'non_veg'),
-    [liveRestaurants]
-  );
-
-  const nonVegRestaurants = useMemo(
-    () => liveRestaurants.filter((r) => r.foodType === 'non_veg'),
-    [liveRestaurants]
-  );
-
-  const isNonVegSectionActive =
-    storeSettings.nonVegSectionEnabled && nonVegRestaurants.length > 0;
-
-  const visibleRestaurants = useMemo(
-    () => (isNonVegSectionActive ? liveRestaurants : vegRestaurants),
-    [isNonVegSectionActive, liveRestaurants, vegRestaurants]
-  );
-
-  const activeRestCategory = view.v === 'rests' ? view.pref : undefined;
-
-  const categoryRestaurants = useMemo(() => {
-    if (activeRestCategory === 'veg') return vegRestaurants;
-    if (activeRestCategory === 'non_veg') {
-      return isNonVegSectionActive ? nonVegRestaurants : [];
-    }
-    return [];
-  }, [activeRestCategory, vegRestaurants, nonVegRestaurants, isNonVegSectionActive]);
-
   const filteredMobileRestaurants = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    let list = categoryRestaurants.filter((r) => {
+    let list = liveRestaurants.filter((r) => {
       if (mobileFilter.inStockOnly && !r.isOpen) return false;
       if (!q) return true;
       return `${r.name} ${r.nameHi || ''} ${r.description || ''}`.toLowerCase().includes(q);
@@ -1844,7 +1656,7 @@ export function Storefront({
       list = [...list].sort((a, b) => b.menu.length - a.menu.length);
     }
     return list;
-  }, [categoryRestaurants, searchQuery, mobileFilter]);
+  }, [liveRestaurants, searchQuery, mobileFilter]);
 
   const wishlistEntries = useMemo(() => {
     const out: Array<{
@@ -2048,12 +1860,6 @@ export function Storefront({
         : shopName(currentShop);
     }
     if (view.v === 'rests') {
-      if (view.pref === 'veg') {
-        return lang === 'hi' ? 'शुद्ध शाकाहारी रेस्टोरेंट' : 'Pure Veg Restaurants';
-      }
-      if (view.pref === 'non_veg') {
-        return lang === 'hi' ? 'नॉन-वेज भोजन' : 'Non-Veg Food';
-      }
       return lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurant';
     }
     if (view.v === 'categories') {
@@ -2068,13 +1874,7 @@ export function Storefront({
     return 'NagriMart';
   }, [view, currentShop, lang]);
 
-  const showHeaderSearchBar =
-    view.v !== 'home' &&
-    !(
-      view.v === 'rests' &&
-      (!view.pref || (view.pref === 'non_veg' && !isNonVegSectionActive))
-    );
-  const showMobileSearchBar = showHeaderSearchBar;
+  const showMobileSearchBar = view.v !== 'home';
   const mobileSearchPlaceholder =
     view.v === 'rests'
       ? lang === 'hi'
@@ -2600,48 +2400,46 @@ export function Storefront({
                 <ArrowLeft className="w-4 h-4" />
                 <span>{t('back')}</span>
               </button>
-              {showHeaderSearchBar && (
-                <div className="relative flex-1 min-w-[240px] bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-4 pr-1.5 flex items-center gap-2 shadow-sm">
-                  <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={
-                      currentShop
-                        ? (currentShop.id === 'grocery'
-                            ? t('searchG')
-                            : t('searchR')
-                          ).replace('{n}', shopName(currentShop))
-                        : mobileSearchPlaceholder
-                    }
-                    className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
+              <div className="relative flex-1 min-w-[240px] bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-4 pr-1.5 flex items-center gap-2 shadow-sm">
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    currentShop
+                      ? (currentShop.id === 'grocery'
+                          ? t('searchG')
+                          : t('searchR')
+                        ).replace('{n}', shopName(currentShop))
+                      : mobileSearchPlaceholder
+                  }
+                  className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setShowMobileFilter(true)}
-                    aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
-                    className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                      hasActiveMobileFilter
-                        ? 'bg-[#FFBF24] text-[#092558]'
-                        : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
-                    }`}
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+                    <X className="w-4 h-4" />
                   </button>
-                </div>
-              )}
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowMobileFilter(true)}
+                  aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                  className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    hasActiveMobileFilter
+                      ? 'bg-[#FFBF24] text-[#092558]'
+                      : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -2930,7 +2728,7 @@ export function Storefront({
         {view.v === 'home' && (
           <HomeSection
             lang={lang}
-            restaurantCount={visibleRestaurants.length}
+            restaurantCount={liveRestaurants.length}
             groceryCount={homeGroceryCount}
             isSignedIn={Boolean(user)}
             onSelectRestaurants={handleSelectRestaurants}
@@ -2940,7 +2738,7 @@ export function Storefront({
             homepageBannerAds={homepageBannerAds}
             featuredProductAds={featuredProductAds}
             featuredRestaurantAds={featuredRestaurantAds}
-            liveRestaurants={visibleRestaurants}
+            liveRestaurants={liveRestaurants}
             cart={cart}
             onTrackAdImpression={trackAdImpression}
             onTrackAdClick={trackAdClick}
@@ -2951,89 +2749,29 @@ export function Storefront({
           />
         )}
 
-        {/* RESTAURANTS VIEW: 1) Veg / Non-Veg Selection → 2) Veg Listing or Non-Veg Coming Soon */}
-        {view.v === 'rests' && !view.pref && (
-          <RestaurantPreferenceSelector
-            lang={lang}
-            vegCount={vegRestaurants.length}
-            nonVegEnabled={storeSettings.nonVegSectionEnabled}
-            nonVegCount={nonVegRestaurants.length}
-            onSelectVeg={() => navigate({ v: 'rests', pref: 'veg' })}
-            onSelectNonVeg={() => navigate({ v: 'rests', pref: 'non_veg' })}
-          />
-        )}
-
-        {view.v === 'rests' && view.pref === 'non_veg' && !isNonVegSectionActive && (
-          <NonVegComingSoonView
-            lang={lang}
-            onBackToRestaurantSelection={() => navigate({ v: 'rests' })}
-          />
-        )}
-
-        {view.v === 'rests' &&
-          (view.pref === 'veg' || (view.pref === 'non_veg' && isNonVegSectionActive)) && (
+        {/* RESTAURANTS VIEW */}
+        {view.v === 'rests' && (
           <div className="space-y-4 sm:space-y-5 nm-fade-up">
-            {/* Mobile Promo Banner + Category Header */}
+            {/* Mobile Promo Banner + 2-Column Restaurant Grid */}
             <MobilePromoBanner
               variant="restaurant"
               lang={lang}
               storeSettings={storeSettings}
-              restaurantCount={categoryRestaurants.length}
+              restaurantCount={liveRestaurants.length}
               onAction={() => {
-                if (categoryRestaurants[0]) {
-                  navigate({ v: 'shop', s: categoryRestaurants[0].id });
+                if (liveRestaurants[0]) {
+                  navigate({ v: 'shop', s: liveRestaurants[0].id });
                 }
               }}
             />
 
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-white p-1 border border-[#EAE4D8] shadow-xs inline-flex items-center justify-center shrink-0">
-                  <img
-                    src={
-                      view.pref === 'non_veg'
-                        ? '/assets/aistudio/nagri_mart_nonveg_symbol_af02ba79.png'
-                        : '/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png'
-                    }
-                    alt={view.pref === 'non_veg' ? 'Non-Veg symbol' : 'Veg symbol'}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain"
-                  />
-                </span>
-                <div className="min-w-0">
-                  <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#092558] dark:text-white leading-tight">
-                    {view.pref === 'non_veg'
-                      ? lang === 'hi'
-                        ? 'नॉन-वेज रेस्टोरेंट'
-                        : 'Non-Veg Restaurants'
-                      : lang === 'hi'
-                      ? 'शुद्ध शाकाहारी रेस्टोरेंट'
-                      : 'Pure Veg Restaurants'}
-                  </h1>
-                  <p className="text-xs sm:text-sm font-semibold text-[#15803D] dark:text-[#22C55E]">
-                    {view.pref === 'non_veg'
-                      ? lang === 'hi'
-                        ? 'चयनित नॉन-वेज किचन'
-                        : 'Verified Non-Vegetarian Kitchens'
-                      : lang === 'hi'
-                      ? '100% शुद्ध शाकाहारी व्यंजन'
-                      : '100% Pure Vegetarian'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <span className="md:hidden text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                  {countLabel(filteredMobileRestaurants.length, 'restaurant')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigate({ v: 'rests' })}
-                  className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#D4A44A] text-xs font-display font-bold text-[#092558] dark:text-white transition-colors cursor-pointer shrink-0"
-                >
-                  {lang === 'hi' ? 'पसंद बदलें' : 'Change Veg / Non-Veg'}
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#092558] dark:text-white">
+                {t('chooseRest')}
+              </h1>
+              <span className="md:hidden text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                {countLabel(filteredMobileRestaurants.length, 'restaurant')}
+              </span>
             </div>
 
             {filteredMobileRestaurants.length === 0 ? (
@@ -3125,17 +2863,6 @@ export function Storefront({
                               : 'CLOSED'}
                           </span>
                         </div>
-                        {r.foodType !== 'non_veg' && (
-                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D] dark:text-[#22C55E] mt-0.5">
-                            <img
-                              src="/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png"
-                              alt="Veg"
-                              referrerPolicy="no-referrer"
-                              className="w-3.5 h-3.5 object-contain shrink-0"
-                            />
-                            <span>{lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}</span>
-                          </div>
-                        )}
                         {r.description && (
                           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                             {r.description}
@@ -3182,7 +2909,7 @@ export function Storefront({
             groceryCategories={groceryCategories}
             looseCategories={looseGroceryCategories}
             restaurantCategories={restaurantCategoriesList}
-            restaurants={visibleRestaurants}
+            restaurants={liveRestaurants}
             brokenImages={brokenImages}
             searchQuery={searchQuery}
             onImageError={handleImageError}
@@ -4184,7 +3911,7 @@ export function Storefront({
                             setPreviewItem({ shopId: currentShop.id, item: m, photo });
                           }
                         }}
-                        className={`relative w-20 h-20 rounded-[14px] shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
+                        className={`w-20 h-20 rounded-[14px] shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
                           photo && !brokenImages[imgKey]
                             ? 'bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] p-1'
                             : 'border-2 border-dashed border-[#D4A44A] bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] text-[11px] font-semibold'
@@ -4209,12 +3936,6 @@ export function Storefront({
                             <span className="text-lg">📷</span>
                             <span>{t('addPhoto')}</span>
                           </>
-                        )}
-                        {currentShop.id !== 'grocery' && (
-                          <FoodDietBadgeOverlay
-                            classification={m.vegClassification}
-                            size="sm"
-                          />
                         )}
                       </button>
 
@@ -4580,136 +4301,6 @@ export function Storefront({
               );
             })}
 
-            {/* Complete Your Meal 💧 — Universal Restaurant Water Bottle Add-on */}
-            {completeYourMealSuggestion && (() => {
-              const { restaurantId: suggRestId, addons } = completeYourMealSuggestion;
-              const anyAddonInCart = addons.some(
-                (a) => (cart[`${suggRestId}|${makeAddonCartItemId(a.addonId)}|Full`] || 0) > 0
-              );
-              if (addonSuggestionDeclined && !anyAddonInCart) {
-                return null;
-              }
-              return (
-                <div
-                  data-testid="complete-your-meal-card"
-                  className="my-3 p-3.5 rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#DCEBFF] dark:border-[#243B61] shadow-sm space-y-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="font-display font-extrabold text-sm text-[#092558] dark:text-white leading-tight">
-                        Complete Your Meal 💧
-                      </h4>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                        Add a water bottle to your order.
-                      </p>
-                    </div>
-                    {!anyAddonInCart && (
-                      <button
-                        type="button"
-                        data-testid="skip-water-addon"
-                        onClick={() => setAddonSuggestionDeclined(true)}
-                        className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] hover:text-[#092558] dark:hover:text-white px-2 py-0.5 rounded-full hover:bg-[#FAF6EF] dark:hover:bg-[#182235] shrink-0 cursor-pointer transition-colors"
-                      >
-                        {lang === 'hi' ? 'नहीं चाहिए' : 'Skip'}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    {addons.map((addon) => {
-                      const cartKey = `${suggRestId}|${makeAddonCartItemId(addon.addonId)}|Full`;
-                      const qty = cart[cartKey] || 0;
-                      const displayTitle =
-                        lang === 'hi' ? addon.nameHi || addon.name : addon.name;
-
-                      return (
-                        <div
-                          key={addon.addonId}
-                          data-testid={`addon-suggestion-${addon.addonId}`}
-                          className="flex items-center justify-between gap-3 p-2.5 rounded-[16px] bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A]"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-12 h-12 rounded-[12px] bg-white dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] p-1 flex items-center justify-center overflow-hidden shrink-0">
-                              <img
-                                src={addon.imageUrl || DEFAULT_BISLERI_IMAGE_URL}
-                                alt={addon.name}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-contain block"
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-display font-bold text-[#092558] dark:text-white leading-snug line-clamp-2">
-                                {displayTitle}
-                              </div>
-                              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] flex items-center gap-1.5 whitespace-nowrap tabular-nums mt-0.5">
-                                <span className="font-semibold text-[#1685E8] dark:text-[#60A5FA]">
-                                  {addon.brand}
-                                </span>
-                                <span>·</span>
-                                <span>{addon.size}</span>
-                                <span>·</span>
-                                <span className="font-extrabold text-[#092558] dark:text-white">
-                                  ₹{addon.price}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {qty === 0 ? (
-                            <button
-                              type="button"
-                              data-testid={`add-addon-${addon.addonId}`}
-                              onClick={() =>
-                                addToCart(
-                                  `${suggRestId}|${makeAddonCartItemId(addon.addonId)}`,
-                                  'Full'
-                                )
-                              }
-                              className="px-4 py-1.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:border dark:border-[#D4A44A]/60 text-white font-display font-bold text-xs shrink-0 cursor-pointer transition-colors"
-                            >
-                              {lang === 'hi' ? 'जोड़ें' : 'Add'}
-                            </button>
-                          ) : (
-                            <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5 shrink-0">
-                              <div className="flex items-center gap-1 bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 rounded-full p-0.5 text-white">
-                                <button
-                                  type="button"
-                                  aria-label="Decrease bottle quantity"
-                                  onClick={() => changeQty(cartKey, -1)}
-                                  className="w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 font-bold text-xs flex items-center justify-center cursor-pointer"
-                                >
-                                  −
-                                </button>
-                                <span className="w-5 text-center text-xs font-bold tabular-nums">
-                                  {qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  aria-label="Increase bottle quantity"
-                                  disabled={qty >= addon.effectiveStockQty}
-                                  onClick={() => changeQty(cartKey, 1)}
-                                  className="w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 font-bold text-xs flex items-center justify-center cursor-pointer disabled:opacity-40"
-                                >
-                                  +
-                                </button>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => changeQty(cartKey, -qty)}
-                                className="text-[11px] font-bold text-red-600 dark:text-red-400 hover:underline cursor-pointer px-1"
-                              >
-                                {lang === 'hi' ? 'हटाएँ' : 'Remove'}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
             {/* Offers & Coupon Code Panel */}
             {activeCustomerOffers.length > 0 && (
               <div className="my-3 p-3.5 rounded-[20px] bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] space-y-2.5">
@@ -5063,9 +4654,6 @@ export function Storefront({
                   : 'Ordering Temporarily Paused'
                 : t('send')}
             </button>
-            <p className="mt-2.5 text-xs text-center text-[#64748B] dark:text-[#94A3B8] leading-relaxed px-1">
-              💬 Tap the button above to open WhatsApp with your order details. Simply press Send on WhatsApp to place your order!
-            </p>
             <button
               type="button"
               onClick={() => setShowCart(false)}
@@ -5137,25 +4725,14 @@ export function Storefront({
             </button>
             <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-[16px] bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-3 mb-3 overflow-hidden">
               {!brokenImages[previewKey] ? (
-                <div className="relative inline-flex items-center justify-center max-w-full max-h-[54dvh] sm:max-h-[58dvh]">
-                  <img
-                    src={previewItem.photo}
-                    alt={previewTitle}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
-                    className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
-                  />
-                  {previewItem.shopId !== 'grocery' && stdItem && (
-                    <FoodDietBadgeOverlay
-                      classification={
-                        'vegClassification' in stdItem ? stdItem.vegClassification : undefined
-                      }
-                      size="lg"
-                      className="absolute bottom-2 left-2"
-                    />
-                  )}
-                </div>
+                <img
+                  src={previewItem.photo}
+                  alt={previewTitle}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
+                  className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
+                />
               ) : (
                 <div className="py-10 px-4 text-center text-[#64748B] dark:text-[#94A3B8]">
                   <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-[#FF8500]" />
