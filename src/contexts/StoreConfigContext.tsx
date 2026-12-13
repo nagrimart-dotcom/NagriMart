@@ -71,6 +71,7 @@ export interface StoreSettingsState {
   announcementHi: string;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
+  nonVegSectionEnabled: boolean;
 }
 
 export interface GroceryProductDoc {
@@ -161,6 +162,7 @@ export interface LooseCategorySummary {
 
 export type PublicSubscriptionStatus = 'active' | 'expired' | 'deactivated' | 'cancelled' | 'none';
 export type SubscriptionPlanTier = 'trial' | 'basic' | 'standard' | 'premium' | 'custom';
+export type RestaurantFoodType = 'veg' | 'non_veg';
 
 export interface RestaurantDoc {
   restaurantId: string;
@@ -184,6 +186,7 @@ export interface RestaurantDoc {
   deleted?: boolean;
   isCustom?: boolean;
   sortOrder?: number;
+  foodType?: RestaurantFoodType;
   ownerEmail?: string;
   ownerUserId?: string;
   subscriptionStatus?: PublicSubscriptionStatus;
@@ -257,6 +260,7 @@ export interface LiveRestaurant {
   deleted: boolean;
   isCustom: boolean;
   sortOrder: number;
+  foodType: RestaurantFoodType;
   ownerEmail?: string;
   ownerUserId?: string;
   subscriptionStatus?: PublicSubscriptionStatus;
@@ -448,6 +452,7 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   announcementHi: '',
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
+  nonVegSectionEnabled: false,
 };
 
 interface UpsertGroceryPayload {
@@ -502,6 +507,7 @@ interface UpsertRestaurantPayload {
   enabled: boolean;
   isCustom?: boolean;
   sortOrder?: number;
+  foodType?: RestaurantFoodType;
 }
 
 interface UpsertRestaurantFoodPayload {
@@ -822,6 +828,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
               sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+              foodType: d.foodType === 'non_veg' ? 'non_veg' : 'veg',
               ownerEmail: typeof d.ownerEmail === 'string' ? d.ownerEmail : undefined,
               ownerUserId: typeof d.ownerUserId === 'string' ? d.ownerUserId : undefined,
               subscriptionStatus,
@@ -987,6 +994,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof data.cloudinaryUploadPreset === 'string'
               ? data.cloudinaryUploadPreset.trim()
               : '',
+          nonVegSectionEnabled:
+            typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : false,
         });
       },
       (err) => {
@@ -1526,6 +1535,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       enabled: boolean;
       isCustom: boolean;
       sortOrder: number;
+      foodType: RestaurantFoodType;
       ownerEmail?: string;
       ownerUserId?: string;
       subscriptionStatus?: PublicSubscriptionStatus;
@@ -1573,6 +1583,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         enabled: ov ? ov.enabled : true,
         isCustom: false,
         sortOrder: ov?.sortOrder ?? base.sortOrder,
+        foodType: ov?.foodType || 'veg',
         ownerEmail: ov?.ownerEmail,
         ownerUserId: ov?.ownerUserId,
         subscriptionStatus: ov?.subscriptionStatus,
@@ -1605,6 +1616,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         enabled: ov.enabled,
         isCustom: true,
         sortOrder: ov.sortOrder ?? 100,
+        foodType: ov.foodType || 'veg',
         ownerEmail: ov.ownerEmail,
         ownerUserId: ov.ownerUserId,
         subscriptionStatus: ov.subscriptionStatus,
@@ -1652,6 +1664,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         deleted: false,
         isCustom: entry.isCustom,
         sortOrder: entry.sortOrder,
+        foodType: entry.foodType,
         ownerEmail: entry.ownerEmail,
         ownerUserId: entry.ownerUserId,
         subscriptionStatus: entry.subscriptionStatus,
@@ -2206,6 +2219,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
+      foodType: payload.foodType || existingOv?.foodType || 'veg',
       ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
       ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
       ...(existingOv?.subscriptionStatus ? { subscriptionStatus: existingOv.subscriptionStatus } : {}),

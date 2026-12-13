@@ -48,6 +48,7 @@ import {
   GroceryCatalogItem,
   LiveRestaurantFood,
   LooseGroceryItem,
+  RestaurantFoodType,
   useStoreConfig,
 } from '../contexts/StoreConfigContext';
 import {
@@ -71,6 +72,10 @@ import {
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { LooseGroceryCard } from './LooseGroceryCard';
+import {
+  NonVegComingSoonView,
+  RestaurantPreferenceSelector,
+} from './RestaurantPreferenceView';
 import { SiteFooter } from './SiteFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { PWAInstallMenuButton } from './PWAInstallPrompt';
@@ -91,7 +96,7 @@ import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796
 
 type ViewState =
   | { v: 'home' }
-  | { v: 'rests' }
+  | { v: 'rests'; pref?: RestaurantFoodType }
   | { v: 'categories' }
   | { v: 'offers' }
   | { v: 'wishlist' }
@@ -106,6 +111,7 @@ interface LiveShopView {
   coverImageUrl?: string;
   phone?: string;
   address?: string;
+  foodType?: RestaurantFoodType;
   isOpen: boolean;
   scheduleStatus?: RestaurantScheduleResolution;
   menu: Array<GroceryCatalogItem | LiveRestaurantFood | MenuItem>;
@@ -127,6 +133,8 @@ function formatWaPhoneDisplay(digits: string): string {
 function parsePathToView(pathname: string): ViewState {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/restaurants') return { v: 'rests' };
+  if (clean === '/restaurants/veg') return { v: 'rests', pref: 'veg' };
+  if (clean === '/restaurants/non-veg') return { v: 'rests', pref: 'non_veg' };
   if (clean === '/categories') return { v: 'categories' };
   if (clean === '/offers') return { v: 'offers' };
   if (clean === '/wishlist') return { v: 'wishlist' };
@@ -141,7 +149,11 @@ function parsePathToView(pathname: string): ViewState {
 }
 
 function viewToPath(st: ViewState): string {
-  if (st.v === 'rests') return '/restaurants';
+  if (st.v === 'rests') {
+    if (st.pref === 'veg') return '/restaurants/veg';
+    if (st.pref === 'non_veg') return '/restaurants/non-veg';
+    return '/restaurants';
+  }
   if (st.v === 'categories') return '/categories';
   if (st.v === 'offers') return '/offers';
   if (st.v === 'wishlist') return '/wishlist';
@@ -408,9 +420,17 @@ export function Storefront({
       } else if (view.s === 'grocery') {
         navigate({ v: 'home' });
       } else {
-        navigate({ v: 'rests' });
+        const shopPref: RestaurantFoodType =
+          liveShops[view.s]?.foodType === 'non_veg' ? 'non_veg' : 'veg';
+        navigate({ v: 'rests', pref: shopPref });
       }
-    } else if (view.v === 'rests' || view.v === 'categories' || view.v === 'offers' || view.v === 'wishlist') {
+    } else if (view.v === 'rests') {
+      if (view.pref) {
+        navigate({ v: 'rests' });
+      } else {
+        navigate({ v: 'home' });
+      }
+    } else if (view.v === 'categories' || view.v === 'offers' || view.v === 'wishlist') {
       navigate({ v: 'home' });
     }
   };
@@ -470,6 +490,7 @@ export function Storefront({
         coverImageUrl: r.coverImageUrl,
         phone: r.phone,
         address: r.address,
+        foodType: r.foodType,
         isOpen: r.isOpen,
         scheduleStatus: r.scheduleStatus,
         menu: r.menu,
@@ -1643,9 +1664,37 @@ export function Storefront({
     currentShopTopFoodItemIds,
   ]);
 
+  const vegRestaurants = useMemo(
+    () => liveRestaurants.filter((r) => r.foodType !== 'non_veg'),
+    [liveRestaurants]
+  );
+
+  const nonVegRestaurants = useMemo(
+    () => liveRestaurants.filter((r) => r.foodType === 'non_veg'),
+    [liveRestaurants]
+  );
+
+  const isNonVegSectionActive =
+    storeSettings.nonVegSectionEnabled && nonVegRestaurants.length > 0;
+
+  const visibleRestaurants = useMemo(
+    () => (isNonVegSectionActive ? liveRestaurants : vegRestaurants),
+    [isNonVegSectionActive, liveRestaurants, vegRestaurants]
+  );
+
+  const activeRestCategory = view.v === 'rests' ? view.pref : undefined;
+
+  const categoryRestaurants = useMemo(() => {
+    if (activeRestCategory === 'veg') return vegRestaurants;
+    if (activeRestCategory === 'non_veg') {
+      return isNonVegSectionActive ? nonVegRestaurants : [];
+    }
+    return [];
+  }, [activeRestCategory, vegRestaurants, nonVegRestaurants, isNonVegSectionActive]);
+
   const filteredMobileRestaurants = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    let list = liveRestaurants.filter((r) => {
+    let list = categoryRestaurants.filter((r) => {
       if (mobileFilter.inStockOnly && !r.isOpen) return false;
       if (!q) return true;
       return `${r.name} ${r.nameHi || ''} ${r.description || ''}`.toLowerCase().includes(q);
@@ -1656,7 +1705,7 @@ export function Storefront({
       list = [...list].sort((a, b) => b.menu.length - a.menu.length);
     }
     return list;
-  }, [liveRestaurants, searchQuery, mobileFilter]);
+  }, [categoryRestaurants, searchQuery, mobileFilter]);
 
   const wishlistEntries = useMemo(() => {
     const out: Array<{
@@ -1860,6 +1909,12 @@ export function Storefront({
         : shopName(currentShop);
     }
     if (view.v === 'rests') {
+      if (view.pref === 'veg') {
+        return lang === 'hi' ? 'शुद्ध शाकाहारी रेस्टोरेंट' : 'Pure Veg Restaurants';
+      }
+      if (view.pref === 'non_veg') {
+        return lang === 'hi' ? 'नॉन-वेज भोजन' : 'Non-Veg Food';
+      }
       return lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurant';
     }
     if (view.v === 'categories') {
@@ -1874,7 +1929,13 @@ export function Storefront({
     return 'NagriMart';
   }, [view, currentShop, lang]);
 
-  const showMobileSearchBar = view.v !== 'home';
+  const showHeaderSearchBar =
+    view.v !== 'home' &&
+    !(
+      view.v === 'rests' &&
+      (!view.pref || (view.pref === 'non_veg' && !isNonVegSectionActive))
+    );
+  const showMobileSearchBar = showHeaderSearchBar;
   const mobileSearchPlaceholder =
     view.v === 'rests'
       ? lang === 'hi'
@@ -2400,46 +2461,48 @@ export function Storefront({
                 <ArrowLeft className="w-4 h-4" />
                 <span>{t('back')}</span>
               </button>
-              <div className="relative flex-1 min-w-[240px] bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-4 pr-1.5 flex items-center gap-2 shadow-sm">
-                <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    currentShop
-                      ? (currentShop.id === 'grocery'
-                          ? t('searchG')
-                          : t('searchR')
-                        ).replace('{n}', shopName(currentShop))
-                      : mobileSearchPlaceholder
-                  }
-                  className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
-                />
-                {searchQuery && (
+              {showHeaderSearchBar && (
+                <div className="relative flex-1 min-w-[240px] bg-white dark:bg-[#131C2E] border border-transparent dark:border-[#22304A] rounded-full h-11 pl-4 pr-1.5 flex items-center gap-2 shadow-sm">
+                  <Search className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      currentShop
+                        ? (currentShop.id === 'grocery'
+                            ? t('searchG')
+                            : t('searchR')
+                          ).replace('{n}', shopName(currentShop))
+                        : mobileSearchPlaceholder
+                    }
+                    className="w-full min-w-0 bg-transparent text-sm text-[#092558] dark:text-white placeholder-[#64748B] dark:placeholder-[#94A3B8] border-0 outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="text-[#64748B] dark:text-[#94A3B8] p-1 cursor-pointer shrink-0"
+                    onClick={() => setShowMobileFilter(true)}
+                    aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                    className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                      hasActiveMobileFilter
+                        ? 'bg-[#FFBF24] text-[#092558]'
+                        : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
+                    }`}
                   >
-                    <X className="w-4 h-4" />
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowMobileFilter(true)}
-                  aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
-                  className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                    hasActiveMobileFilter
-                      ? 'bg-[#FFBF24] text-[#092558]'
-                      : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
-                </button>
-              </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2728,7 +2791,7 @@ export function Storefront({
         {view.v === 'home' && (
           <HomeSection
             lang={lang}
-            restaurantCount={liveRestaurants.length}
+            restaurantCount={visibleRestaurants.length}
             groceryCount={homeGroceryCount}
             isSignedIn={Boolean(user)}
             onSelectRestaurants={handleSelectRestaurants}
@@ -2738,7 +2801,7 @@ export function Storefront({
             homepageBannerAds={homepageBannerAds}
             featuredProductAds={featuredProductAds}
             featuredRestaurantAds={featuredRestaurantAds}
-            liveRestaurants={liveRestaurants}
+            liveRestaurants={visibleRestaurants}
             cart={cart}
             onTrackAdImpression={trackAdImpression}
             onTrackAdClick={trackAdClick}
@@ -2749,29 +2812,89 @@ export function Storefront({
           />
         )}
 
-        {/* RESTAURANTS VIEW */}
-        {view.v === 'rests' && (
+        {/* RESTAURANTS VIEW: 1) Veg / Non-Veg Selection → 2) Veg Listing or Non-Veg Coming Soon */}
+        {view.v === 'rests' && !view.pref && (
+          <RestaurantPreferenceSelector
+            lang={lang}
+            vegCount={vegRestaurants.length}
+            nonVegEnabled={storeSettings.nonVegSectionEnabled}
+            nonVegCount={nonVegRestaurants.length}
+            onSelectVeg={() => navigate({ v: 'rests', pref: 'veg' })}
+            onSelectNonVeg={() => navigate({ v: 'rests', pref: 'non_veg' })}
+          />
+        )}
+
+        {view.v === 'rests' && view.pref === 'non_veg' && !isNonVegSectionActive && (
+          <NonVegComingSoonView
+            lang={lang}
+            onBackToRestaurantSelection={() => navigate({ v: 'rests' })}
+          />
+        )}
+
+        {view.v === 'rests' &&
+          (view.pref === 'veg' || (view.pref === 'non_veg' && isNonVegSectionActive)) && (
           <div className="space-y-4 sm:space-y-5 nm-fade-up">
-            {/* Mobile Promo Banner + 2-Column Restaurant Grid */}
+            {/* Mobile Promo Banner + Category Header */}
             <MobilePromoBanner
               variant="restaurant"
               lang={lang}
               storeSettings={storeSettings}
-              restaurantCount={liveRestaurants.length}
+              restaurantCount={categoryRestaurants.length}
               onAction={() => {
-                if (liveRestaurants[0]) {
-                  navigate({ v: 'shop', s: liveRestaurants[0].id });
+                if (categoryRestaurants[0]) {
+                  navigate({ v: 'shop', s: categoryRestaurants[0].id });
                 }
               }}
             />
 
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#092558] dark:text-white">
-                {t('chooseRest')}
-              </h1>
-              <span className="md:hidden text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                {countLabel(filteredMobileRestaurants.length, 'restaurant')}
-              </span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-white p-1 border border-[#EAE4D8] shadow-xs inline-flex items-center justify-center shrink-0">
+                  <img
+                    src={
+                      view.pref === 'non_veg'
+                        ? '/assets/aistudio/nagri_mart_nonveg_symbol_af02ba79.png'
+                        : '/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png'
+                    }
+                    alt={view.pref === 'non_veg' ? 'Non-Veg symbol' : 'Veg symbol'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#092558] dark:text-white leading-tight">
+                    {view.pref === 'non_veg'
+                      ? lang === 'hi'
+                        ? 'नॉन-वेज रेस्टोरेंट'
+                        : 'Non-Veg Restaurants'
+                      : lang === 'hi'
+                      ? 'शुद्ध शाकाहारी रेस्टोरेंट'
+                      : 'Pure Veg Restaurants'}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-semibold text-[#15803D] dark:text-[#22C55E]">
+                    {view.pref === 'non_veg'
+                      ? lang === 'hi'
+                        ? 'चयनित नॉन-वेज किचन'
+                        : 'Verified Non-Vegetarian Kitchens'
+                      : lang === 'hi'
+                      ? '100% शुद्ध शाकाहारी व्यंजन'
+                      : '100% Pure Vegetarian'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <span className="md:hidden text-xs font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                  {countLabel(filteredMobileRestaurants.length, 'restaurant')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate({ v: 'rests' })}
+                  className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#D4A44A] text-xs font-display font-bold text-[#092558] dark:text-white transition-colors cursor-pointer shrink-0"
+                >
+                  {lang === 'hi' ? 'पसंद बदलें' : 'Change Veg / Non-Veg'}
+                </button>
+              </div>
             </div>
 
             {filteredMobileRestaurants.length === 0 ? (
@@ -2863,6 +2986,17 @@ export function Storefront({
                               : 'CLOSED'}
                           </span>
                         </div>
+                        {r.foodType !== 'non_veg' && (
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D] dark:text-[#22C55E] mt-0.5">
+                            <img
+                              src="/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png"
+                              alt="Veg"
+                              referrerPolicy="no-referrer"
+                              className="w-3.5 h-3.5 object-contain shrink-0"
+                            />
+                            <span>{lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}</span>
+                          </div>
+                        )}
                         {r.description && (
                           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                             {r.description}
@@ -2909,7 +3043,7 @@ export function Storefront({
             groceryCategories={groceryCategories}
             looseCategories={looseGroceryCategories}
             restaurantCategories={restaurantCategoriesList}
-            restaurants={liveRestaurants}
+            restaurants={visibleRestaurants}
             brokenImages={brokenImages}
             searchQuery={searchQuery}
             onImageError={handleImageError}

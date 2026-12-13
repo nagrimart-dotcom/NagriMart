@@ -516,6 +516,17 @@ export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
                 <h3 className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-1">
                   {displayTitle}
                 </h3>
+                {r.foodType !== 'non_veg' && (
+                  <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E] inline-flex items-center gap-1">
+                    <img
+                      src="/assets/aistudio/nagri_mart_veg_symbol_67ed698c.png"
+                      alt="Veg"
+                      referrerPolicy="no-referrer"
+                      className="w-3 h-3 object-contain shrink-0"
+                    />
+                    <span>{lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}</span>
+                  </div>
+                )}
                 <div className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 tabular-nums">
                   {cuisineLabel}
                 </div>
