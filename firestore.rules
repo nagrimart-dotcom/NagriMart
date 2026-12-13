@@ -241,10 +241,11 @@ service cloud.firestore {
           'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'customerName', 'phone', 'address', 'itemsSummary',
-          'itemCount', 'subtotal', 'deliveryCharge', 'offerId', 'couponCode',
-          'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems', 'status',
-          'createdAt', 'updatedAt'
+          'userId', 'customerName', 'phone', 'address',
+          'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
+          'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
+          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
+          'status', 'createdAt', 'updatedAt'
         ])
         && data.userId is string
         && isValidId(data.userId)
@@ -252,6 +253,9 @@ service cloud.firestore {
         && data.customerName.size() <= 100
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('deliveryAreaId' in data) || (data.deliveryAreaId is string && data.deliveryAreaId.size() >= 1 && data.deliveryAreaId.size() <= 64 && isValidId(data.deliveryAreaId)))
+        && (!('deliveryAreaName' in data) || (data.deliveryAreaName is string && data.deliveryAreaName.size() >= 1 && data.deliveryAreaName.size() <= 100))
+        && (!('deliveryDistanceKm' in data) || (data.deliveryDistanceKm is number && data.deliveryDistanceKm > 0 && data.deliveryDistanceKm <= 100))
         && data.itemsSummary is string
         && data.itemsSummary.size() >= 1
         && data.itemsSummary.size() <= 2000
@@ -288,10 +292,11 @@ service cloud.firestore {
           'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'orderId', 'userId', 'customerName', 'phone', 'address', 'itemsSummary',
-          'itemCount', 'subtotal', 'deliveryCharge', 'offerId', 'couponCode',
-          'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems', 'status',
-          'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
+          'orderId', 'userId', 'customerName', 'phone', 'address',
+          'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
+          'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
+          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
+          'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
         ])
         && data.orderId is string
         && data.orderId == orderId
@@ -303,6 +308,9 @@ service cloud.firestore {
         && data.customerName.size() <= 100
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('deliveryAreaId' in data) || (data.deliveryAreaId is string && data.deliveryAreaId.size() >= 1 && data.deliveryAreaId.size() <= 64 && isValidId(data.deliveryAreaId)))
+        && (!('deliveryAreaName' in data) || (data.deliveryAreaName is string && data.deliveryAreaName.size() >= 1 && data.deliveryAreaName.size() <= 100))
+        && (!('deliveryDistanceKm' in data) || (data.deliveryDistanceKm is number && data.deliveryDistanceKm > 0 && data.deliveryDistanceKm <= 100))
         && data.itemsSummary is string
         && data.itemsSummary.size() >= 1
         && data.itemsSummary.size() <= 2000
@@ -614,6 +622,166 @@ service cloud.firestore {
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
+    }
+
+    function isValidFoodAddon(data, addonId) {
+      return data.keys().hasAll([
+          'addonId', 'name', 'brand', 'size', 'category', 'price',
+          'isActive', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'addonId', 'name', 'nameHi', 'brand', 'size', 'category',
+          'price', 'imageUrl', 'isActive', 'stockQty',
+          'allowAllRestaurants', 'allowedRestaurantIds', 'deleted', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.addonId is string
+        && data.addonId == addonId
+        && data.addonId.size() <= 64
+        && isValidId(data.addonId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && data.brand is string
+        && data.brand.size() >= 1
+        && data.brand.size() <= 80
+        && data.size is string
+        && data.size.size() >= 1
+        && data.size.size() <= 40
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 10000
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.isActive is bool
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && (!('allowAllRestaurants' in data) || data.allowAllRestaurants is bool)
+        && (!('allowedRestaurantIds' in data) || (
+          data.allowedRestaurantIds is list
+          && data.allowedRestaurantIds.size() <= 100
+          && (data.allowedRestaurantIds.size() == 0 || (data.allowedRestaurantIds[0] is string && isValidId(data.allowedRestaurantIds[0])))
+        ))
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurantAddonState(data, stateId) {
+      return data.keys().hasAll([
+          'stateId', 'restaurantId', 'addonId', 'available', 'stockQty',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'stateId', 'restaurantId', 'addonId', 'available', 'stockQty',
+          'updatedByRole', 'updatedByUid', 'updatedAt'
+        ])
+        && data.stateId is string
+        && data.stateId == stateId
+        && data.stateId.size() <= 128
+        && isValidId(data.stateId)
+        && data.restaurantId is string
+        && data.restaurantId.size() <= 64
+        && isValidId(data.restaurantId)
+        && data.addonId is string
+        && data.addonId.size() <= 64
+        && isValidId(data.addonId)
+        && data.stateId == (data.restaurantId + '__' + data.addonId)
+        && data.available is bool
+        && data.stockQty is int
+        && data.stockQty >= 0
+        && data.stockQty <= 100000
+        && (!('updatedByRole' in data) || data.updatedByRole in ['super_admin', 'restaurant_owner', 'staff'])
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function deliveryAreaExists(areaId) {
+      return exists(/databases/$(database)/documents/deliveryAreas/$(areaId));
+    }
+
+    function deliveryAreaData(areaId) {
+      return get(/databases/$(database)/documents/deliveryAreas/$(areaId)).data;
+    }
+
+    function isValidDeliveryArea(data, areaId) {
+      return data.keys().hasAll([
+          'areaId', 'name', 'distanceKm', 'deliveryCharge', 'status', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'areaId', 'name', 'distanceKm', 'deliveryCharge', 'status',
+          'rejectionReason', 'isDefault', 'deleted', 'createdByUid',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.areaId is string
+        && data.areaId == areaId
+        && data.areaId.size() <= 64
+        && isValidId(data.areaId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.distanceKm is number
+        && data.distanceKm > 0
+        && data.distanceKm <= 100
+        && data.deliveryCharge is number
+        && data.deliveryCharge >= 0
+        && data.deliveryCharge <= 10000
+        && data.status in ['pending', 'active', 'inactive', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240))
+        && (!('isDefault' in data) || data.isDefault is bool)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('deleted' in data) || data.deleted != true || data.status != 'active')
+        && (!('createdByUid' in data) || (data.createdByUid is string && isValidId(data.createdByUid)))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFreeThresholdApplied(subtotal) {
+      return exists(/databases/$(database)/documents/storeSettings/nagrimart)
+        && ('freeDeliveryThreshold' in get(/databases/$(database)/documents/storeSettings/nagrimart).data)
+        && get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold is number
+        && get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold > 0
+        && subtotal >= get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold;
+    }
+
+    function isValidOrderDeliveryArea(data) {
+      return ('deliveryAreaId' in data)
+        && ('deliveryAreaName' in data)
+        && ('deliveryDistanceKm' in data)
+        && isValidId(data.deliveryAreaId)
+        && (
+          (
+            !deliveryAreaExists(data.deliveryAreaId)
+            && data.deliveryAreaId == 'nagri'
+            && data.deliveryAreaName == 'Nagri'
+            && data.deliveryDistanceKm == 1
+            && (
+              data.deliveryCharge == 20
+              || (data.deliveryCharge == 0 && isValidFreeThresholdApplied(data.subtotal))
+            )
+          )
+          || (
+            deliveryAreaExists(data.deliveryAreaId)
+            && deliveryAreaData(data.deliveryAreaId).status == 'active'
+            && (!('deleted' in deliveryAreaData(data.deliveryAreaId)) || deliveryAreaData(data.deliveryAreaId).deleted != true)
+            && data.deliveryAreaName == deliveryAreaData(data.deliveryAreaId).name
+            && data.deliveryDistanceKm == deliveryAreaData(data.deliveryAreaId).distanceKm
+            && (
+              data.deliveryCharge == deliveryAreaData(data.deliveryAreaId).deliveryCharge
+              || (data.deliveryCharge == 0 && isValidFreeThresholdApplied(data.subtotal))
+            )
+          )
+        );
     }
 
     function isValidAdPricingPlan(data, planId) {
@@ -1100,7 +1268,8 @@ service cloud.firestore {
         && incoming().status == 'sent_to_whatsapp'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && allOrderRestaurantsOpen(incoming());
+        && allOrderRestaurantsOpen(incoming())
+        && isValidOrderDeliveryArea(incoming());
       allow update: if isValidId(orderId)
         && isSignedIn()
         && isValidOrder(incoming())
@@ -1554,6 +1723,74 @@ service cloud.firestore {
         && incoming().performedByUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    match /foodAddons/{addonId} {
+      allow get, list: if true;
+      allow create: if isValidId(addonId)
+        && isSuperAdmin()
+        && isValidFoodAddon(incoming(), addonId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(addonId)
+        && isSuperAdmin()
+        && isValidFoodAddon(incoming(), addonId)
+        && incoming().addonId == existing().addonId
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(addonId) && isSuperAdmin();
+    }
+
+    match /restaurantAddonStates/{stateId} {
+      allow get, list: if true;
+      allow create: if isValidId(stateId)
+        && isValidRestaurantAddonState(incoming(), stateId)
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isRestaurantPartner(incoming().restaurantId)
+            && (!('updatedByRole' in incoming()) || incoming().updatedByRole == 'restaurant_owner')
+            && (
+              incoming().addonId == 'bisleri_1l'
+              || exists(/databases/$(database)/documents/foodAddons/$(incoming().addonId))
+            )
+          )
+        );
+      allow update: if isValidId(stateId)
+        && isValidRestaurantAddonState(incoming(), stateId)
+        && incoming().stateId == existing().stateId
+        && incoming().restaurantId == existing().restaurantId
+        && incoming().addonId == existing().addonId
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isRestaurantPartner(existing().restaurantId)
+            && (!('updatedByRole' in incoming()) || incoming().updatedByRole == 'restaurant_owner')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'available', 'stockQty', 'updatedByRole', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(stateId) && isSuperAdmin();
+    }
+
+    match /deliveryAreas/{areaId} {
+      allow get: if true;
+      allow list: if isSuperAdmin() || resource.data.status == 'active';
+      allow create: if isValidId(areaId)
+        && isSuperAdmin()
+        && isValidDeliveryArea(incoming(), areaId)
+        && (!('createdByUid' in incoming()) || incoming().createdByUid == request.auth.uid)
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(areaId)
+        && isSuperAdmin()
+        && isValidDeliveryArea(incoming(), areaId)
+        && incoming().areaId == existing().areaId
+        && (!('createdByUid' in existing()) || incoming().createdByUid == existing().createdByUid)
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(areaId) && isSuperAdmin();
     }
   }
 }

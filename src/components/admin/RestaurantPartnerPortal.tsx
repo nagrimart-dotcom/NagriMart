@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Clock,
   Crown,
+  Droplets,
   Eye,
   Gift,
   History,
@@ -51,6 +52,7 @@ import {
 import { db } from '../../firebase';
 import { formatHHMM12h, getIstClockParts } from '../../utils/businessHours';
 import { AdminFoodManager } from './AdminFoodManager';
+import { AdminFoodAddonsManager } from './AdminFoodAddonsManager';
 import { ImageUploadField } from './ImageUploadField';
 
 interface RestaurantPartnerPortalProps {
@@ -63,6 +65,7 @@ type OwnerTab =
   | 'subscription'
   | 'sponsorships'
   | 'foods'
+  | 'addons'
   | 'profile'
   | 'orders'
   | 'offers';
@@ -514,6 +517,11 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
       label: lang === 'hi' ? 'मेनू व डिश' : 'Food Management',
       icon: <Utensils className="w-4 h-4 shrink-0" />,
       badge: dishStats.total,
+    },
+    {
+      id: 'addons',
+      label: lang === 'hi' ? 'पानी ऐड-ऑन' : 'Water Add-ons',
+      icon: <Droplets className="w-4 h-4 shrink-0" />,
     },
     {
       id: 'profile',
@@ -1828,6 +1836,15 @@ export function RestaurantPartnerPortal({ lang }: RestaurantPartnerPortalProps) 
             })
           )}
         </div>
+      )}
+
+      {/* 8. WATER BOTTLE ADD-ONS (SCOPED AVAILABILITY & STOCK ONLY) */}
+      {tab === 'addons' && (
+        <AdminFoodAddonsManager
+          lang={lang}
+          isSuperAdmin={false}
+          lockedRestaurantId={myRestaurant.id}
+        />
       )}
     </div>
   );

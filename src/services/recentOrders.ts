@@ -25,6 +25,9 @@ export interface SavedOrder {
   customerName: string;
   phone?: string;
   address?: string;
+  deliveryAreaId?: string;
+  deliveryAreaName?: string;
+  deliveryDistanceKm?: number;
   itemsSummary: string;
   itemCount: number;
   subtotal: number;
@@ -62,6 +65,9 @@ export async function placeCustomerOrderWithHistory(
     customerName: string;
     phone: string;
     address: string;
+    deliveryAreaId?: string;
+    deliveryAreaName?: string;
+    deliveryDistanceKm?: number;
     itemsSummary: string;
     itemCount: number;
     subtotal: number;
@@ -81,6 +87,14 @@ export async function placeCustomerOrderWithHistory(
   const safeName = payload.customerName.trim().slice(0, 100) || 'Customer';
   const safePhone = payload.phone.trim().slice(0, 20);
   const safeAddress = payload.address.trim().slice(0, 300);
+  const safeDeliveryAreaId = (payload.deliveryAreaId || '').trim().slice(0, 64);
+  const safeDeliveryAreaName = (payload.deliveryAreaName || '').trim().slice(0, 100);
+  const safeDeliveryDistanceKm =
+    typeof payload.deliveryDistanceKm === 'number' &&
+    Number.isFinite(payload.deliveryDistanceKm) &&
+    payload.deliveryDistanceKm > 0
+      ? Math.round(payload.deliveryDistanceKm * 100) / 100
+      : undefined;
   const safeSummary = payload.itemsSummary.trim().slice(0, 2000) || 'Order';
   const safeCount = Math.min(200, Math.max(1, Math.round(payload.itemCount)));
   const safeSubtotal = Math.min(1000000, Math.max(0, Number(payload.subtotal) || 0));
@@ -97,6 +111,14 @@ export async function placeCustomerOrderWithHistory(
   ).slice(0, 20);
   const safeTotal = Math.min(1010000, Math.max(0, Number(payload.total) || 0));
 
+  const deliveryAreaFields =
+    safeDeliveryAreaId && safeDeliveryAreaName && safeDeliveryDistanceKm !== undefined
+      ? {
+          deliveryAreaId: safeDeliveryAreaId,
+          deliveryAreaName: safeDeliveryAreaName,
+          deliveryDistanceKm: safeDeliveryDistanceKm,
+        }
+      : {};
   const offerFields =
     safeOfferId || safeCouponCode || safeOfferDiscount > 0
       ? {
@@ -114,6 +136,7 @@ export async function placeCustomerOrderWithHistory(
     customerName: safeName,
     phone: safePhone,
     address: safeAddress,
+    ...deliveryAreaFields,
     itemsSummary: safeSummary,
     itemCount: safeCount,
     subtotal: safeSubtotal,
@@ -133,6 +156,7 @@ export async function placeCustomerOrderWithHistory(
     customerName: safeName,
     phone: safePhone,
     address: safeAddress,
+    ...deliveryAreaFields,
     itemsSummary: safeSummary,
     itemCount: safeCount,
     subtotal: safeSubtotal,
@@ -226,6 +250,17 @@ async function runSyncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
           customerName: String(d.customerName || 'Customer').slice(0, 100),
           phone: typeof d.phone === 'string' ? d.phone.slice(0, 20) : '',
           address: typeof d.address === 'string' ? d.address.slice(0, 300) : '',
+          ...(typeof d.deliveryAreaId === 'string' && d.deliveryAreaId
+            ? { deliveryAreaId: d.deliveryAreaId.slice(0, 64) }
+            : {}),
+          ...(typeof d.deliveryAreaName === 'string' && d.deliveryAreaName
+            ? { deliveryAreaName: d.deliveryAreaName.slice(0, 100) }
+            : {}),
+          ...(typeof d.deliveryDistanceKm === 'number' &&
+          Number.isFinite(d.deliveryDistanceKm) &&
+          d.deliveryDistanceKm > 0
+            ? { deliveryDistanceKm: d.deliveryDistanceKm }
+            : {}),
           itemsSummary: String(d.itemsSummary || 'Order').slice(0, 2000),
           itemCount: Math.min(200, Math.max(1, Math.round(Number(d.itemCount || 1)))),
           subtotal: Math.max(0, Number(d.subtotal || 0)),
@@ -291,6 +326,13 @@ async function runSyncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
       customerName: String(data.customerName || ''),
       phone: typeof data.phone === 'string' ? data.phone : '',
       address: typeof data.address === 'string' ? data.address : '',
+      ...(typeof data.deliveryAreaId === 'string' ? { deliveryAreaId: data.deliveryAreaId } : {}),
+      ...(typeof data.deliveryAreaName === 'string'
+        ? { deliveryAreaName: data.deliveryAreaName }
+        : {}),
+      ...(typeof data.deliveryDistanceKm === 'number'
+        ? { deliveryDistanceKm: data.deliveryDistanceKm }
+        : {}),
       itemsSummary: String(data.itemsSummary || ''),
       itemCount: Number(data.itemCount || 0),
       subtotal: Number(data.subtotal || 0),

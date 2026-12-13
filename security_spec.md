@@ -43,3 +43,16 @@
 27. **Invalid Display Price Value Rejection**: `CREATE` or `UPDATE /restaurantFoods/fv_1` by Super Admin with `displayPrice <= 0` or `displayPrice <= price` -> `PERMISSION_DENIED`.
 28. **Restaurant Owner Spoofing Super Admin Dietary Classification**: `CREATE` or `UPDATE /restaurantFoods/fv_1` setting `vegClassificationSource: "super_admin"` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
 29. **Overwriting Super Admin Dietary Classification Decision**: `UPDATE /restaurantFoods/fv_1` modifying `vegClassification` when `existing().vegClassificationSource == "super_admin"` signed in as restaurant owner -> `PERMISSION_DENIED`.
+30. **Restaurant Owner or Staff Modifying Central Water Bottle Add-on Price/Product**: `CREATE`, `UPDATE`, or `DELETE /foodAddons/bisleri_1l` signed in as restaurant owner, `staff`, or customer -> `PERMISSION_DENIED`.
+31. **Cross-Restaurant Add-on Availability Tampering**: `CREATE` or `UPDATE /restaurantAddonStates/sw__bisleri_1l` signed in as Foodyvilla owner -> `PERMISSION_DENIED`.
+32. **Restaurant Add-on State ID Spoofing**: `CREATE /restaurantAddonStates/sw__bisleri_1l` with `restaurantId: "fv"` signed in as Foodyvilla owner -> `PERMISSION_DENIED`.
+33. **Non-Super-Admin Delivery Area Mutation**: `CREATE`, `UPDATE`, or `DELETE /deliveryAreas/sihawa` signed in as customer, `staff`, or `restaurant_owner` -> `PERMISSION_DENIED`.
+34. **Unscoped Inactive/Rejected Delivery Area Listing**: `LIST /deliveryAreas` without `status == "active"` filter by customer/guest -> `PERMISSION_DENIED`.
+35. **Order Submission With Inactive, Pending, Rejected, or Missing Delivery Area**: `CREATE /orders/ord_bad_area` referencing an `inactive`/`pending`/`rejected`/unknown `deliveryAreaId` -> `PERMISSION_DENIED`.
+36. **Order Delivery Charge or Distance Tampering**: `CREATE /orders/ord_tampered_fee` specifying `deliveryCharge` lower than the area's active `deliveryCharge` (without qualifying `freeDeliveryThreshold`) or altered `deliveryDistanceKm` -> `PERMISSION_DENIED`.
+37. **Order Without Delivery Area Selection**: `CREATE /orders/ord_no_area` omitting `deliveryAreaId`, `deliveryAreaName`, or `deliveryDistanceKm` -> `PERMISSION_DENIED`.
+
+8. **Authoritative Delivery Area Validation (`deliveryAreas/{areaId}` & `orders/{orderId}`)**:
+   - Only `isSuperAdmin()` may create, edit, activate, deactivate, reject, or delete `/deliveryAreas/{areaId}`.
+   - Storefront customers list only `status == 'active'` delivery areas.
+   - `orders/{orderId}` creation strictly requires an active `deliveryAreaId` and verifies `deliveryAreaName`, `deliveryDistanceKm`, and authoritative `deliveryCharge` against `/deliveryAreas/{areaId}` (plus `storeSettings/nagrimart.freeDeliveryThreshold` when `deliveryCharge == 0`), never trusting client-supplied fees or address substrings.

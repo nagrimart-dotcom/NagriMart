@@ -5,7 +5,7 @@ import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
 import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
-import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
+import { HeroFloatingCarousel } from './HeroFloatingCarousel';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
@@ -148,21 +148,10 @@ export const HomeSection = React.memo(function HomeSection({
             )}
           </div>
 
-          {/* Right Hero 3D Food + Grocery Illustration */}
+          {/* Right Hero Floating Promotional Carousel */}
           <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
             <div className="relative w-full max-w-[440px] lg:max-w-[460px] rounded-[20px] overflow-hidden shadow-[0_12px_28px_rgba(9,37,88,0.14)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.45)] nm-float bg-[#FFF3DC] dark:bg-[#131C2E] border border-transparent dark:border-[#22304A]">
-              <img
-                src={heroFoodImg}
-                alt={
-                  lang === 'hi'
-                    ? 'बर्गर, ड्रिंक और ताज़ी सब्ज़ियों से भरा नागरी मार्ट ग्रॉसरी बैग'
-                    : 'Fresh burger, cold drink, and NagriMart grocery bag with vegetables'
-                }
-                fetchPriority="high"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full aspect-[4/3] lg:max-h-[290px] object-cover block"
-              />
+              <HeroFloatingCarousel lang={lang} />
             </div>
           </div>
         </div>

@@ -16,9 +16,11 @@ import {
   Boxes,
   ClipboardList,
   Crown,
+  Droplets,
   FolderTree,
   LayoutDashboard,
   Lock,
+  MapPin,
   Megaphone,
   Package,
   Scale,
@@ -59,6 +61,8 @@ import {
   WebsiteSettingsPanel,
 } from './admin/AdminCatalogAndSettings';
 import { AdminFoodManager } from './admin/AdminFoodManager';
+import { AdminFoodAddonsManager } from './admin/AdminFoodAddonsManager';
+import { AdminDeliveryAreaManager } from './admin/AdminDeliveryAreaManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
 import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
@@ -89,11 +93,13 @@ type AdminTab =
   | 'owners'
   | 'subscriptions'
   | 'foods'
+  | 'food_addons'
   | 'ads'
   | 'offers'
   | 'categories'
   | 'stock'
   | 'delivery'
+  | 'delivery_areas'
   | 'orders'
   | 'settings';
 
@@ -104,6 +110,8 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allLooseGroceryItems,
     allRestaurants,
     allCategories,
+    allFoodAddons,
+    activeDeliveryAreas,
     storeSettings,
   } = useStoreConfig();
   const { adminSponsoredAds, allOffers, allSubscriptionsMap, nowMs } = useMarketing();
@@ -477,6 +485,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       badge: kpis.totalFoods,
     },
     {
+      id: 'food_addons',
+      labelEn: 'Food Add-ons',
+      labelHi: 'फ़ूड ऐड-ऑन',
+      icon: <Droplets className="w-4 h-4 shrink-0" />,
+      badge: allFoodAddons.length || undefined,
+      superAdminOnly: true,
+    },
+    {
       id: 'ads',
       labelEn: 'Ads & Sponsorships',
       labelHi: 'विज्ञापन व प्रायोजन',
@@ -512,6 +528,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelEn: 'Delivery Charges',
       labelHi: 'डिलीवरी चार्ज',
       icon: <Truck className="w-4 h-4 shrink-0" />,
+      superAdminOnly: true,
+    },
+    {
+      id: 'delivery_areas',
+      labelEn: 'Delivery Area Management',
+      labelHi: 'डिलीवरी क्षेत्र प्रबंधन',
+      icon: <MapPin className="w-4 h-4 shrink-0" />,
+      badge: activeDeliveryAreas.length || undefined,
       superAdminOnly: true,
     },
     {
@@ -731,6 +755,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         className="px-3.5 py-2 rounded-full border border-[#FFD9AE] dark:border-[#63502A] bg-[#FAF6EF] dark:bg-[#1A1916] hover:bg-[#F2EAE0] dark:hover:bg-[#23201B] text-[#092558] dark:text-[#FFBF24] text-xs font-bold cursor-pointer transition-colors"
                       >
                         {lang === 'hi' ? 'रेस्टोरेंट समय (Timings)' : 'Restaurant Timings'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('delivery_areas')}
+                        className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F2EAE0] dark:hover:bg-[#1E2B45] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
+                      >
+                        {lang === 'hi' ? 'डिलीवरी क्षेत्र प्रबंधित करें' : 'Delivery Area Management'}
                       </button>
                       <button
                         type="button"
@@ -1078,6 +1109,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
               </div>
             )}
 
+            {/* 4A. FOOD ADD-ONS (UNIVERSAL WATER BOTTLES) */}
+            {visitedTabs.has('food_addons') && isSuperAdmin && (
+              <div className={activeTab === 'food_addons' ? 'block' : 'hidden'}>
+                <AdminFoodAddonsManager lang={lang} isSuperAdmin={isSuperAdmin} />
+              </div>
+            )}
+
             {/* 4B. ADVERTISEMENTS & SPONSORSHIPS */}
             {visitedTabs.has('ads') && isSuperAdmin && (
               <div className={activeTab === 'ads' ? 'block' : 'hidden'}>
@@ -1109,7 +1147,18 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             {/* 7. DELIVERY CHARGE SETTINGS */}
             {visitedTabs.has('delivery') && (
               <div className={activeTab === 'delivery' ? 'block' : 'hidden'}>
-                <DeliverySettingsPanel lang={lang} isSuperAdmin={isSuperAdmin} />
+                <DeliverySettingsPanel
+                  lang={lang}
+                  isSuperAdmin={isSuperAdmin}
+                  onOpenDeliveryAreas={() => selectTab('delivery_areas')}
+                />
+              </div>
+            )}
+
+            {/* 7B. DELIVERY AREA MANAGEMENT */}
+            {visitedTabs.has('delivery_areas') && isSuperAdmin && (
+              <div className={activeTab === 'delivery_areas' ? 'block' : 'hidden'}>
+                <AdminDeliveryAreaManager lang={lang} isSuperAdmin={isSuperAdmin} />
               </div>
             )}
 

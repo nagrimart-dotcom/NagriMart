@@ -27,6 +27,8 @@ export interface BuildWhatsAppOrderMessageInput {
   customerName: string;
   customerPhone: string;
   customerLocation: string;
+  deliveryAreaName?: string;
+  deliveryDistanceKm?: number;
   items: WhatsAppOrderItemInput[];
   offerLabel?: string;
   offerDiscount?: number;
@@ -138,6 +140,8 @@ export function buildWhatsAppOrderMessage(
     customerName,
     customerPhone,
     customerLocation,
+    deliveryAreaName,
+    deliveryDistanceKm,
     items,
     offerLabel,
     offerDiscount = 0,
@@ -163,7 +167,14 @@ export function buildWhatsAppOrderMessage(
   lines.push('');
   lines.push(`Customer Name: ${customerName || defaultCustomerText}`);
   lines.push(`Phone: ${customerPhone || notProvidedText}`);
-  lines.push(`Location: ${customerLocation || notProvidedText}`);
+  if (deliveryAreaName) {
+    const distLabel =
+      typeof deliveryDistanceKm === 'number' && Number.isFinite(deliveryDistanceKm)
+        ? ` (${deliveryDistanceKm} km)`
+        : '';
+    lines.push(`Delivery Village: ${deliveryAreaName}${distLabel}`);
+  }
+  lines.push(`Delivery Address: ${customerLocation || notProvidedText}`);
   lines.push('');
   lines.push('Order Items:');
 

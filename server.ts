@@ -17,6 +17,7 @@ const GOOGLE_CERTS_URL =
 
 interface FirebaseConfigJson {
   projectId: string;
+  apiKey?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -25,8 +26,11 @@ const firebaseConfig: FirebaseConfigJson = JSON.parse(
 );
 
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId;
+const FIREBASE_API_KEY = (process.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey || '').trim();
 const DATABASE_ID =
   process.env.VITE_FIREBASE_DATABASE_ID || firebaseConfig.firestoreDatabaseId || '(default)';
+const DELIVERY_UNAVAILABLE_MSG =
+  'Sorry! Nagri Mart delivery is not available in your area yet. We are planning to expand our delivery service soon.';
 
 type FoodDietaryClassification = 'veg' | 'non_veg' | 'pending_review';
 
@@ -447,6 +451,177 @@ async function startServer() {
       ok: true,
       geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
     });
+  });
+
+  app.post('/api/orders/validate-delivery', async (req, res) => {
+    const body = (req.body || {}) as { deliveryAreaId?: unknown; subtotal?: unknown };
+    const areaId = typeof body.deliveryAreaId === 'string' ? body.deliveryAreaId.trim() : '';
+    const subtotalNum = Number(body.subtotal ?? 0);
+    const safeSubtotal = Number.isFinite(subtotalNum) && subtotalNum >= 0 ? subtotalNum : 0;
+
+    if (!areaId || areaId.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(areaId) || areaId === '__unavailable__') {
+      res.status(400).json({
+        eligible: false,
+        error: DELIVERY_UNAVAILABLE_MSG,
+      });
+      return;
+    }
+
+    const authHeader =
+      typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')
+        ? req.headers.authorization
+        : undefined;
+    const baseFirestoreUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      PROJECT_ID
+    )}/databases/${encodeURIComponent(DATABASE_ID)}/documents`;
+
+    const buildFetchInit = (): RequestInit => {
+      const headers: Record<string, string> = {};
+      if (authHeader) {
+        headers.Authorization = authHeader;
+      }
+      return {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      };
+    };
+
+    const appendApiKey = (url: string): string => {
+      if (authHeader || !FIREBASE_API_KEY) return url;
+      return `${url}?key=${encodeURIComponent(FIREBASE_API_KEY)}`;
+    };
+
+    try {
+      const areaUrl = appendApiKey(`${baseFirestoreUrl}/deliveryAreas/${encodeURIComponent(areaId)}`);
+      const areaRes = await fetch(areaUrl, buildFetchInit());
+
+      let resolvedArea: {
+        areaId: string;
+        name: string;
+        distanceKm: number;
+        deliveryCharge: number;
+        status: string;
+        deleted: boolean;
+      } | null = null;
+
+      if (areaRes.status === 404) {
+        if (areaId === 'nagri') {
+          resolvedArea = {
+            areaId: 'nagri',
+            name: 'Nagri',
+            distanceKm: 1,
+            deliveryCharge: 20,
+            status: 'active',
+            deleted: false,
+          };
+        } else {
+          res.status(400).json({
+            eligible: false,
+            error: DELIVERY_UNAVAILABLE_MSG,
+          });
+          return;
+        }
+      } else if (!areaRes.ok) {
+        res.status(503).json({
+          eligible: false,
+          error: 'Could not verify delivery area right now. Please try again.',
+        });
+        return;
+      } else {
+        type FsField = {
+          stringValue?: string;
+          integerValue?: string;
+          doubleValue?: number;
+          booleanValue?: boolean;
+        };
+        const areaJson = (await areaRes.json()) as {
+          fields?: Record<string, FsField>;
+        };
+        const f = areaJson.fields || {};
+        const readNum = (field?: FsField): number => {
+          if (!field) return NaN;
+          if (typeof field.doubleValue === 'number') return field.doubleValue;
+          if (typeof field.integerValue === 'string') return Number(field.integerValue);
+          return NaN;
+        };
+        const name = (f.name?.stringValue || '').trim();
+        const status = (f.status?.stringValue || '').trim();
+        const distanceKm = readNum(f.distanceKm);
+        const deliveryCharge = readNum(f.deliveryCharge);
+        const deleted = f.deleted?.booleanValue === true;
+
+        resolvedArea = {
+          areaId,
+          name,
+          distanceKm,
+          deliveryCharge,
+          status,
+          deleted,
+        };
+      }
+
+      if (
+        !resolvedArea ||
+        resolvedArea.deleted ||
+        resolvedArea.status !== 'active' ||
+        !resolvedArea.name ||
+        !Number.isFinite(resolvedArea.distanceKm) ||
+        resolvedArea.distanceKm <= 0 ||
+        !Number.isFinite(resolvedArea.deliveryCharge) ||
+        resolvedArea.deliveryCharge < 0
+      ) {
+        res.status(400).json({
+          eligible: false,
+          error: DELIVERY_UNAVAILABLE_MSG,
+        });
+        return;
+      }
+
+      let freeDeliveryThreshold = 0;
+      if (resolvedArea.deliveryCharge > 0 && safeSubtotal > 0) {
+        try {
+          const settingsUrl = appendApiKey(`${baseFirestoreUrl}/storeSettings/nagrimart`);
+          const settingsRes = await fetch(settingsUrl, buildFetchInit());
+          if (settingsRes.ok) {
+            const settingsJson = (await settingsRes.json()) as {
+              fields?: Record<string, { integerValue?: string; doubleValue?: number }>;
+            };
+            const threshField = settingsJson.fields?.freeDeliveryThreshold;
+            const threshVal =
+              typeof threshField?.doubleValue === 'number'
+                ? threshField.doubleValue
+                : typeof threshField?.integerValue === 'string'
+                ? Number(threshField.integerValue)
+                : 0;
+            if (Number.isFinite(threshVal) && threshVal > 0) {
+              freeDeliveryThreshold = threshVal;
+            }
+          }
+        } catch {
+          // Non-fatal fallback: keep authoritative area deliveryCharge
+        }
+      }
+
+      const freeDeliveryApplied =
+        freeDeliveryThreshold > 0 && safeSubtotal >= freeDeliveryThreshold;
+      const finalDeliveryCharge = freeDeliveryApplied ? 0 : resolvedArea.deliveryCharge;
+
+      res.json({
+        eligible: true,
+        deliveryAreaId: resolvedArea.areaId,
+        deliveryAreaName: resolvedArea.name,
+        deliveryDistanceKm: resolvedArea.distanceKm,
+        baseDeliveryCharge: resolvedArea.deliveryCharge,
+        deliveryCharge: finalDeliveryCharge,
+        freeDeliveryApplied,
+      });
+    } catch (err) {
+      console.error('Delivery validation error:', err);
+      res.status(503).json({
+        eligible: false,
+        error: 'Could not verify delivery area right now. Please try again.',
+      });
+    }
   });
 
   app.post('/api/classify-food', async (req, res) => {
