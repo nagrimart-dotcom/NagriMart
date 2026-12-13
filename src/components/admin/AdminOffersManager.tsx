@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   Edit3,
   Plus,
@@ -40,12 +39,7 @@ function fromLocalDateTimeInput(val: string, fallbackMs: number): number {
 }
 
 export function AdminOffersManager({ lang }: AdminOffersManagerProps) {
-  const {
-    allRestaurants,
-    allGroceryItems,
-    allLooseGroceryItems,
-    clearLegacyFoodDisplayPrices,
-  } = useStoreConfig();
+  const { allRestaurants, allGroceryItems, allLooseGroceryItems } = useStoreConfig();
   const {
     allOffers,
     nowMs,
@@ -79,20 +73,7 @@ export function AdminOffersManager({ lang }: AdminOffersManagerProps) {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [cleaningLegacy, setCleaningLegacy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const legacyDisplayPriceCount = useMemo(
-    () =>
-      allRestaurants.reduce(
-        (sum, r) =>
-          sum +
-          r.allMenu.filter((m) => m.rawDisplayPrice !== undefined && m.rawDisplayPrice > 0)
-            .length,
-        0
-      ),
-    [allRestaurants]
-  );
 
   const allProductOptions = useMemo(() => {
     const out: Array<{ key: string; label: string; group: string }> = [];
@@ -361,60 +342,6 @@ export function AdminOffersManager({ lang }: AdminOffersManagerProps) {
           <span>{lang === 'hi' ? 'नया ऑफ़र बनाएँ' : 'Create New Offer'}</span>
         </button>
       </div>
-
-      {legacyDisplayPriceCount > 0 && (
-        <div className="bg-amber-50 dark:bg-[#1A1916] border border-amber-300 dark:border-[#63502A] rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-[#FF8500] shrink-0 mt-0.5" />
-            <div>
-              <div className="font-display font-bold text-sm text-[#092558] dark:text-white">
-                {lang === 'hi'
-                  ? `डेटाबेस में ${legacyDisplayPriceCount} पुरानी डिश कीमतों पर लिगेसी डिस्काउंट चिह्न मौजूद हैं`
-                  : `${legacyDisplayPriceCount} dish records still carry legacy strikethrough displayPrice metadata`}
-              </div>
-              <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
-                {lang === 'hi'
-                  ? 'ग्राहक वेबसाइट अब इन्हें नहीं दिखाती। सेलिंग कीमत बदले बिना डेटाबेस से लिगेसी फ़ील्ड साफ़ करें।'
-                  : 'Customer storefront already shows real selling prices. Click to remove legacy displayPrice fields from Firestore without altering any product selling prices.'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={cleaningLegacy}
-            onClick={async () => {
-              setCleaningLegacy(true);
-              setFeedback(null);
-              try {
-                const cleared = await clearLegacyFoodDisplayPrices();
-                setFeedback({
-                  type: 'ok',
-                  text:
-                    lang === 'hi'
-                      ? `${cleared} डिश से लिगेसी डिस्काउंट हटाया गया ✓`
-                      : `Cleaned legacy displayPrice metadata from ${cleared} food record(s) without changing any selling price ✓`,
-                });
-              } catch {
-                setFeedback({
-                  type: 'err',
-                  text: 'Failed to clean legacy displayPrice fields.',
-                });
-              } finally {
-                setCleaningLegacy(false);
-              }
-            }}
-            className="px-4 py-2 rounded-full bg-[#0A2558] hover:bg-[#071D46] text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
-          >
-            {cleaningLegacy
-              ? lang === 'hi'
-                ? 'साफ़ हो रहा है...'
-                : 'Cleaning...'
-              : lang === 'hi'
-              ? 'लिगेसी डेटा साफ़ करें'
-              : 'Clear Legacy Discounts'}
-          </button>
-        </div>
-      )}
 
       {feedback && (
         <div

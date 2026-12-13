@@ -28,11 +28,6 @@ import {
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
-import type {
-  ComboSellerAllocation,
-  OrderComboSummary,
-} from '../../data/smartComboData';
-import { formatRupeeAmount } from '../../utils/displayPrice';
 import { isCloudinaryConfigured } from '../../utils/imageUpload';
 import { AdminPagination } from './AdminPagination';
 import { ContextualEditPopover } from './ContextualEditPopover';
@@ -1123,8 +1118,6 @@ interface AdminOrderRow {
   deliveryCharge: number;
   total: number;
   status: OrderLifecycleStatus;
-  comboItems?: OrderComboSummary[];
-  sellerAllocations?: ComboSellerAllocation[];
   createdAtMs: number;
   createdAtText: string;
 }
@@ -1197,38 +1190,6 @@ const OrderRowCard = React.memo(function OrderRowCard({
       <pre className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-xl p-2.5 max-h-32 overflow-y-auto">
         {ord.itemsSummary}
       </pre>
-
-      {ord.comboItems && ord.comboItems.length > 0 && (
-        <div className="rounded-xl bg-amber-50/70 dark:bg-[#1A1916] border border-[#FFD9AE] dark:border-[#63502A] p-2.5 space-y-1.5">
-          <div className="text-[11px] font-extrabold text-[#092558] dark:text-[#FFBF24] uppercase tracking-wider">
-            Smart Combo & Multi-Shop Revenue Split
-          </div>
-          <div className="space-y-1 text-xs">
-            {ord.comboItems.map((ci) => (
-              <div key={ci.comboId} className="text-[#092558] dark:text-slate-100 font-semibold tabular-nums">
-                {ci.quantity}× {ci.comboName} — ₹{formatRupeeAmount(ci.lineTotal)}{' '}
-                <span className="text-[11px] font-normal text-slate-600 dark:text-[#94A3B8]">
-                  ({ci.componentsSummary})
-                </span>
-              </div>
-            ))}
-          </div>
-          {ord.sellerAllocations && ord.sellerAllocations.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {ord.sellerAllocations.map((alloc) => (
-                <span
-                  key={alloc.shopId}
-                  className="px-2 py-0.5 rounded-md bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-bold text-[#092558] dark:text-slate-200 tabular-nums"
-                >
-                  {alloc.shopName}: Share ₹{formatRupeeAmount(alloc.allocatedComboRevenue)} · Comm ₹
-                  {formatRupeeAmount(alloc.commissionAmount)} ({alloc.commissionRate}%) · Net ₹
-                  {formatRupeeAmount(alloc.netSellerEarnings)}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 });
@@ -1286,12 +1247,6 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
             deliveryCharge: Number(data.deliveryCharge || 0),
             total: Number(data.total || 0),
             status,
-            ...(Array.isArray(data.comboItems)
-              ? { comboItems: data.comboItems as OrderComboSummary[] }
-              : {}),
-            ...(Array.isArray(data.sellerAllocations)
-              ? { sellerAllocations: data.sellerAllocations as ComboSellerAllocation[] }
-              : {}),
             createdAtMs: ts,
             createdAtText: dateText,
           };

@@ -51,17 +51,8 @@
 35. **Order Submission With Inactive, Pending, Rejected, or Missing Delivery Area**: `CREATE /orders/ord_bad_area` referencing an `inactive`/`pending`/`rejected`/unknown `deliveryAreaId` -> `PERMISSION_DENIED`.
 36. **Order Delivery Charge or Distance Tampering**: `CREATE /orders/ord_tampered_fee` specifying `deliveryCharge` lower than the area's active `deliveryCharge` (without qualifying `freeDeliveryThreshold`) or altered `deliveryDistanceKm` -> `PERMISSION_DENIED`.
 37. **Order Without Delivery Area Selection**: `CREATE /orders/ord_no_area` omitting `deliveryAreaId`, `deliveryAreaName`, or `deliveryDistanceKm` -> `PERMISSION_DENIED`.
-38. **Non-Super-Admin Smart Combo Mutation**: `CREATE`, `UPDATE`, or `DELETE /smartCombos/combo_1` signed in as customer, `staff`, or `restaurant_owner` -> `PERMISSION_DENIED`.
-39. **Unpublished or Inactive Smart Combo Read**: `GET /smartCombos/draft_combo` signed in as customer or guest -> `PERMISSION_DENIED`.
-40. **Customer Arbitrary Price Mutation During Stock Adjustment**: `UPDATE /restaurantFoods/fv_1` changing `price` or `available: false` while setting `stockQty > 0` signed in as customer -> `PERMISSION_DENIED`.
-41. **Double Stock Restoration on Cancelled Order**: `UPDATE /orders/ord1` setting `stockRestored: true` when `existing().stockRestored == true` -> `PERMISSION_DENIED`.
 
 8. **Authoritative Delivery Area Validation (`deliveryAreas/{areaId}` & `orders/{orderId}`)**:
    - Only `isSuperAdmin()` may create, edit, activate, deactivate, reject, or delete `/deliveryAreas/{areaId}`.
    - Storefront customers list only `status == 'active'` delivery areas.
    - `orders/{orderId}` creation strictly requires an active `deliveryAreaId` and verifies `deliveryAreaName`, `deliveryDistanceKm`, and authoritative `deliveryCharge` against `/deliveryAreas/{areaId}` (plus `storeSettings/nagrimart.freeDeliveryThreshold` when `deliveryCharge == 0`), never trusting client-supplied fees or address substrings.
-9. **Super-Admin Smart Combos & Transactional Inventory (`smartCombos/{comboId}`)**:
-   - Only `isSuperAdmin()` may create, edit, publish, deactivate, or delete `/smartCombos/{comboId}`, or change `platformCommissionRate` / restaurant `commissionRate`.
-   - Storefront customers may only `get` or `list` `/smartCombos` where `isPublished == true && isActive == true`.
-   - Checkout transactions (`runTransaction`) atomically decrement `stockQty` (setting `available: false` when hitting `0`) on stock-tracked component items without allowing non-admin edits to price/name/category; order cancellations atomically restore deducted `stockQty` once (`stockRestored == true`).
-

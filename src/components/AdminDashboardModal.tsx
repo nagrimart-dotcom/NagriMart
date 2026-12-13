@@ -18,7 +18,6 @@ import {
   Crown,
   Droplets,
   FolderTree,
-  Layers,
   LayoutDashboard,
   Lock,
   MapPin,
@@ -69,7 +68,6 @@ import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 import { AdminRestaurantOwnersManager } from './admin/AdminRestaurantOwnersManager';
-import { AdminSmartComboManager } from './admin/AdminSmartComboManager';
 import { AdminSubscriptionsManager } from './admin/AdminSubscriptionsManager';
 import { RestaurantPartnerPortal } from './admin/RestaurantPartnerPortal';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -98,7 +96,6 @@ type AdminTab =
   | 'food_addons'
   | 'ads'
   | 'offers'
-  | 'smart_combos'
   | 'categories'
   | 'stock'
   | 'delivery'
@@ -117,13 +114,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     activeDeliveryAreas,
     storeSettings,
   } = useStoreConfig();
-  const {
-    adminSponsoredAds,
-    allOffers,
-    allSubscriptionsMap,
-    evaluatedAllCombos,
-    nowMs,
-  } = useMarketing();
+  const { adminSponsoredAds, allOffers, allSubscriptionsMap, nowMs } = useMarketing();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [visitedTabs, setVisitedTabs] = useState<Set<AdminTab>>(() => new Set(['overview']));
@@ -264,18 +255,8 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       if (eff === 'active') activeSubs += 1;
       else if (eff === 'expired') expiredSubs += 1;
     });
-    const publishedCombos = evaluatedAllCombos.filter((c) => c.combo.isPublished).length;
-    const liveCombos = evaluatedAllCombos.filter((c) => c.isLiveAvailable).length;
-    return {
-      pendingAds,
-      activeAds,
-      activeOffers,
-      activeSubs,
-      expiredSubs,
-      publishedCombos,
-      liveCombos,
-    };
-  }, [adminSponsoredAds, allOffers, allRestaurants, allSubscriptionsMap, evaluatedAllCombos, nowMs]);
+    return { pendingAds, activeAds, activeOffers, activeSubs, expiredSubs };
+  }, [adminSponsoredAds, allOffers, allRestaurants, allSubscriptionsMap, nowMs]);
 
   if (!user || !isAdmin) {
     return null;
@@ -525,14 +506,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelHi: 'ऑफ़र व कूपन',
       icon: <Tag className="w-4 h-4 shrink-0" />,
       badge: marketingKpis.activeOffers || undefined,
-      superAdminOnly: true,
-    },
-    {
-      id: 'smart_combos',
-      labelEn: 'Smart Combos',
-      labelHi: 'स्मार्ट कॉम्बो',
-      icon: <Layers className="w-4 h-4 shrink-0" />,
-      badge: marketingKpis.liveCombos || marketingKpis.publishedCombos || undefined,
       superAdminOnly: true,
     },
     {
@@ -965,23 +938,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
 
                       <button
                         type="button"
-                        onClick={() => selectTab('smart_combos')}
-                        className="bg-white dark:bg-[#131C2E] border border-[#FFD9AE] dark:border-[#63502A] hover:border-[#FF8500] rounded-[20px] p-4 text-left transition-colors cursor-pointer"
-                      >
-                        <div className="text-xs font-semibold text-[#092558] dark:text-white flex items-center gap-1">
-                          <Layers className="w-3.5 h-3.5 text-[#FF8500]" />
-                          <span>{lang === 'hi' ? 'स्मार्ट कॉम्बो' : 'Smart Combos'}</span>
-                        </div>
-                        <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092558] dark:text-white tabular-nums mt-1">
-                          {marketingKpis.liveCombos}
-                        </div>
-                        <div className="text-[11px] font-semibold text-[#FF8500] mt-1 tabular-nums">
-                          {marketingKpis.publishedCombos} {lang === 'hi' ? 'प्रकाशित · कॉम्बो प्रबंधित करें →' : 'published · Manage combos →'}
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => selectTab('owners')}
                         className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#D4A44A] rounded-[20px] p-4 text-left transition-colors cursor-pointer"
                       >
@@ -1171,13 +1127,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             {visitedTabs.has('offers') && isSuperAdmin && (
               <div className={activeTab === 'offers' ? 'block' : 'hidden'}>
                 <AdminOffersManager lang={lang} />
-              </div>
-            )}
-
-            {/* 4D. SMART COMBOS */}
-            {visitedTabs.has('smart_combos') && isSuperAdmin && (
-              <div className={activeTab === 'smart_combos' ? 'block' : 'hidden'}>
-                <AdminSmartComboManager lang={lang} />
               </div>
             )}
 

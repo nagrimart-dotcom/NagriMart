@@ -5,17 +5,12 @@ import {
   getDocs,
   limit,
   query,
-  runTransaction,
   serverTimestamp,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
-import type {
-  ComboSellerAllocation,
-  OrderComboSummary,
-  OrderStockDeduction,
-} from '../data/smartComboData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
 export type OrderStatus =
@@ -41,8 +36,6 @@ export interface SavedOrder {
   couponCode?: string;
   offerDiscount?: number;
   restaurantIds?: string[];
-  comboItems?: OrderComboSummary[];
-  sellerAllocations?: ComboSellerAllocation[];
   total: number;
   hasCustomItems: boolean;
   status: OrderStatus;
@@ -83,9 +76,6 @@ export async function placeCustomerOrderWithHistory(
     couponCode?: string;
     offerDiscount?: number;
     restaurantIds?: string[];
-    comboItems?: OrderComboSummary[];
-    sellerAllocations?: ComboSellerAllocation[];
-    stockDeductions?: OrderStockDeduction[];
     total: number;
     hasCustomItems: boolean;
   }
@@ -116,14 +106,9 @@ export async function placeCustomerOrderWithHistory(
     new Set(
       (payload.restaurantIds || [])
         .map((r) => String(r || '').trim().slice(0, 64))
-        .filter((r) => /^[a-zA-Z0-9_-]+$/.test(r))
+        .filter((r) => /^[a-zA-Z0-9_\-]+$/.test(r))
     )
   ).slice(0, 20);
-  const safeComboItems = (payload.comboItems || []).slice(0, 15);
-  const safeSellerAllocations = (payload.sellerAllocations || []).slice(0, 15);
-  const safeStockDeductions = (payload.stockDeductions || [])
-    .filter((d) => d && d.docId && d.qty > 0)
-    .slice(0, 30);
   const safeTotal = Math.min(1010000, Math.max(0, Number(payload.total) || 0));
 
   const deliveryAreaFields =
@@ -144,115 +129,54 @@ export async function placeCustomerOrderWithHistory(
       : {};
   const restaurantField =
     safeRestaurantIds.length > 0 ? { restaurantIds: safeRestaurantIds } : {};
-  const comboFields = {
-    ...(safeComboItems.length > 0 ? { comboItems: safeComboItems } : {}),
-    ...(safeSellerAllocations.length > 0 ? { sellerAllocations: safeSellerAllocations } : {}),
-  };
+
+  const batch = writeBatch(db);
+  batch.set(orderRef, {
+    userId: uid,
+    customerName: safeName,
+    phone: safePhone,
+    address: safeAddress,
+    ...deliveryAreaFields,
+    itemsSummary: safeSummary,
+    itemCount: safeCount,
+    subtotal: safeSubtotal,
+    deliveryCharge: safeDelivery,
+    ...offerFields,
+    ...restaurantField,
+    total: safeTotal,
+    hasCustomItems: Boolean(payload.hasCustomItems),
+    status: 'sent_to_whatsapp',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(recentRef, {
+    orderId: orderRef.id,
+    userId: uid,
+    customerName: safeName,
+    phone: safePhone,
+    address: safeAddress,
+    ...deliveryAreaFields,
+    itemsSummary: safeSummary,
+    itemCount: safeCount,
+    subtotal: safeSubtotal,
+    deliveryCharge: safeDelivery,
+    ...offerFields,
+    ...restaurantField,
+    total: safeTotal,
+    hasCustomItems: Boolean(payload.hasCustomItems),
+    status: 'sent_to_whatsapp',
+    orderedAt: serverTimestamp(),
+    expiresAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 
   try {
-    await runTransaction(db, async (tx) => {
-      const appliedDeductions: OrderStockDeduction[] = [];
-
-      if (safeStockDeductions.length > 0) {
-        const readStates = await Promise.all(
-          safeStockDeductions.map(async (ded) => {
-            const ref = doc(db, ded.collection, ded.docId);
-            const snap = await tx.get(ref);
-            return { ded, ref, snap };
-          })
-        );
-
-        for (const { ded, ref, snap } of readStates) {
-          if (!snap.exists()) continue;
-          const data = snap.data() as Record<string, unknown>;
-          if (data.enabled === false || data.available === false) {
-            throw new Error(
-              'A product included in your combo just became unavailable. Please refresh your cart.'
-            );
-          }
-          if (typeof data.stockQty === 'number' && Number.isFinite(data.stockQty)) {
-            const currentQty = Math.round(data.stockQty);
-            const deductQty = Math.min(200, Math.max(1, Math.round(ded.qty)));
-            if (currentQty < deductQty) {
-              throw new Error(
-                `Insufficient stock (${currentQty} remaining) for a Smart Combo component.`
-              );
-            }
-            const nextQty = currentQty - deductQty;
-            tx.update(ref, {
-              stockQty: nextQty,
-              available: nextQty > 0,
-              updatedByUid: uid,
-              updatedAt: serverTimestamp(),
-            });
-            appliedDeductions.push({ ...ded, qty: deductQty });
-          }
-        }
-      }
-
-      const deductionOrderFields =
-        appliedDeductions.length > 0
-          ? {
-              stockDeductions: appliedDeductions,
-              stockRestored: false,
-            }
-          : {};
-
-      tx.set(orderRef, {
-        userId: uid,
-        customerName: safeName,
-        phone: safePhone,
-        address: safeAddress,
-        ...deliveryAreaFields,
-        itemsSummary: safeSummary,
-        itemCount: safeCount,
-        subtotal: safeSubtotal,
-        deliveryCharge: safeDelivery,
-        ...offerFields,
-        ...restaurantField,
-        ...comboFields,
-        ...deductionOrderFields,
-        total: safeTotal,
-        hasCustomItems: Boolean(payload.hasCustomItems),
-        status: 'sent_to_whatsapp',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(recentRef, {
-        orderId: orderRef.id,
-        userId: uid,
-        customerName: safeName,
-        phone: safePhone,
-        address: safeAddress,
-        ...deliveryAreaFields,
-        itemsSummary: safeSummary,
-        itemCount: safeCount,
-        subtotal: safeSubtotal,
-        deliveryCharge: safeDelivery,
-        ...offerFields,
-        ...restaurantField,
-        ...comboFields,
-        total: safeTotal,
-        hasCustomItems: Boolean(payload.hasCustomItems),
-        status: 'sent_to_whatsapp',
-        orderedAt: serverTimestamp(),
-        expiresAt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-
+    await batch.commit();
     invalidateRecentOrdersCache(uid);
     return orderRef.id;
   } catch (err) {
-    if (
-      err instanceof Error &&
-      (err.message.includes('Insufficient stock') ||
-        err.message.includes('became unavailable'))
-    ) {
-      throw err;
-    }
     handleFirestoreError(err, OperationType.WRITE, `orders/${orderRef.id}`);
   }
 }
@@ -341,10 +265,6 @@ async function runSyncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
           itemCount: Math.min(200, Math.max(1, Math.round(Number(d.itemCount || 1)))),
           subtotal: Math.max(0, Number(d.subtotal || 0)),
           deliveryCharge: Math.max(0, Number(d.deliveryCharge || 0)),
-          ...(Array.isArray(d.comboItems) ? { comboItems: d.comboItems } : {}),
-          ...(Array.isArray(d.sellerAllocations)
-            ? { sellerAllocations: d.sellerAllocations }
-            : {}),
           total: Math.max(0, Number(d.total || 0)),
           hasCustomItems: Boolean(d.hasCustomItems),
           status: normalizeStatus(d.status),
@@ -420,10 +340,6 @@ async function runSyncAndPruneRecentOrders(uid: string): Promise<SavedOrder[]> {
       ...(typeof data.offerId === 'string' ? { offerId: data.offerId } : {}),
       ...(typeof data.couponCode === 'string' ? { couponCode: data.couponCode } : {}),
       ...(typeof data.offerDiscount === 'number' ? { offerDiscount: data.offerDiscount } : {}),
-      ...(Array.isArray(data.comboItems) ? { comboItems: data.comboItems as OrderComboSummary[] } : {}),
-      ...(Array.isArray(data.sellerAllocations)
-        ? { sellerAllocations: data.sellerAllocations as ComboSellerAllocation[] }
-        : {}),
       total: Number(data.total || 0),
       hasCustomItems: Boolean(data.hasCustomItems),
       status: normalizeStatus(data.status),
@@ -499,77 +415,23 @@ export async function deleteAllRecentOrderHistory(uid: string): Promise<number> 
 
 export async function cancelCustomerOrder(uid: string, orderId: string): Promise<void> {
   const orderPath = `orders/${orderId}`;
-  const orderRef = doc(db, 'orders', orderId);
-  const recentRef = doc(db, 'users', uid, 'recentOrders', orderId);
-
   try {
-    await runTransaction(db, async (tx) => {
-      const orderSnap = await tx.get(orderRef);
-      if (!orderSnap.exists()) {
-        throw new Error('Order not found.');
-      }
-      const orderData = orderSnap.data() as Record<string, unknown>;
-      if (orderData.status === 'cancelled') return;
-
-      const recentSnap = await tx.get(recentRef);
-      const deductions = Array.isArray(orderData.stockDeductions)
-        ? (orderData.stockDeductions as OrderStockDeduction[])
-        : [];
-      const shouldRestore = deductions.length > 0 && orderData.stockRestored !== true;
-
-      if (shouldRestore) {
-        const productReads = await Promise.all(
-          deductions
-            .filter(
-              (d) =>
-                d &&
-                (d.collection === 'groceryProducts' ||
-                  d.collection === 'looseGroceryProducts' ||
-                  d.collection === 'restaurantFoods') &&
-                typeof d.docId === 'string' &&
-                d.docId.length > 0 &&
-                typeof d.qty === 'number' &&
-                d.qty > 0
-            )
-            .map(async (d) => {
-              const pRef = doc(db, d.collection, d.docId);
-              const pSnap = await tx.get(pRef);
-              return { d, pRef, pSnap };
-            })
-        );
-
-        for (const { d, pRef, pSnap } of productReads) {
-          if (!pSnap.exists()) continue;
-          const pData = pSnap.data() as Record<string, unknown>;
-          if (typeof pData.stockQty === 'number' && Number.isFinite(pData.stockQty)) {
-            const restoreQty = Math.min(200, Math.max(1, Math.round(d.qty)));
-            const nextQty = Math.round(pData.stockQty) + restoreQty;
-            tx.update(pRef, {
-              stockQty: nextQty,
-              available: nextQty > 0,
-              updatedByUid: uid,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        }
-      }
-
-      tx.update(orderRef, {
-        status: 'cancelled',
-        ...(shouldRestore ? { stockRestored: true } : {}),
-        updatedAt: serverTimestamp(),
-      });
-
-      if (recentSnap.exists()) {
-        tx.update(recentRef, {
-          status: 'cancelled',
-          updatedAt: serverTimestamp(),
-        });
-      }
+    await updateDoc(doc(db, 'orders', orderId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, orderPath);
   }
 
+  // Keep user's recentOrders view in sync if that history document still exists
+  try {
+    await updateDoc(doc(db, 'users', uid, 'recentOrders', orderId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore if history entry was already deleted by user or retention cleanup
+  }
   invalidateRecentOrdersCache(uid);
 }

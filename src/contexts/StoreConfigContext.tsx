@@ -2,14 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   collection,
   deleteDoc,
-  deleteField,
   doc,
   getDoc,
   getDocFromServer,
   limit,
   onSnapshot,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -112,7 +110,6 @@ export interface StoreSettingsState {
   announcementHi: string;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
-  platformCommissionRate: number;
   nonVegSectionEnabled: boolean;
 }
 
@@ -236,7 +233,6 @@ export interface RestaurantDoc {
   subscriptionPlanTier?: SubscriptionPlanTier;
   subscriptionAllowedSlots?: number;
   freeTrialUsed?: boolean;
-  commissionRate?: number;
 }
 
 export interface RestaurantFoodDoc {
@@ -317,7 +313,6 @@ export interface LiveRestaurant {
   subscriptionPlanTier?: SubscriptionPlanTier;
   subscriptionAllowedSlots?: number;
   freeTrialUsed?: boolean;
-  commissionRate?: number;
   menu: LiveRestaurantFood[];
   allMenu: LiveRestaurantFood[];
   photos: Record<string, string>;
@@ -499,7 +494,6 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   announcementHi: '',
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
-  platformCommissionRate: 10,
   nonVegSectionEnabled: false,
 };
 
@@ -556,7 +550,6 @@ interface UpsertRestaurantPayload {
   isCustom?: boolean;
   sortOrder?: number;
   foodType?: RestaurantFoodType;
-  commissionRate?: number;
 }
 
 interface UpsertRestaurantFoodPayload {
@@ -732,7 +725,6 @@ interface StoreConfigContextValue {
   // Store Settings & Orders
   updateStoreSettings: (payload: Partial<StoreSettingsState>) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderLifecycleStatus) => Promise<void>;
-  clearLegacyFoodDisplayPrices: () => Promise<number>;
   // Delivery Area Management (Super Admin only writes)
   getDeliveryAreaById: (areaId: string) => LiveDeliveryArea | null;
   findActiveDeliveryAreaByName: (name: string) => LiveDeliveryArea | null;
@@ -973,13 +965,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                   ? d.subscriptionAllowedSlots
                   : undefined,
               freeTrialUsed: typeof d.freeTrialUsed === 'boolean' ? d.freeTrialUsed : undefined,
-              commissionRate:
-                typeof d.commissionRate === 'number' &&
-                Number.isFinite(d.commissionRate) &&
-                d.commissionRate >= 0 &&
-                d.commissionRate <= 100
-                  ? d.commissionRate
-                  : undefined,
             };
           }
         });
@@ -1150,13 +1135,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof data.cloudinaryUploadPreset === 'string'
               ? data.cloudinaryUploadPreset.trim()
               : '',
-          platformCommissionRate:
-            typeof data.platformCommissionRate === 'number' &&
-            Number.isFinite(data.platformCommissionRate) &&
-            data.platformCommissionRate >= 0 &&
-            data.platformCommissionRate <= 100
-              ? data.platformCommissionRate
-              : DEFAULT_STORE_SETTINGS.platformCommissionRate,
           nonVegSectionEnabled:
             typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : false,
         });
@@ -1729,6 +1707,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ov?.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
             ? ov.displayPrice
             : undefined;
+        const validDisplayPrice =
+          rawDisplayPrice !== undefined &&
+          effectiveFull !== null &&
+          effectiveFull > 0 &&
+          rawDisplayPrice > effectiveFull
+            ? rawDisplayPrice
+            : undefined;
 
         const resolvedPhoto =
           ov && ov.imageUrl !== undefined
@@ -1762,7 +1747,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
-          displayPrice: undefined,
+          displayPrice: validDisplayPrice,
           rawDisplayPrice,
           imageUrl: resolvedPhoto || undefined,
           available: ov ? ov.available : true,
@@ -1800,6 +1785,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ov.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
             ? ov.displayPrice
             : undefined;
+        const validDisplayPrice =
+          rawDisplayPrice !== undefined &&
+          effectiveFull !== null &&
+          effectiveFull > 0 &&
+          rawDisplayPrice > effectiveFull
+            ? rawDisplayPrice
+            : undefined;
 
         if (ov.imageUrl) {
           photos[ov.itemId] = ov.imageUrl;
@@ -1819,7 +1811,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
-          displayPrice: undefined,
+          displayPrice: validDisplayPrice,
           rawDisplayPrice,
           imageUrl: ov.imageUrl || undefined,
           available: ov.available,
@@ -1886,7 +1878,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       subscriptionPlanTier?: SubscriptionPlanTier;
       subscriptionAllowedSlots?: number;
       freeTrialUsed?: boolean;
-      commissionRate?: number;
       built: {
         allMenu: LiveRestaurantFood[];
         menu: LiveRestaurantFood[];
@@ -1935,7 +1926,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov?.subscriptionPlanTier,
         subscriptionAllowedSlots: ov?.subscriptionAllowedSlots,
         freeTrialUsed: ov?.freeTrialUsed,
-        commissionRate: ov?.commissionRate,
         built,
       });
     }
@@ -1969,7 +1959,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov.subscriptionPlanTier,
         subscriptionAllowedSlots: ov.subscriptionAllowedSlots,
         freeTrialUsed: ov.freeTrialUsed,
-        commissionRate: ov.commissionRate,
         built,
       });
     }
@@ -2018,7 +2007,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: entry.subscriptionPlanTier,
         subscriptionAllowedSlots: entry.subscriptionAllowedSlots,
         freeTrialUsed: entry.freeTrialUsed,
-        commissionRate: entry.commissionRate,
         ...entry.built,
       };
     });
@@ -2777,16 +2765,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         : {}),
       ...(existingOv?.freeTrialUsed !== undefined
         ? { freeTrialUsed: existingOv.freeTrialUsed }
-        : {}),
-      ...(payload.commissionRate !== undefined
-        ? {
-            commissionRate: Math.max(
-              0,
-              Math.min(100, Math.round(Number(payload.commissionRate) * 100) / 100)
-            ),
-          }
-        : existingOv?.commissionRate !== undefined
-        ? { commissionRate: existingOv.commissionRate }
         : {}),
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
@@ -3720,16 +3698,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       .replace(/[^a-zA-Z0-9_.-]/g, '')
       .slice(0, 100);
 
-    const cleanPlatformCommission = Math.max(
-      0,
-      Math.min(
-        100,
-        Math.round(
-          Number(payload.platformCommissionRate ?? storeSettings.platformCommissionRate ?? 10) * 100
-        ) / 100
-      )
-    );
-
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
         settingId: 'nagrimart',
@@ -3746,7 +3714,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         announcementHi: cleanAnnHi,
         cloudinaryCloudName: cleanCloudName,
         cloudinaryUploadPreset: cleanUploadPreset,
-        platformCommissionRate: cleanPlatformCommission,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });
@@ -3766,85 +3733,15 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
     const cleanId = sanitizeFirestoreId(orderId, 128);
     const docPath = `orders/${cleanId}`;
-    const currentUid = auth.currentUser?.uid || user.uid;
     let orderUserId: string | null = null;
     try {
-      await runTransaction(db, async (tx) => {
-        const orderRef = doc(db, 'orders', cleanId);
-        const orderSnap = await tx.get(orderRef);
-        if (!orderSnap.exists()) {
-          throw new Error('Order not found.');
-        }
-        const orderData = orderSnap.data();
-        if (typeof orderData.userId === 'string') {
-          orderUserId = orderData.userId;
-        }
-        const prevStatus = String(orderData.status || 'sent_to_whatsapp');
-        const alreadyRestored = Boolean(orderData.stockRestored);
-        const rawDeductions = Array.isArray(orderData.stockDeductions)
-          ? (orderData.stockDeductions as Array<{
-              collection?: string;
-              docId?: string;
-              qty?: number;
-            }>)
-          : [];
-
-        const shouldRestoreStock =
-          status === 'cancelled' &&
-          prevStatus !== 'cancelled' &&
-          !alreadyRestored &&
-          rawDeductions.length > 0;
-
-        const stockReads: Array<{
-          ref: ReturnType<typeof doc>;
-          nextQty: number;
-        }> = [];
-
-        if (shouldRestoreStock) {
-          for (const d of rawDeductions) {
-            const col = d.collection;
-            const dId = typeof d.docId === 'string' ? d.docId : '';
-            const addQty = Math.max(0, Math.round(Number(d.qty) || 0));
-            if (
-              !dId ||
-              addQty <= 0 ||
-              (col !== 'groceryProducts' &&
-                col !== 'looseGroceryProducts' &&
-                col !== 'restaurantFoods')
-            ) {
-              continue;
-            }
-            const itemRef = doc(db, col, dId);
-            const itemSnap = await tx.get(itemRef);
-            if (!itemSnap.exists()) continue;
-            const itemData = itemSnap.data();
-            if (typeof itemData.stockQty === 'number' && Number.isFinite(itemData.stockQty)) {
-              const nextQty = Math.min(100000, Math.max(0, Math.round(itemData.stockQty) + addQty));
-              stockReads.push({ ref: itemRef, nextQty });
-            }
-          }
-        }
-
-        if (shouldRestoreStock) {
-          for (const s of stockReads) {
-            tx.update(s.ref, {
-              stockQty: s.nextQty,
-              available: s.nextQty > 0,
-              updatedByUid: currentUid,
-              updatedAt: serverTimestamp(),
-            });
-          }
-          tx.update(orderRef, {
-            status,
-            stockRestored: true,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          tx.update(orderRef, {
-            status,
-            updatedAt: serverTimestamp(),
-          });
-        }
+      const snap = await getDoc(doc(db, 'orders', cleanId));
+      if (snap.exists() && typeof snap.data()?.userId === 'string') {
+        orderUserId = snap.data().userId;
+      }
+      await updateDoc(doc(db, 'orders', cleanId), {
+        status,
+        updatedAt: serverTimestamp(),
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -3860,31 +3757,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         // Ignore if user deleted their recent order history or entry expired after 30 days
       }
     }
-  };
-
-  const clearLegacyFoodDisplayPrices = async (): Promise<number> => {
-    requireSuperAdmin();
-    const docsWithDisplay = Object.values(foodDocs).filter(
-      (f) => f.displayPrice !== undefined && f.displayPrice > 0
-    );
-    if (docsWithDisplay.length === 0) return 0;
-
-    let cleared = 0;
-    const currentUid = auth.currentUser?.uid || user!.uid;
-    for (let i = 0; i < docsWithDisplay.length; i += 400) {
-      const chunk = docsWithDisplay.slice(i, i + 400);
-      const batch = writeBatch(db);
-      for (const item of chunk) {
-        batch.update(doc(db, 'restaurantFoods', item.foodDocId), {
-          displayPrice: deleteField(),
-          updatedByUid: currentUid,
-          updatedAt: serverTimestamp(),
-        });
-        cleared += 1;
-      }
-      await batch.commit();
-    }
-    return cleared;
   };
 
   const upsertFoodAddon = async (payload: UpsertFoodAddonPayload): Promise<string> => {
@@ -4222,7 +4094,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
-    clearLegacyFoodDisplayPrices,
     upsertDeliveryArea,
     setDeliveryAreaStatus,
     deleteDeliveryArea,
@@ -4254,7 +4125,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
-    clearLegacyFoodDisplayPrices,
     upsertDeliveryArea,
     setDeliveryAreaStatus,
     deleteDeliveryArea,
@@ -4313,8 +4183,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.updateStoreSettings(...args)) as StoreConfigContextValue['updateStoreSettings'],
       updateOrderStatus: ((...args) =>
         actionsRef.current.updateOrderStatus(...args)) as StoreConfigContextValue['updateOrderStatus'],
-      clearLegacyFoodDisplayPrices: ((...args) =>
-        actionsRef.current.clearLegacyFoodDisplayPrices(...args)) as StoreConfigContextValue['clearLegacyFoodDisplayPrices'],
       upsertDeliveryArea: ((...args) =>
         actionsRef.current.upsertDeliveryArea(...args)) as StoreConfigContextValue['upsertDeliveryArea'],
       setDeliveryAreaStatus: ((...args) =>

@@ -244,9 +244,7 @@ service cloud.firestore {
           'userId', 'customerName', 'phone', 'address',
           'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
           'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
-          'couponCode', 'offerDiscount', 'restaurantIds',
-          'comboItems', 'sellerAllocations', 'stockDeductions', 'stockRestored',
-          'total', 'hasCustomItems',
+          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
           'status', 'createdAt', 'updatedAt'
         ])
         && data.userId is string
@@ -278,10 +276,6 @@ service cloud.firestore {
           && data.restaurantIds.size() <= 20
           && (data.restaurantIds.size() == 0 || (data.restaurantIds[0] is string && data.restaurantIds[0].size() <= 64))
         ))
-        && (!('comboItems' in data) || (data.comboItems is list && data.comboItems.size() <= 15))
-        && (!('sellerAllocations' in data) || (data.sellerAllocations is list && data.sellerAllocations.size() <= 15))
-        && (!('stockDeductions' in data) || (data.stockDeductions is list && data.stockDeductions.size() <= 30))
-        && (!('stockRestored' in data) || data.stockRestored is bool)
         && data.total is number
         && data.total >= 0
         && data.total <= 1010000
@@ -301,9 +295,7 @@ service cloud.firestore {
           'orderId', 'userId', 'customerName', 'phone', 'address',
           'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
           'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
-          'couponCode', 'offerDiscount', 'restaurantIds',
-          'comboItems', 'sellerAllocations',
-          'total', 'hasCustomItems',
+          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
           'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
         ])
         && data.orderId is string
@@ -339,8 +331,6 @@ service cloud.firestore {
           && data.restaurantIds.size() <= 20
           && (data.restaurantIds.size() == 0 || (data.restaurantIds[0] is string && data.restaurantIds[0].size() <= 64))
         ))
-        && (!('comboItems' in data) || (data.comboItems is list && data.comboItems.size() <= 15))
-        && (!('sellerAllocations' in data) || (data.sellerAllocations is list && data.sellerAllocations.size() <= 15))
         && data.total is number
         && data.total >= 0
         && data.total <= 1010000
@@ -477,7 +467,7 @@ service cloud.firestore {
           'enabled', 'deleted', 'isCustom', 'sortOrder',
           'ownerEmail', 'ownerUserId',
           'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
-          'subscriptionAllowedSlots', 'freeTrialUsed', 'commissionRate',
+          'subscriptionAllowedSlots', 'freeTrialUsed',
           'updatedByUid', 'updatedAt'
         ])
         && data.restaurantId is string
@@ -509,7 +499,6 @@ service cloud.firestore {
         && (!('subscriptionPlanTier' in data) || data.subscriptionPlanTier in ['trial', 'basic', 'standard', 'premium', 'custom'])
         && (!('subscriptionAllowedSlots' in data) || (data.subscriptionAllowedSlots is int && data.subscriptionAllowedSlots >= 0 && data.subscriptionAllowedSlots <= 50))
         && (!('freeTrialUsed' in data) || data.freeTrialUsed is bool)
-        && (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -607,7 +596,7 @@ service cloud.firestore {
           'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
           'announcementEn', 'announcementHi',
-          'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
+          'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'updatedByUid', 'updatedAt'
         ])
         && data.settingId == 'nagrimart'
@@ -629,7 +618,6 @@ service cloud.firestore {
         && (!('announcementHi' in data) || (data.announcementHi is string && data.announcementHi.size() <= 240))
         && (!('cloudinaryCloudName' in data) || (data.cloudinaryCloudName is string && data.cloudinaryCloudName.size() <= 100 && data.cloudinaryCloudName.matches('^[a-zA-Z0-9_\\-]*$')))
         && (!('cloudinaryUploadPreset' in data) || (data.cloudinaryUploadPreset is string && data.cloudinaryUploadPreset.size() <= 100 && data.cloudinaryUploadPreset.matches('^[a-zA-Z0-9_.\\-]*$')))
-        && (!('platformCommissionRate' in data) || (data.platformCommissionRate is number && data.platformCommissionRate >= 0 && data.platformCommissionRate <= 100))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -756,71 +744,6 @@ service cloud.firestore {
         && isValidId(data.updatedByUid)
         && (!('createdAt' in data) || data.createdAt is timestamp)
         && data.updatedAt is timestamp;
-    }
-
-    function isValidSmartCombo(data, comboId) {
-      return data.keys().hasAll([
-          'comboId', 'title', 'items', 'originalTotalPrice', 'comboPrice',
-          'savingsAmount', 'discountPercent', 'isPublished', 'isActive',
-          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'comboId', 'title', 'titleHi', 'description', 'descriptionHi', 'imageUrl',
-          'items', 'originalTotalPrice', 'comboPrice', 'savingsAmount', 'discountPercent',
-          'commissionRateOverride', 'isPublished', 'isActive', 'sortOrder',
-          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.comboId is string
-        && data.comboId == comboId
-        && data.comboId.size() <= 80
-        && isValidId(data.comboId)
-        && data.title is string
-        && data.title.size() >= 1
-        && data.title.size() <= 120
-        && (!('titleHi' in data) || (data.titleHi is string && data.titleHi.size() <= 120))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
-        && (!('descriptionHi' in data) || (data.descriptionHi is string && data.descriptionHi.size() <= 300))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
-        && data.items is list
-        && data.items.size() >= 1
-        && data.items.size() <= 20
-        && data.originalTotalPrice is number
-        && data.originalTotalPrice > 0
-        && data.originalTotalPrice <= 1000000
-        && data.comboPrice is number
-        && data.comboPrice > 0
-        && data.comboPrice <= 1000000
-        && data.savingsAmount is number
-        && data.savingsAmount >= 0
-        && data.savingsAmount <= 1000000
-        && data.discountPercent is number
-        && data.discountPercent >= 0
-        && data.discountPercent <= 100
-        && (!('commissionRateOverride' in data) || (data.commissionRateOverride is number && data.commissionRateOverride >= 0 && data.commissionRateOverride <= 100))
-        && data.isPublished is bool
-        && data.isActive is bool
-        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
-        && data.createdByUid is string
-        && isValidId(data.createdByUid)
-        && data.updatedByUid is string
-        && isValidId(data.updatedByUid)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isCustomerOrderStockAdjustment() {
-      return isSignedIn()
-        && ('stockQty' in existing())
-        && existing().stockQty is int
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'stockQty', 'available', 'updatedByUid', 'updatedAt'
-        ])
-        && incoming().stockQty is int
-        && incoming().stockQty >= 0
-        && incoming().stockQty != existing().stockQty
-        && incoming().stockQty >= existing().stockQty - 200
-        && incoming().stockQty <= existing().stockQty + 200
-        && incoming().available == (incoming().stockQty > 0);
     }
 
     function isValidFreeThresholdApplied(subtotal) {
@@ -1343,7 +1266,6 @@ service cloud.firestore {
         && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
         && incoming().status == 'sent_to_whatsapp'
-        && (!('stockRestored' in incoming()) || incoming().stockRestored == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && allOrderRestaurantsOpen(incoming())
@@ -1354,15 +1276,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          || (
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stockRestored', 'updatedAt'])
-            && incoming().status == 'cancelled'
-            && incoming().stockRestored == true
-            && (!('stockRestored' in existing()) || existing().stockRestored == false)
-          )
-        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
         && (
           isAdmin()
           || (
@@ -1441,7 +1355,6 @@ service cloud.firestore {
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
           ]))
-          || isCustomerOrderStockAdjustment()
         );
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
@@ -1465,7 +1378,6 @@ service cloud.firestore {
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
           ]))
-          || isCustomerOrderStockAdjustment()
         );
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
@@ -1489,7 +1401,7 @@ service cloud.firestore {
             'enabled', 'deleted', 'isCustom', 'sortOrder',
             'ownerEmail', 'ownerUserId',
             'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
-            'subscriptionAllowedSlots', 'freeTrialUsed', 'commissionRate',
+            'subscriptionAllowedSlots', 'freeTrialUsed',
             'updatedByUid', 'updatedAt'
           ]))
           || (
@@ -1573,7 +1485,6 @@ service cloud.firestore {
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'updatedByUid', 'updatedAt'
           ]))
-          || isCustomerOrderStockAdjustment()
         );
       allow delete: if isValidId(foodDocId) && isSuperAdmin();
     }
@@ -1614,7 +1525,7 @@ service cloud.firestore {
           'groceryDeliveryCharge', 'restaurantDeliveryCharge', 'freeDeliveryThreshold',
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
           'announcementEn', 'announcementHi',
-          'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
+          'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;
@@ -1880,29 +1791,6 @@ service cloud.firestore {
         && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(areaId) && isSuperAdmin();
-    }
-
-    match /smartCombos/{comboId} {
-      allow get: if isSuperAdmin()
-        || (resource != null && resource.data.isPublished == true && resource.data.isActive == true);
-      allow list: if isSuperAdmin()
-        || (resource.data.isPublished == true && resource.data.isActive == true);
-      allow create: if isValidId(comboId)
-        && isSuperAdmin()
-        && isValidSmartCombo(incoming(), comboId)
-        && incoming().createdByUid == request.auth.uid
-        && incoming().updatedByUid == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(comboId)
-        && isSuperAdmin()
-        && isValidSmartCombo(incoming(), comboId)
-        && incoming().comboId == existing().comboId
-        && incoming().createdByUid == existing().createdByUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedByUid == request.auth.uid
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(comboId) && isSuperAdmin();
     }
   }
 }
