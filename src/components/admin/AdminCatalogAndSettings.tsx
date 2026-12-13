@@ -28,6 +28,11 @@ import {
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { db } from '../../firebase';
+import type {
+  ComboSellerAllocation,
+  OrderComboSummary,
+} from '../../data/smartComboData';
+import { formatRupeeAmount } from '../../utils/displayPrice';
 import { isCloudinaryConfigured } from '../../utils/imageUpload';
 import { AdminPagination } from './AdminPagination';
 import { ContextualEditPopover } from './ContextualEditPopover';
@@ -870,11 +875,13 @@ export function StockControlPanel({
 export function DeliverySettingsPanel({
   lang,
   isSuperAdmin,
+  onOpenDeliveryAreas,
 }: {
   lang: LangCode;
   isSuperAdmin: boolean;
+  onOpenDeliveryAreas?: () => void;
 }) {
-  const { storeSettings, updateStoreSettings } = useStoreConfig();
+  const { storeSettings, updateStoreSettings, activeDeliveryAreas } = useStoreConfig();
 
   const [groceryCharge, setGroceryCharge] = useState(
     String(storeSettings.groceryDeliveryCharge)
@@ -886,11 +893,6 @@ export function DeliverySettingsPanel({
     String(storeSettings.freeDeliveryThreshold)
   );
   const [minOrder, setMinOrder] = useState(String(storeSettings.minOrderAmount));
-  const [areaRules, setAreaRules] = useState<AreaDeliveryRule[]>(
-    storeSettings.areaDeliveryCharges
-  );
-  const [newAreaName, setNewAreaName] = useState('');
-  const [newAreaCharge, setNewAreaCharge] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -899,21 +901,7 @@ export function DeliverySettingsPanel({
     setRestaurantCharge(String(storeSettings.restaurantDeliveryCharge));
     setFreeThreshold(String(storeSettings.freeDeliveryThreshold));
     setMinOrder(String(storeSettings.minOrderAmount));
-    setAreaRules(storeSettings.areaDeliveryCharges);
   }, [storeSettings]);
-
-  const handleAddAreaRule = () => {
-    const cleanArea = newAreaName.trim();
-    const charge = Number(newAreaCharge);
-    if (!cleanArea || !Number.isFinite(charge) || charge < 0 || charge > 10000) return;
-    if (areaRules.length >= 25) return;
-    setAreaRules((prev) => [
-      ...prev.filter((r) => r.area.toLowerCase() !== cleanArea.toLowerCase()),
-      { area: cleanArea, charge: Math.round(charge * 100) / 100 },
-    ]);
-    setNewAreaName('');
-    setNewAreaCharge('');
-  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -926,7 +914,6 @@ export function DeliverySettingsPanel({
         restaurantDeliveryCharge: Math.max(0, Number(restaurantCharge || 0)),
         freeDeliveryThreshold: Math.max(0, Number(freeThreshold || 0)),
         minOrderAmount: Math.max(0, Number(minOrder || 0)),
-        areaDeliveryCharges: areaRules,
       });
       setFeedback({
         type: 'ok',
@@ -1060,74 +1047,28 @@ export function DeliverySettingsPanel({
           </div>
         </div>
 
-        {/* Optional Area/Location Overrides */}
-        <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] space-y-3">
+        {/* Village / Locality Delivery Area Management Notice */}
+        <div className="pt-3 border-t border-[#EAE4D8] dark:border-[#22304A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h4 className="font-display font-bold text-sm text-[#092558] dark:text-white">
               {lang === 'hi'
-                ? 'क्षेत्र / मोहल्ला आधारित डिलीवरी चार्ज (वैकल्पिक)'
-                : 'Area / Location-Based Delivery Charges (Optional)'}
+                ? 'गाँव और क्षेत्र आधारित डिलीवरी प्रबंधन'
+                : 'Village & Locality Delivery Area Rules'}
             </h4>
             <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               {lang === 'hi'
-                ? 'यदि ग्राहक का मोहल्ला यहाँ दर्ज क्षेत्र से मेल खाता है तो वही एक बार चार्ज लागू होगा।'
-                : 'When a customer locality matches an area below, that single delivery fee overrides the default fee.'}
+                ? `अभी ${activeDeliveryAreas.length} सक्रिय क्षेत्र चालू हैं। दूरी, स्वीकृति और क्षेत्रवार चार्ज Delivery Area Management से नियंत्रित होते हैं।`
+                : `${activeDeliveryAreas.length} active village(s) configured. Add villages, set distances, approve/reject areas, and customize per-area charges in Delivery Area Management.`}
             </p>
           </div>
-
-          {isSuperAdmin && (
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                maxLength={80}
-                value={newAreaName}
-                onChange={(e) => setNewAreaName(e.target.value)}
-                placeholder={lang === 'hi' ? 'क्षेत्र नाम (जैसे Main Market)' : 'Area name (e.g., Main Market)'}
-                className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
-              />
-              <input
-                type="number"
-                min={0}
-                max={10000}
-                value={newAreaCharge}
-                onChange={(e) => setNewAreaCharge(e.target.value)}
-                placeholder="₹ Charge"
-                className="w-28 px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleAddAreaRule}
-                className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold cursor-pointer"
-              >
-                {lang === 'hi' ? 'जोड़ें' : 'Add Area'}
-              </button>
-            </div>
-          )}
-
-          {areaRules.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {areaRules.map((rule) => (
-                <div
-                  key={rule.area}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] text-xs font-bold text-[#092558] dark:text-slate-100"
-                >
-                  <span>
-                    {rule.area}: ₹{rule.charge}
-                  </span>
-                  {isSuperAdmin && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAreaRules((prev) => prev.filter((r) => r.area !== rule.area))
-                      }
-                      className="text-red-600 dark:text-red-400 hover:text-red-800 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+          {onOpenDeliveryAreas && (
+            <button
+              type="button"
+              onClick={onOpenDeliveryAreas}
+              className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/70 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              {lang === 'hi' ? 'डिलीवरी क्षेत्र खोलें →' : 'Open Delivery Area Management →'}
+            </button>
           )}
         </div>
 
@@ -1173,12 +1114,17 @@ interface AdminOrderRow {
   customerName: string;
   phone: string;
   address: string;
+  deliveryAreaId?: string;
+  deliveryAreaName?: string;
+  deliveryDistanceKm?: number;
   itemsSummary: string;
   itemCount: number;
   subtotal: number;
   deliveryCharge: number;
   total: number;
   status: OrderLifecycleStatus;
+  comboItems?: OrderComboSummary[];
+  sellerAllocations?: ComboSellerAllocation[];
   createdAtMs: number;
   createdAtText: string;
 }
@@ -1222,15 +1168,67 @@ const OrderRowCard = React.memo(function OrderRowCard({
         </select>
       </div>
 
+      {(ord.deliveryAreaName || ord.deliveryDistanceKm !== undefined) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {ord.deliveryAreaName && (
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] font-bold text-[#092558] dark:text-slate-100">
+              Village / Area: {ord.deliveryAreaName}
+            </span>
+          )}
+          {ord.deliveryDistanceKm !== undefined && (
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+              Distance: {ord.deliveryDistanceKm} km
+            </span>
+          )}
+          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
+            Delivery Fee: {ord.deliveryCharge === 0 ? 'Free (₹0)' : `₹${ord.deliveryCharge}`}
+          </span>
+        </div>
+      )}
+
       {(ord.phone || ord.address) && (
         <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
-          {[ord.phone, ord.address].filter(Boolean).join(' · ')}
+          {[ord.phone ? `Phone: ${ord.phone}` : '', ord.address ? `Address: ${ord.address}` : '']
+            .filter(Boolean)
+            .join(' · ')}
         </div>
       )}
 
       <pre className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] rounded-xl p-2.5 max-h-32 overflow-y-auto">
         {ord.itemsSummary}
       </pre>
+
+      {ord.comboItems && ord.comboItems.length > 0 && (
+        <div className="rounded-xl bg-amber-50/70 dark:bg-[#1A1916] border border-[#FFD9AE] dark:border-[#63502A] p-2.5 space-y-1.5">
+          <div className="text-[11px] font-extrabold text-[#092558] dark:text-[#FFBF24] uppercase tracking-wider">
+            Smart Combo & Multi-Shop Revenue Split
+          </div>
+          <div className="space-y-1 text-xs">
+            {ord.comboItems.map((ci) => (
+              <div key={ci.comboId} className="text-[#092558] dark:text-slate-100 font-semibold tabular-nums">
+                {ci.quantity}× {ci.comboName} — ₹{formatRupeeAmount(ci.lineTotal)}{' '}
+                <span className="text-[11px] font-normal text-slate-600 dark:text-[#94A3B8]">
+                  ({ci.componentsSummary})
+                </span>
+              </div>
+            ))}
+          </div>
+          {ord.sellerAllocations && ord.sellerAllocations.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {ord.sellerAllocations.map((alloc) => (
+                <span
+                  key={alloc.shopId}
+                  className="px-2 py-0.5 rounded-md bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-bold text-[#092558] dark:text-slate-200 tabular-nums"
+                >
+                  {alloc.shopName}: Share ₹{formatRupeeAmount(alloc.allocatedComboRevenue)} · Comm ₹
+                  {formatRupeeAmount(alloc.commissionAmount)} ({alloc.commissionRate}%) · Net ₹
+                  {formatRupeeAmount(alloc.netSellerEarnings)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 });
@@ -1273,12 +1271,27 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
             customerName: String(data.customerName || 'Customer'),
             phone: String(data.phone || ''),
             address: String(data.address || ''),
+            deliveryAreaId:
+              typeof data.deliveryAreaId === 'string' ? data.deliveryAreaId : undefined,
+            deliveryAreaName:
+              typeof data.deliveryAreaName === 'string' ? data.deliveryAreaName : undefined,
+            deliveryDistanceKm:
+              typeof data.deliveryDistanceKm === 'number' &&
+              Number.isFinite(data.deliveryDistanceKm)
+                ? data.deliveryDistanceKm
+                : undefined,
             itemsSummary: String(data.itemsSummary || ''),
             itemCount: Number(data.itemCount || 0),
             subtotal: Number(data.subtotal || 0),
             deliveryCharge: Number(data.deliveryCharge || 0),
             total: Number(data.total || 0),
             status,
+            ...(Array.isArray(data.comboItems)
+              ? { comboItems: data.comboItems as OrderComboSummary[] }
+              : {}),
+            ...(Array.isArray(data.sellerAllocations)
+              ? { sellerAllocations: data.sellerAllocations as ComboSellerAllocation[] }
+              : {}),
             createdAtMs: ts,
             createdAtText: dateText,
           };
@@ -1301,7 +1314,7 @@ export function OrdersManagerPanel({ lang }: { lang: LangCode }) {
     return orders.filter((o) => {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
       if (!q) return true;
-      return `${o.customerName} ${o.phone} ${o.address} ${o.itemsSummary}`
+      return `${o.customerName} ${o.phone} ${o.deliveryAreaName || ''} ${o.address} ${o.itemsSummary}`
         .toLowerCase()
         .includes(q);
     });

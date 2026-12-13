@@ -3,9 +3,10 @@ import { ArrowRight, Clock, HelpCircle, Megaphone, Sparkles, Store, Utensils } f
 import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
-import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
+import type { EvaluatedSmartCombo } from '../data/smartComboData';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
-import heroFoodImg from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
+import { HeroFloatingCarousel } from './HeroFloatingCarousel';
+import { SmartComboCard } from './SmartComboCard';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
@@ -30,6 +31,10 @@ interface HomeSectionProps {
   onChangeQty?: (cartKey: string, delta: number) => void;
   onSelectRestaurantById?: (restaurantId: string) => void;
   onOpenSponsoredItem?: (ad: SponsoredAd) => void;
+  smartCombos?: EvaluatedSmartCombo[];
+  onAddCombo?: (comboId: string) => void;
+  onChangeComboQty?: (comboId: string, delta: number) => void;
+  onOpenOffers?: () => void;
 }
 
 export const HomeSection = React.memo(function HomeSection({
@@ -52,6 +57,10 @@ export const HomeSection = React.memo(function HomeSection({
   onChangeQty,
   onSelectRestaurantById,
   onOpenSponsoredItem,
+  smartCombos = [],
+  onAddCombo,
+  onChangeComboQty,
+  onOpenOffers,
 }: HomeSectionProps) {
   useEffect(() => {
     if (!onTrackAdImpression) return;
@@ -148,21 +157,10 @@ export const HomeSection = React.memo(function HomeSection({
             )}
           </div>
 
-          {/* Right Hero 3D Food + Grocery Illustration */}
+          {/* Right Hero Floating Promotional Carousel */}
           <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
             <div className="relative w-full max-w-[440px] lg:max-w-[460px] rounded-[20px] overflow-hidden shadow-[0_12px_28px_rgba(9,37,88,0.14)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.45)] nm-float bg-[#FFF3DC] dark:bg-[#131C2E] border border-transparent dark:border-[#22304A]">
-              <img
-                src={heroFoodImg}
-                alt={
-                  lang === 'hi'
-                    ? 'बर्गर, ड्रिंक और ताज़ी सब्ज़ियों से भरा नागरी मार्ट ग्रॉसरी बैग'
-                    : 'Fresh burger, cold drink, and NagriMart grocery bag with vegetables'
-                }
-                fetchPriority="high"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full aspect-[4/3] lg:max-h-[290px] object-cover block"
-              />
+              <HeroFloatingCarousel lang={lang} />
             </div>
           </div>
         </div>
@@ -376,7 +374,6 @@ export const HomeSection = React.memo(function HomeSection({
                 liveRest?.logo;
               const priceHalf = liveDish?.h ?? ad.itemHalfPrice;
               const priceFull = liveDish?.f ?? ad.itemPrice;
-              const displayMetrics = getDisplayPriceMetrics(liveDish?.displayPrice, priceFull);
               const itemKey = `${ad.restaurantId}|${ad.itemId || ''}`;
               const fullQty = ad.itemId ? cart[`${itemKey}|Full`] || 0 : 0;
               const halfQty = ad.itemId ? cart[`${itemKey}|Half`] || 0 : 0;
@@ -471,24 +468,7 @@ export const HomeSection = React.memo(function HomeSection({
                         <span>
                           {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
                         </span>
-                        {displayMetrics && (
-                          <>
-                            <span className="text-[11px] font-normal line-through text-[#64748B] dark:text-slate-400">
-                              ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
-                              {displayMetrics.discountPercent}% OFF
-                            </span>
-                          </>
-                        )}
                       </div>
-                      {displayMetrics && (
-                        <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E]">
-                          {lang === 'hi'
-                            ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
-                            : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
-                        </div>
-                      )}
                     </div>
 
                     {!isAvailable || !ad.itemId || !onAddToCart ? (
@@ -661,6 +641,48 @@ export const HomeSection = React.memo(function HomeSection({
                 </button>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {/* SMART COMBOS SECTION */}
+      {smartCombos.length > 0 && onAddCombo && onChangeComboQty && (
+        <section className="space-y-3 sm:space-y-4 nm-fade-up" aria-label="Smart Combos">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 className="font-display font-extrabold text-lg sm:text-2xl text-[#092558] dark:text-white flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#FF8500] shrink-0" />
+                <span>{lang === 'hi' ? 'स्मार्ट कॉम्बो डील्स' : 'Smart Combos'}</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400">
+                {lang === 'hi'
+                  ? 'किराना और रेस्टोरेंट के एक साथ विशेष बचत बंडल'
+                  : 'Curated multi-shop value bundles with instant combo savings'}
+              </p>
+            </div>
+            {onOpenOffers && (
+              <button
+                type="button"
+                onClick={onOpenOffers}
+                className="text-xs sm:text-sm font-display font-bold text-[#FF8500] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>{lang === 'hi' ? 'सभी ऑफ़र देखें' : 'View All Offers'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            {smartCombos.map((evalCombo) => (
+              <SmartComboCard
+                key={evalCombo.combo.comboId}
+                lang={lang}
+                evaluated={evalCombo}
+                cartQty={cart[`combo|${evalCombo.combo.comboId}|Full`] || 0}
+                onAdd={(comboId) => onAddCombo(comboId)}
+                onChangeQty={(comboId, delta) => onChangeComboQty(comboId, delta)}
+              />
+            ))}
           </div>
         </section>
       )}

@@ -2,16 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -43,6 +46,36 @@ import {
   LoosePresetOption,
   LooseUnit,
 } from '../data/looseGroceryData';
+import {
+  DEFAULT_BISLERI_ADDON_ID,
+  DEFAULT_BISLERI_IMAGE_URL,
+  DEFAULT_FOOD_ADDON_SEED,
+  FoodAddonDoc,
+  LiveFoodAddon,
+  makeRestaurantAddonStateId,
+  resolveDefaultRestaurantAddonState,
+  RestaurantAddonStateDoc,
+  RestaurantResolvedAddon,
+} from '../data/foodAddonsData';
+import {
+  BUILTIN_DEFAULT_DELIVERY_AREAS,
+  DEFAULT_NAGRI_AREA_ID,
+  DeliveryAreaDoc,
+  DeliveryAreaStatus,
+  getDefaultDeliveryChargeForDistance,
+  LiveDeliveryArea,
+  slugifyDeliveryAreaId,
+} from '../data/deliveryAreasData';
+export type {
+  DeliveryAreaDoc,
+  DeliveryAreaStatus,
+  FoodAddonDoc,
+  LiveDeliveryArea,
+  LiveFoodAddon,
+  RestaurantAddonStateDoc,
+  RestaurantResolvedAddon,
+};
+export { getDefaultDeliveryChargeForDistance };
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   DEFAULT_RESTAURANT_CLOSE_MINUTES,
@@ -79,6 +112,7 @@ export interface StoreSettingsState {
   announcementHi: string;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
+  platformCommissionRate: number;
   nonVegSectionEnabled: boolean;
 }
 
@@ -202,6 +236,7 @@ export interface RestaurantDoc {
   subscriptionPlanTier?: SubscriptionPlanTier;
   subscriptionAllowedSlots?: number;
   freeTrialUsed?: boolean;
+  commissionRate?: number;
 }
 
 export interface RestaurantFoodDoc {
@@ -282,6 +317,7 @@ export interface LiveRestaurant {
   subscriptionPlanTier?: SubscriptionPlanTier;
   subscriptionAllowedSlots?: number;
   freeTrialUsed?: boolean;
+  commissionRate?: number;
   menu: LiveRestaurantFood[];
   allMenu: LiveRestaurantFood[];
   photos: Record<string, string>;
@@ -391,9 +427,10 @@ export function calculateDeliverySummary(params: {
   hasGrocery: boolean;
   hasRestaurant: boolean;
   locality: string;
+  selectedArea?: LiveDeliveryArea | null;
   settings: StoreSettingsState;
 }): DeliveryCalculation {
-  const { subtotal, hasItems, hasGrocery, hasRestaurant, locality, settings } = params;
+  const { subtotal, hasItems, hasGrocery, hasRestaurant, selectedArea, settings } = params;
   if (!hasItems) {
     return {
       deliveryCharge: 0,
@@ -406,25 +443,21 @@ export function calculateDeliverySummary(params: {
     };
   }
 
-  const normalizedLoc = locality.trim().toLowerCase();
-  const matchedAreaRule =
-    normalizedLoc.length >= 2
-      ? settings.areaDeliveryCharges.find((rule) => {
-          const areaLower = rule.area.trim().toLowerCase();
-          return (
-            areaLower.length >= 2 &&
-            (normalizedLoc === areaLower ||
-              normalizedLoc.includes(areaLower) ||
-              areaLower.includes(normalizedLoc))
-          );
-        }) || null
+  // Strictly use only the explicitly selected Active DeliveryArea — NEVER search words inside customer street/address text.
+  const activeArea =
+    selectedArea && !selectedArea.deleted && selectedArea.status === 'active'
+      ? selectedArea
       : null;
+
+  const matchedAreaRule: AreaDeliveryRule | null = activeArea
+    ? { area: activeArea.name, charge: activeArea.deliveryCharge }
+    : null;
 
   const groceryChargeApplied = hasGrocery ? settings.groceryDeliveryCharge : 0;
   const restaurantChargeApplied = hasRestaurant ? settings.restaurantDeliveryCharge : 0;
 
-  let deliveryCharge = matchedAreaRule
-    ? matchedAreaRule.charge
+  let deliveryCharge = activeArea
+    ? activeArea.deliveryCharge
     : groceryChargeApplied + restaurantChargeApplied;
 
   let freeDeliveryApplied = false;
@@ -466,6 +499,7 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   announcementHi: '',
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
+  platformCommissionRate: 10,
   nonVegSectionEnabled: false,
 };
 
@@ -522,6 +556,7 @@ interface UpsertRestaurantPayload {
   isCustom?: boolean;
   sortOrder?: number;
   foodType?: RestaurantFoodType;
+  commissionRate?: number;
 }
 
 interface UpsertRestaurantFoodPayload {
@@ -565,6 +600,33 @@ interface UpsertCategoryPayload {
   sortOrder?: number;
 }
 
+interface UpsertFoodAddonPayload {
+  addonId?: string;
+  name: string;
+  nameHi?: string;
+  brand: string;
+  size: string;
+  category?: string;
+  price: number;
+  imageUrl?: string;
+  hasExplicitImageUrl?: boolean;
+  isActive: boolean;
+  stockQty?: number;
+  allowAllRestaurants: boolean;
+  allowedRestaurantIds?: string[];
+  sortOrder?: number;
+}
+
+interface UpsertDeliveryAreaPayload {
+  areaId?: string;
+  name: string;
+  distanceKm: number;
+  deliveryCharge: number;
+  status: DeliveryAreaStatus;
+  rejectionReason?: string;
+  isDefault?: boolean;
+}
+
 interface StoreConfigContextValue {
   allGroceryItems: GroceryCatalogItem[];
   groceryCatalog: GroceryCatalogItem[];
@@ -577,6 +639,11 @@ interface StoreConfigContextValue {
   liveRestaurants: LiveRestaurant[];
   allCategories: LiveCategoryItem[];
   groceryCategories: LiveCategoryItem[];
+  allFoodAddons: LiveFoodAddon[];
+  restaurantAddonStates: Record<string, RestaurantAddonStateDoc>;
+  allDeliveryAreas: LiveDeliveryArea[];
+  activeDeliveryAreas: LiveDeliveryArea[];
+  deliveryAreasLoading: boolean;
   storeSettings: StoreSettingsState;
   catalogLoading: boolean;
   getGroceryItemState: (productId: number | string) => {
@@ -593,6 +660,14 @@ interface StoreConfigContextValue {
     restaurantId: string,
     itemId: number | string
   ) => LiveRestaurantFood | null;
+  getAddonsForRestaurant: (
+    restaurantId: string,
+    onlyAvailable?: boolean
+  ) => RestaurantResolvedAddon[];
+  getAddonStateForRestaurant: (
+    restaurantId: string,
+    addonId: string
+  ) => RestaurantResolvedAddon | null;
   // Grocery CRUD
   updateGroceryProduct: (
     productId: string,
@@ -642,12 +717,33 @@ interface StoreConfigContextValue {
     pendingReview: number;
     skippedLocked: number;
   }>;
+  // Restaurant Food Add-on CRUD
+  upsertFoodAddon: (payload: UpsertFoodAddonPayload) => Promise<string>;
+  deleteFoodAddon: (addonId: string, isBuiltin: boolean) => Promise<void>;
+  setRestaurantAddonAvailability: (
+    restaurantId: string,
+    addonId: string,
+    available: boolean,
+    stockQty?: number
+  ) => Promise<void>;
   // Category CRUD
   upsertCategory: (payload: UpsertCategoryPayload) => Promise<string>;
   deleteCategory: (category: LiveCategoryItem) => Promise<void>;
   // Store Settings & Orders
   updateStoreSettings: (payload: Partial<StoreSettingsState>) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderLifecycleStatus) => Promise<void>;
+  clearLegacyFoodDisplayPrices: () => Promise<number>;
+  // Delivery Area Management (Super Admin only writes)
+  getDeliveryAreaById: (areaId: string) => LiveDeliveryArea | null;
+  findActiveDeliveryAreaByName: (name: string) => LiveDeliveryArea | null;
+  upsertDeliveryArea: (payload: UpsertDeliveryAreaPayload) => Promise<string>;
+  setDeliveryAreaStatus: (
+    areaId: string,
+    status: DeliveryAreaStatus,
+    rejectionReason?: string
+  ) => Promise<void>;
+  deleteDeliveryArea: (areaId: string) => Promise<void>;
+  seedDefaultDeliveryArea: () => Promise<void>;
 }
 
 const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
@@ -666,6 +762,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [restaurantDocs, setRestaurantDocs] = useState<Record<string, RestaurantDoc>>({});
   const [foodDocs, setFoodDocs] = useState<Record<string, RestaurantFoodDoc>>({});
   const [categoryDocs, setCategoryDocs] = useState<Record<string, CategoryDoc>>({});
+  const [foodAddonDocs, setFoodAddonDocs] = useState<Record<string, FoodAddonDoc>>({});
+  const [restaurantAddonStateDocs, setRestaurantAddonStateDocs] = useState<
+    Record<string, RestaurantAddonStateDoc>
+  >({});
+  const [deliveryAreaDocs, setDeliveryAreaDocs] = useState<Record<string, DeliveryAreaDoc>>({});
+  const [nagriOverrideExists, setNagriOverrideExists] = useState(false);
+  const [deliveryAreasLoading, setDeliveryAreasLoading] = useState(true);
   const [storeSettings, setStoreSettings] =
     useState<StoreSettingsState>(DEFAULT_STORE_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -870,6 +973,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                   ? d.subscriptionAllowedSlots
                   : undefined,
               freeTrialUsed: typeof d.freeTrialUsed === 'boolean' ? d.freeTrialUsed : undefined,
+              commissionRate:
+                typeof d.commissionRate === 'number' &&
+                Number.isFinite(d.commissionRate) &&
+                d.commissionRate >= 0 &&
+                d.commissionRate <= 100
+                  ? d.commissionRate
+                  : undefined,
             };
           }
         });
@@ -1040,12 +1150,100 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof data.cloudinaryUploadPreset === 'string'
               ? data.cloudinaryUploadPreset.trim()
               : '',
+          platformCommissionRate:
+            typeof data.platformCommissionRate === 'number' &&
+            Number.isFinite(data.platformCommissionRate) &&
+            data.platformCommissionRate >= 0 &&
+            data.platformCommissionRate <= 100
+              ? data.platformCommissionRate
+              : DEFAULT_STORE_SETTINGS.platformCommissionRate,
           nonVegSectionEnabled:
             typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : false,
         });
       },
       (err) => {
         console.error('Failed to sync live store settings:', err);
+      }
+    );
+
+    const unsubFoodAddons = onSnapshot(
+      query(collection(db, 'foodAddons'), limit(100)),
+      (snapshot) => {
+        const next: Record<string, FoodAddonDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            typeof d.name === 'string' &&
+            typeof d.brand === 'string' &&
+            typeof d.size === 'string' &&
+            typeof d.price === 'number' &&
+            Number.isFinite(d.price) &&
+            d.price >= 0 &&
+            typeof d.isActive === 'boolean'
+          ) {
+            next[docSnap.id] = {
+              addonId: docSnap.id,
+              name: d.name,
+              nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
+              brand: d.brand,
+              size: d.size,
+              category: typeof d.category === 'string' ? d.category : 'Restaurant Add-on',
+              price: d.price,
+              imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
+              isActive: d.isActive,
+              stockQty:
+                typeof d.stockQty === 'number' && Number.isFinite(d.stockQty)
+                  ? Math.max(0, Math.round(d.stockQty))
+                  : undefined,
+              allowAllRestaurants:
+                typeof d.allowAllRestaurants === 'boolean' ? d.allowAllRestaurants : true,
+              allowedRestaurantIds: Array.isArray(d.allowedRestaurantIds)
+                ? d.allowedRestaurantIds.filter((x): x is string => typeof x === 'string')
+                : [],
+              deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+            };
+          }
+        });
+        setFoodAddonDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync food add-ons:', err);
+      }
+    );
+
+    const unsubRestaurantAddonStates = onSnapshot(
+      query(collection(db, 'restaurantAddonStates'), limit(500)),
+      (snapshot) => {
+        const next: Record<string, RestaurantAddonStateDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            typeof d.restaurantId === 'string' &&
+            typeof d.addonId === 'string' &&
+            typeof d.available === 'boolean' &&
+            typeof d.stockQty === 'number' &&
+            Number.isFinite(d.stockQty)
+          ) {
+            next[docSnap.id] = {
+              stateId: docSnap.id,
+              restaurantId: d.restaurantId,
+              addonId: d.addonId,
+              available: d.available,
+              stockQty: Math.max(0, Math.round(d.stockQty)),
+              updatedByRole:
+                d.updatedByRole === 'super_admin' ||
+                d.updatedByRole === 'restaurant_owner' ||
+                d.updatedByRole === 'staff'
+                  ? d.updatedByRole
+                  : undefined,
+            };
+          }
+        });
+        setRestaurantAddonStateDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync restaurant add-on states:', err);
       }
     );
 
@@ -1056,8 +1254,107 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       unsubFoods();
       unsubCategories();
       unsubSettings();
+      unsubFoodAddons();
+      unsubRestaurantAddonStates();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setDeliveryAreasLoading(true);
+    const areasQuery = isSuperAdmin
+      ? query(collection(db, 'deliveryAreas'), limit(300))
+      : query(collection(db, 'deliveryAreas'), where('status', '==', 'active'), limit(300));
+
+    const parseAreaStatus = (raw: unknown): DeliveryAreaStatus => {
+      if (raw === 'active' || raw === 'inactive' || raw === 'pending' || raw === 'rejected') {
+        return raw;
+      }
+      return 'pending';
+    };
+
+    const unsubAreas = onSnapshot(
+      areasQuery,
+      async (snapshot) => {
+        const next: Record<string, DeliveryAreaDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            typeof d.name === 'string' &&
+            typeof d.distanceKm === 'number' &&
+            Number.isFinite(d.distanceKm) &&
+            d.distanceKm > 0 &&
+            typeof d.deliveryCharge === 'number' &&
+            Number.isFinite(d.deliveryCharge) &&
+            d.deliveryCharge >= 0
+          ) {
+            next[docSnap.id] = {
+              areaId: docSnap.id,
+              name: d.name.trim(),
+              distanceKm: d.distanceKm,
+              deliveryCharge: d.deliveryCharge,
+              status: parseAreaStatus(d.status),
+              rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
+              isDefault: typeof d.isDefault === 'boolean' ? d.isDefault : docSnap.id === DEFAULT_NAGRI_AREA_ID,
+              deleted: typeof d.deleted === 'boolean' ? d.deleted : false,
+              createdByUid: typeof d.createdByUid === 'string' ? d.createdByUid : undefined,
+              updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
+              createdAtMs: d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : 0,
+              updatedAtMs: d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : 0,
+            };
+          }
+        });
+
+        let hasNagriOverride = Boolean(next[DEFAULT_NAGRI_AREA_ID]);
+        if (!isSuperAdmin && !hasNagriOverride) {
+          try {
+            const nagriSnap = await getDoc(doc(db, 'deliveryAreas', DEFAULT_NAGRI_AREA_ID));
+            if (!active) return;
+            if (nagriSnap.exists()) {
+              hasNagriOverride = true;
+              const d = nagriSnap.data();
+              if (
+                typeof d.name === 'string' &&
+                typeof d.distanceKm === 'number' &&
+                typeof d.deliveryCharge === 'number'
+              ) {
+                next[nagriSnap.id] = {
+                  areaId: nagriSnap.id,
+                  name: d.name.trim(),
+                  distanceKm: d.distanceKm,
+                  deliveryCharge: d.deliveryCharge,
+                  status: parseAreaStatus(d.status),
+                  rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
+                  isDefault: typeof d.isDefault === 'boolean' ? d.isDefault : true,
+                  deleted: typeof d.deleted === 'boolean' ? d.deleted : false,
+                  createdByUid: typeof d.createdByUid === 'string' ? d.createdByUid : undefined,
+                  updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
+                  createdAtMs: d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : 0,
+                  updatedAtMs: d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : 0,
+                };
+              }
+            }
+          } catch {
+            // Non-fatal fallback
+          }
+        }
+
+        if (!active) return;
+        setDeliveryAreaDocs(next);
+        setNagriOverrideExists(hasNagriOverride);
+        setDeliveryAreasLoading(false);
+      },
+      (err) => {
+        console.error('Failed to sync delivery areas:', err);
+        if (active) setDeliveryAreasLoading(false);
+      }
+    );
+
+    return () => {
+      active = false;
+      unsubAreas();
+    };
+  }, [isSuperAdmin]);
 
   // Category lookup helper for applying renames / disables / deletions cleanly
   const groceryCatLookup = useMemo(() => {
@@ -1432,13 +1729,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ov?.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
             ? ov.displayPrice
             : undefined;
-        const validDisplayPrice =
-          rawDisplayPrice !== undefined &&
-          effectiveFull !== null &&
-          effectiveFull > 0 &&
-          rawDisplayPrice > effectiveFull
-            ? rawDisplayPrice
-            : undefined;
 
         const resolvedPhoto =
           ov && ov.imageUrl !== undefined
@@ -1472,7 +1762,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
-          displayPrice: validDisplayPrice,
+          displayPrice: undefined,
           rawDisplayPrice,
           imageUrl: resolvedPhoto || undefined,
           available: ov ? ov.available : true,
@@ -1510,13 +1800,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ov.displayPrice !== undefined && Number.isFinite(ov.displayPrice) && ov.displayPrice > 0
             ? ov.displayPrice
             : undefined;
-        const validDisplayPrice =
-          rawDisplayPrice !== undefined &&
-          effectiveFull !== null &&
-          effectiveFull > 0 &&
-          rawDisplayPrice > effectiveFull
-            ? rawDisplayPrice
-            : undefined;
 
         if (ov.imageUrl) {
           photos[ov.itemId] = ov.imageUrl;
@@ -1536,7 +1819,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           f: effectiveFull,
           regularPrice,
           discountPrice,
-          displayPrice: validDisplayPrice,
+          displayPrice: undefined,
           rawDisplayPrice,
           imageUrl: ov.imageUrl || undefined,
           available: ov.available,
@@ -1603,6 +1886,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       subscriptionPlanTier?: SubscriptionPlanTier;
       subscriptionAllowedSlots?: number;
       freeTrialUsed?: boolean;
+      commissionRate?: number;
       built: {
         allMenu: LiveRestaurantFood[];
         menu: LiveRestaurantFood[];
@@ -1651,6 +1935,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov?.subscriptionPlanTier,
         subscriptionAllowedSlots: ov?.subscriptionAllowedSlots,
         freeTrialUsed: ov?.freeTrialUsed,
+        commissionRate: ov?.commissionRate,
         built,
       });
     }
@@ -1684,6 +1969,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: ov.subscriptionPlanTier,
         subscriptionAllowedSlots: ov.subscriptionAllowedSlots,
         freeTrialUsed: ov.freeTrialUsed,
+        commissionRate: ov.commissionRate,
         built,
       });
     }
@@ -1732,6 +2018,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         subscriptionPlanTier: entry.subscriptionPlanTier,
         subscriptionAllowedSlots: entry.subscriptionAllowedSlots,
         freeTrialUsed: entry.freeTrialUsed,
+        commissionRate: entry.commissionRate,
         ...entry.built,
       };
     });
@@ -1756,6 +2043,202 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       return foodItemByRestAndIdMap.get(`${restaurantId}|${itemId}`) || null;
     },
     [foodItemByRestAndIdMap]
+  );
+
+  // Merge built-in Bisleri 1L water bottle seed with centrally managed Firestore add-ons
+  const allFoodAddons = useMemo<LiveFoodAddon[]>(() => {
+    const merged: LiveFoodAddon[] = [];
+    const seenIds = new Set<string>();
+
+    const seedOv = foodAddonDocs[DEFAULT_BISLERI_ADDON_ID];
+    seenIds.add(DEFAULT_BISLERI_ADDON_ID);
+    if (!seedOv?.deleted) {
+      merged.push({
+        addonId: DEFAULT_BISLERI_ADDON_ID,
+        name: seedOv?.name || DEFAULT_FOOD_ADDON_SEED.name,
+        nameHi:
+          seedOv?.nameHi !== undefined ? seedOv.nameHi : DEFAULT_FOOD_ADDON_SEED.nameHi,
+        brand: seedOv?.brand || DEFAULT_FOOD_ADDON_SEED.brand,
+        size: seedOv?.size || DEFAULT_FOOD_ADDON_SEED.size,
+        category: seedOv?.category || DEFAULT_FOOD_ADDON_SEED.category,
+        price: seedOv ? seedOv.price : DEFAULT_FOOD_ADDON_SEED.price,
+        imageUrl:
+          seedOv && seedOv.imageUrl !== undefined && seedOv.imageUrl.trim()
+            ? seedOv.imageUrl.trim()
+            : DEFAULT_BISLERI_IMAGE_URL,
+        isActive: seedOv ? seedOv.isActive : DEFAULT_FOOD_ADDON_SEED.isActive,
+        stockQty:
+          seedOv?.stockQty !== undefined
+            ? seedOv.stockQty
+            : DEFAULT_FOOD_ADDON_SEED.stockQty,
+        allowAllRestaurants: seedOv
+          ? seedOv.allowAllRestaurants
+          : DEFAULT_FOOD_ADDON_SEED.allowAllRestaurants,
+        allowedRestaurantIds: seedOv ? seedOv.allowedRestaurantIds : [],
+        deleted: false,
+        isBuiltin: true,
+        sortOrder: seedOv?.sortOrder ?? DEFAULT_FOOD_ADDON_SEED.sortOrder,
+      });
+    }
+
+    for (const ov of Object.values(foodAddonDocs)) {
+      if (seenIds.has(ov.addonId) || ov.deleted) continue;
+      merged.push({
+        addonId: ov.addonId,
+        name: ov.name,
+        nameHi: ov.nameHi,
+        brand: ov.brand,
+        size: ov.size,
+        category: ov.category || 'Restaurant Add-on',
+        price: ov.price,
+        imageUrl: ov.imageUrl?.trim() || DEFAULT_BISLERI_IMAGE_URL,
+        isActive: ov.isActive,
+        stockQty: ov.stockQty ?? 100,
+        allowAllRestaurants: ov.allowAllRestaurants,
+        allowedRestaurantIds: ov.allowedRestaurantIds || [],
+        deleted: false,
+        isBuiltin: false,
+        sortOrder: ov.sortOrder ?? 100,
+      });
+    }
+
+    merged.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    return merged;
+  }, [foodAddonDocs]);
+
+  const allDeliveryAreas = useMemo<LiveDeliveryArea[]>(() => {
+    const merged: LiveDeliveryArea[] = [];
+    const seen = new Set<string>();
+
+    const nagriDoc = deliveryAreaDocs[DEFAULT_NAGRI_AREA_ID];
+    if (nagriDoc) {
+      seen.add(DEFAULT_NAGRI_AREA_ID);
+      if (!nagriDoc.deleted) {
+        merged.push({
+          areaId: nagriDoc.areaId,
+          name: nagriDoc.name,
+          distanceKm: nagriDoc.distanceKm,
+          deliveryCharge: nagriDoc.deliveryCharge,
+          status: nagriDoc.status,
+          rejectionReason: nagriDoc.rejectionReason,
+          isDefault: Boolean(nagriDoc.isDefault),
+          deleted: false,
+          isBuiltin: true,
+          createdAtMs: nagriDoc.createdAtMs ?? 0,
+          updatedAtMs: nagriDoc.updatedAtMs ?? 0,
+        });
+      }
+    } else if (!nagriOverrideExists) {
+      for (const seed of BUILTIN_DEFAULT_DELIVERY_AREAS) {
+        seen.add(seed.areaId);
+        merged.push(seed);
+      }
+    }
+
+    for (const d of Object.values(deliveryAreaDocs)) {
+      if (seen.has(d.areaId) || d.deleted) continue;
+      merged.push({
+        areaId: d.areaId,
+        name: d.name,
+        distanceKm: d.distanceKm,
+        deliveryCharge: d.deliveryCharge,
+        status: d.status,
+        rejectionReason: d.rejectionReason,
+        isDefault: Boolean(d.isDefault),
+        deleted: false,
+        isBuiltin: false,
+        createdAtMs: d.createdAtMs ?? 0,
+        updatedAtMs: d.updatedAtMs ?? 0,
+      });
+    }
+
+    merged.sort((a, b) => {
+      if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+      if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
+      return a.name.localeCompare(b.name);
+    });
+    return merged;
+  }, [deliveryAreaDocs, nagriOverrideExists]);
+
+  const activeDeliveryAreas = useMemo<LiveDeliveryArea[]>(
+    () => allDeliveryAreas.filter((a) => !a.deleted && a.status === 'active'),
+    [allDeliveryAreas]
+  );
+
+  const getDeliveryAreaById = useCallback(
+    (areaId: string): LiveDeliveryArea | null => {
+      const clean = areaId.trim();
+      if (!clean) return null;
+      return allDeliveryAreas.find((a) => a.areaId === clean && !a.deleted) || null;
+    },
+    [allDeliveryAreas]
+  );
+
+  const findActiveDeliveryAreaByName = useCallback(
+    (name: string): LiveDeliveryArea | null => {
+      const normalized = name.trim().toLowerCase();
+      if (!normalized) return null;
+      return (
+        activeDeliveryAreas.find(
+          (a) => a.name.trim().toLowerCase() === normalized || a.areaId.toLowerCase() === normalized
+        ) || null
+      );
+    },
+    [activeDeliveryAreas]
+  );
+
+  const getAddonStateForRestaurant = useCallback(
+    (restaurantId: string, addonId: string): RestaurantResolvedAddon | null => {
+      if (
+        !restaurantId ||
+        restaurantId === 'grocery' ||
+        restaurantId === 'loose_grocery' ||
+        restaurantId === 'custom'
+      ) {
+        return null;
+      }
+      const addon = allFoodAddons.find((a) => a.addonId === addonId && !a.deleted);
+      if (!addon) return null;
+      const stateKey = makeRestaurantAddonStateId(restaurantId, addonId);
+      const ov = restaurantAddonStateDocs[stateKey];
+      const defState = resolveDefaultRestaurantAddonState(restaurantId, addonId);
+      const restaurantAvailable = ov ? ov.available : defState.available;
+      const restaurantStockQty = ov ? ov.stockQty : defState.stockQty;
+      const isEligibleForRestaurant =
+        addon.allowAllRestaurants || addon.allowedRestaurantIds.includes(restaurantId);
+      const effectiveStockQty = Math.max(0, Math.min(addon.stockQty, restaurantStockQty));
+      const canOrderForRestaurant =
+        addon.isActive &&
+        !addon.deleted &&
+        isEligibleForRestaurant &&
+        restaurantAvailable &&
+        effectiveStockQty > 0;
+
+      return {
+        ...addon,
+        restaurantId,
+        restaurantAvailable,
+        restaurantStockQty,
+        effectiveStockQty,
+        isEligibleForRestaurant,
+        canOrderForRestaurant,
+      };
+    },
+    [allFoodAddons, restaurantAddonStateDocs]
+  );
+
+  const getAddonsForRestaurant = useCallback(
+    (restaurantId: string, onlyAvailable = true): RestaurantResolvedAddon[] => {
+      const list: RestaurantResolvedAddon[] = [];
+      for (const addon of allFoodAddons) {
+        const resolved = getAddonStateForRestaurant(restaurantId, addon.addonId);
+        if (!resolved) continue;
+        if (onlyAvailable && !resolved.canOrderForRestaurant) continue;
+        list.push(resolved);
+      }
+      return list;
+    },
+    [allFoodAddons, getAddonStateForRestaurant]
   );
 
   // Build unified category list for both Grocery and Restaurants (independent of clock ticks)
@@ -2294,6 +2777,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         : {}),
       ...(existingOv?.freeTrialUsed !== undefined
         ? { freeTrialUsed: existingOv.freeTrialUsed }
+        : {}),
+      ...(payload.commissionRate !== undefined
+        ? {
+            commissionRate: Math.max(
+              0,
+              Math.min(100, Math.round(Number(payload.commissionRate) * 100) / 100)
+            ),
+          }
+        : existingOv?.commissionRate !== undefined
+        ? { commissionRate: existingOv.commissionRate }
         : {}),
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
@@ -3227,6 +3720,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       .replace(/[^a-zA-Z0-9_.-]/g, '')
       .slice(0, 100);
 
+    const cleanPlatformCommission = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(
+          Number(payload.platformCommissionRate ?? storeSettings.platformCommissionRate ?? 10) * 100
+        ) / 100
+      )
+    );
+
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
         settingId: 'nagrimart',
@@ -3243,6 +3746,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         announcementHi: cleanAnnHi,
         cloudinaryCloudName: cleanCloudName,
         cloudinaryUploadPreset: cleanUploadPreset,
+        platformCommissionRate: cleanPlatformCommission,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });
@@ -3262,15 +3766,85 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
     const cleanId = sanitizeFirestoreId(orderId, 128);
     const docPath = `orders/${cleanId}`;
+    const currentUid = auth.currentUser?.uid || user.uid;
     let orderUserId: string | null = null;
     try {
-      const snap = await getDoc(doc(db, 'orders', cleanId));
-      if (snap.exists() && typeof snap.data()?.userId === 'string') {
-        orderUserId = snap.data().userId;
-      }
-      await updateDoc(doc(db, 'orders', cleanId), {
-        status,
-        updatedAt: serverTimestamp(),
+      await runTransaction(db, async (tx) => {
+        const orderRef = doc(db, 'orders', cleanId);
+        const orderSnap = await tx.get(orderRef);
+        if (!orderSnap.exists()) {
+          throw new Error('Order not found.');
+        }
+        const orderData = orderSnap.data();
+        if (typeof orderData.userId === 'string') {
+          orderUserId = orderData.userId;
+        }
+        const prevStatus = String(orderData.status || 'sent_to_whatsapp');
+        const alreadyRestored = Boolean(orderData.stockRestored);
+        const rawDeductions = Array.isArray(orderData.stockDeductions)
+          ? (orderData.stockDeductions as Array<{
+              collection?: string;
+              docId?: string;
+              qty?: number;
+            }>)
+          : [];
+
+        const shouldRestoreStock =
+          status === 'cancelled' &&
+          prevStatus !== 'cancelled' &&
+          !alreadyRestored &&
+          rawDeductions.length > 0;
+
+        const stockReads: Array<{
+          ref: ReturnType<typeof doc>;
+          nextQty: number;
+        }> = [];
+
+        if (shouldRestoreStock) {
+          for (const d of rawDeductions) {
+            const col = d.collection;
+            const dId = typeof d.docId === 'string' ? d.docId : '';
+            const addQty = Math.max(0, Math.round(Number(d.qty) || 0));
+            if (
+              !dId ||
+              addQty <= 0 ||
+              (col !== 'groceryProducts' &&
+                col !== 'looseGroceryProducts' &&
+                col !== 'restaurantFoods')
+            ) {
+              continue;
+            }
+            const itemRef = doc(db, col, dId);
+            const itemSnap = await tx.get(itemRef);
+            if (!itemSnap.exists()) continue;
+            const itemData = itemSnap.data();
+            if (typeof itemData.stockQty === 'number' && Number.isFinite(itemData.stockQty)) {
+              const nextQty = Math.min(100000, Math.max(0, Math.round(itemData.stockQty) + addQty));
+              stockReads.push({ ref: itemRef, nextQty });
+            }
+          }
+        }
+
+        if (shouldRestoreStock) {
+          for (const s of stockReads) {
+            tx.update(s.ref, {
+              stockQty: s.nextQty,
+              available: s.nextQty > 0,
+              updatedByUid: currentUid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          tx.update(orderRef, {
+            status,
+            stockRestored: true,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(orderRef, {
+            status,
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -3285,6 +3859,340 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       } catch {
         // Ignore if user deleted their recent order history or entry expired after 30 days
       }
+    }
+  };
+
+  const clearLegacyFoodDisplayPrices = async (): Promise<number> => {
+    requireSuperAdmin();
+    const docsWithDisplay = Object.values(foodDocs).filter(
+      (f) => f.displayPrice !== undefined && f.displayPrice > 0
+    );
+    if (docsWithDisplay.length === 0) return 0;
+
+    let cleared = 0;
+    const currentUid = auth.currentUser?.uid || user!.uid;
+    for (let i = 0; i < docsWithDisplay.length; i += 400) {
+      const chunk = docsWithDisplay.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        batch.update(doc(db, 'restaurantFoods', item.foodDocId), {
+          displayPrice: deleteField(),
+          updatedByUid: currentUid,
+          updatedAt: serverTimestamp(),
+        });
+        cleared += 1;
+      }
+      await batch.commit();
+    }
+    return cleared;
+  };
+
+  const upsertFoodAddon = async (payload: UpsertFoodAddonPayload): Promise<string> => {
+    requireSuperAdmin();
+    const cleanAddonId = payload.addonId
+      ? sanitizeFirestoreId(payload.addonId, 64)
+      : sanitizeFirestoreId(`addon_${payload.brand || 'water'}_${Date.now()}`, 64);
+    const existingOv = foodAddonDocs[cleanAddonId];
+    const isSeed = cleanAddonId === DEFAULT_BISLERI_ADDON_ID;
+    const docPath = `foodAddons/${cleanAddonId}`;
+
+    const cleanName = payload.name.trim().slice(0, 120) || 'Packaged Drinking Water';
+    const cleanNameHi = (payload.nameHi || '').trim().slice(0, 120);
+    const cleanBrand = payload.brand.trim().slice(0, 80) || 'Bisleri';
+    const cleanSize = payload.size.trim().slice(0, 40) || '1 Litre';
+    const cleanCategory = (payload.category || 'Restaurant Add-on').trim().slice(0, 80);
+    const cleanPrice = Math.max(0, Math.min(10000, Math.round(Number(payload.price) * 100) / 100));
+    const cleanStockQty =
+      payload.stockQty !== undefined && Number.isFinite(payload.stockQty)
+        ? Math.max(0, Math.min(100000, Math.round(payload.stockQty)))
+        : existingOv?.stockQty ?? (isSeed ? DEFAULT_FOOD_ADDON_SEED.stockQty : 100);
+    const cleanAllowedIds = Array.from(
+      new Set(
+        (payload.allowedRestaurantIds || [])
+          .map((id) => sanitizeFirestoreId(id, 64))
+          .filter(Boolean)
+      )
+    ).slice(0, 100);
+
+    const record: Record<string, unknown> = {
+      addonId: cleanAddonId,
+      name: cleanName,
+      ...(cleanNameHi ? { nameHi: cleanNameHi } : {}),
+      brand: cleanBrand,
+      size: cleanSize,
+      category: cleanCategory,
+      price: cleanPrice,
+      isActive: Boolean(payload.isActive),
+      stockQty: cleanStockQty,
+      allowAllRestaurants: Boolean(payload.allowAllRestaurants),
+      allowedRestaurantIds: cleanAllowedIds,
+      deleted: false,
+      sortOrder: Math.max(
+        0,
+        Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? (isSeed ? 1 : 20)))
+      ),
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (payload.hasExplicitImageUrl) {
+      const trimmedImg = (payload.imageUrl || '').trim().slice(0, 1000);
+      if (trimmedImg) {
+        record.imageUrl = trimmedImg;
+      } else if (isSeed) {
+        record.imageUrl = DEFAULT_BISLERI_IMAGE_URL;
+      }
+    } else if (existingOv?.imageUrl) {
+      record.imageUrl = existingOv.imageUrl;
+    } else if (isSeed) {
+      record.imageUrl = DEFAULT_BISLERI_IMAGE_URL;
+    }
+
+    try {
+      await setDoc(doc(db, 'foodAddons', cleanAddonId), record);
+      return cleanAddonId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const deleteFoodAddon = async (addonId: string, isBuiltin: boolean) => {
+    requireSuperAdmin();
+    const cleanAddonId = sanitizeFirestoreId(addonId, 64);
+    const docPath = `foodAddons/${cleanAddonId}`;
+    const existing = allFoodAddons.find((a) => a.addonId === cleanAddonId);
+    try {
+      if (!isBuiltin) {
+        await deleteDoc(doc(db, 'foodAddons', cleanAddonId));
+      } else {
+        await setDoc(doc(db, 'foodAddons', cleanAddonId), {
+          addonId: cleanAddonId,
+          name: (existing?.name || DEFAULT_FOOD_ADDON_SEED.name).slice(0, 120),
+          brand: (existing?.brand || DEFAULT_FOOD_ADDON_SEED.brand).slice(0, 80),
+          size: (existing?.size || DEFAULT_FOOD_ADDON_SEED.size).slice(0, 40),
+          category: (existing?.category || DEFAULT_FOOD_ADDON_SEED.category).slice(0, 80),
+          price: existing?.price ?? DEFAULT_FOOD_ADDON_SEED.price,
+          imageUrl: existing?.imageUrl || DEFAULT_BISLERI_IMAGE_URL,
+          isActive: false,
+          stockQty: 0,
+          allowAllRestaurants: existing?.allowAllRestaurants ?? true,
+          allowedRestaurantIds: existing?.allowedRestaurantIds || [],
+          deleted: true,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  const setRestaurantAddonAvailability = async (
+    restaurantId: string,
+    addonId: string,
+    available: boolean,
+    stockQty?: number
+  ) => {
+    if (!user) throw new Error('Unauthorized: Sign-in required.');
+    const cleanRestId = sanitizeFirestoreId(restaurantId, 64);
+    const cleanAddonId = sanitizeFirestoreId(addonId, 64);
+    requireRestaurantManageAccess(cleanRestId);
+
+    const stateId = makeRestaurantAddonStateId(cleanRestId, cleanAddonId);
+    const docPath = `restaurantAddonStates/${stateId}`;
+    const existingOv = restaurantAddonStateDocs[stateId];
+    const resolved = getAddonStateForRestaurant(cleanRestId, cleanAddonId);
+    const nextQty =
+      stockQty !== undefined && Number.isFinite(stockQty)
+        ? Math.max(0, Math.min(100000, Math.round(stockQty)))
+        : available && (existingOv?.stockQty ?? resolved?.restaurantStockQty ?? 0) <= 0
+        ? 50
+        : existingOv?.stockQty ?? resolved?.restaurantStockQty ?? (available ? 50 : 0);
+
+    const updatedByRole = isSuperAdmin ? 'super_admin' : 'restaurant_owner';
+
+    try {
+      if (existingOv) {
+        await updateDoc(doc(db, 'restaurantAddonStates', stateId), {
+          available: Boolean(available),
+          stockQty: nextQty,
+          updatedByRole,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'restaurantAddonStates', stateId), {
+          stateId,
+          restaurantId: cleanRestId,
+          addonId: cleanAddonId,
+          available: Boolean(available),
+          stockQty: nextQty,
+          updatedByRole,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const upsertDeliveryArea = async (payload: UpsertDeliveryAreaPayload): Promise<string> => {
+    requireSuperAdmin();
+    const cleanName = payload.name.trim().slice(0, 100);
+    if (!cleanName) {
+      throw new Error('Village / Area name is required.');
+    }
+    const rawDist = Number(payload.distanceKm);
+    if (!Number.isFinite(rawDist) || rawDist <= 0 || rawDist > 100) {
+      throw new Error('Distance must be greater than 0 and up to 100 km.');
+    }
+    const cleanDist = Math.round(rawDist * 100) / 100;
+    const rawCharge = Number(payload.deliveryCharge);
+    if (!Number.isFinite(rawCharge) || rawCharge < 0 || rawCharge > 10000) {
+      throw new Error('Delivery charge must be between ₹0 and ₹10,000.');
+    }
+    const cleanCharge = Math.round(rawCharge * 100) / 100;
+    const cleanStatus: DeliveryAreaStatus =
+      payload.status === 'active' ||
+      payload.status === 'inactive' ||
+      payload.status === 'pending' ||
+      payload.status === 'rejected'
+        ? payload.status
+        : 'pending';
+    const cleanRejection =
+      cleanStatus === 'rejected' && payload.rejectionReason
+        ? payload.rejectionReason.trim().slice(0, 240)
+        : '';
+
+    let areaId = payload.areaId ? sanitizeFirestoreId(payload.areaId, 64) : '';
+    const isEditing = Boolean(areaId && (deliveryAreaDocs[areaId] || areaId === DEFAULT_NAGRI_AREA_ID));
+    if (!areaId) {
+      const baseSlug = slugifyDeliveryAreaId(cleanName);
+      areaId = deliveryAreaDocs[baseSlug]
+        ? sanitizeFirestoreId(`${baseSlug}_${Date.now().toString(36)}`, 64)
+        : baseSlug;
+    }
+
+    const docPath = `deliveryAreas/${areaId}`;
+    const existingSnap = await getDoc(doc(db, 'deliveryAreas', areaId));
+    const existingData = existingSnap.exists() ? existingSnap.data() : null;
+
+    const record: Record<string, unknown> = {
+      areaId,
+      name: cleanName,
+      distanceKm: cleanDist,
+      deliveryCharge: cleanCharge,
+      status: cleanStatus,
+      isDefault:
+        payload.isDefault !== undefined
+          ? Boolean(payload.isDefault)
+          : areaId === DEFAULT_NAGRI_AREA_ID,
+      deleted: false,
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanRejection) {
+      record.rejectionReason = cleanRejection;
+    }
+    if (existingData?.createdByUid) {
+      record.createdByUid = existingData.createdByUid;
+    } else {
+      record.createdByUid = user!.uid;
+    }
+    if (existingData?.createdAt) {
+      record.createdAt = existingData.createdAt;
+    } else {
+      record.createdAt = serverTimestamp();
+    }
+
+    try {
+      await setDoc(doc(db, 'deliveryAreas', areaId), record);
+      return areaId;
+    } catch (err) {
+      handleFirestoreError(err, isEditing ? OperationType.UPDATE : OperationType.CREATE, docPath);
+    }
+  };
+
+  const setDeliveryAreaStatus = async (
+    areaId: string,
+    status: DeliveryAreaStatus,
+    rejectionReason?: string
+  ): Promise<void> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(areaId, 64);
+    const existing = allDeliveryAreas.find((a) => a.areaId === cleanId);
+    if (!existing) {
+      throw new Error('Delivery area not found.');
+    }
+    await upsertDeliveryArea({
+      areaId: cleanId,
+      name: existing.name,
+      distanceKm: existing.distanceKm,
+      deliveryCharge: existing.deliveryCharge,
+      status,
+      rejectionReason: status === 'rejected' ? rejectionReason : undefined,
+      isDefault: existing.isDefault,
+    });
+  };
+
+  const deleteDeliveryArea = async (areaId: string): Promise<void> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(areaId, 64);
+    const docPath = `deliveryAreas/${cleanId}`;
+    const isNagriBuiltin = cleanId === DEFAULT_NAGRI_AREA_ID;
+    try {
+      if (isNagriBuiltin) {
+        const existingSnap = await getDoc(doc(db, 'deliveryAreas', cleanId));
+        const existingData = existingSnap.exists() ? existingSnap.data() : null;
+        await setDoc(doc(db, 'deliveryAreas', cleanId), {
+          areaId: cleanId,
+          name: String(existingData?.name || 'Nagri').slice(0, 100),
+          distanceKm:
+            typeof existingData?.distanceKm === 'number' && existingData.distanceKm > 0
+              ? existingData.distanceKm
+              : 1,
+          deliveryCharge:
+            typeof existingData?.deliveryCharge === 'number' && existingData.deliveryCharge >= 0
+              ? existingData.deliveryCharge
+              : 20,
+          status: 'inactive',
+          isDefault: true,
+          deleted: true,
+          createdByUid: existingData?.createdByUid || user!.uid,
+          createdAt: existingData?.createdAt || serverTimestamp(),
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(doc(db, 'deliveryAreas', cleanId));
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  const seedDefaultDeliveryArea = async (): Promise<void> => {
+    requireSuperAdmin();
+    const nagriRef = doc(db, 'deliveryAreas', DEFAULT_NAGRI_AREA_ID);
+    const existingSnap = await getDoc(nagriRef);
+    if (existingSnap.exists()) return;
+    try {
+      await setDoc(nagriRef, {
+        areaId: DEFAULT_NAGRI_AREA_ID,
+        name: 'Nagri',
+        distanceKm: 1,
+        deliveryCharge: 20,
+        status: 'active',
+        isDefault: true,
+        deleted: false,
+        createdByUid: user!.uid,
+        createdAt: serverTimestamp(),
+        updatedByUid: user!.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `deliveryAreas/${DEFAULT_NAGRI_AREA_ID}`);
     }
   };
 
@@ -3307,10 +4215,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteRestaurantFood,
     setFoodVegClassification,
     runBatchFoodVegClassificationAI,
+    upsertFoodAddon,
+    deleteFoodAddon,
+    setRestaurantAddonAvailability,
     upsertCategory,
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
+    clearLegacyFoodDisplayPrices,
+    upsertDeliveryArea,
+    setDeliveryAreaStatus,
+    deleteDeliveryArea,
+    seedDefaultDeliveryArea,
   });
   actionsRef.current = {
     updateGroceryProduct,
@@ -3331,10 +4247,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteRestaurantFood,
     setFoodVegClassification,
     runBatchFoodVegClassificationAI,
+    upsertFoodAddon,
+    deleteFoodAddon,
+    setRestaurantAddonAvailability,
     upsertCategory,
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
+    clearLegacyFoodDisplayPrices,
+    upsertDeliveryArea,
+    setDeliveryAreaStatus,
+    deleteDeliveryArea,
+    seedDefaultDeliveryArea,
   };
 
   const stableActions = useMemo(
@@ -3375,6 +4299,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.setFoodVegClassification(...args)) as StoreConfigContextValue['setFoodVegClassification'],
       runBatchFoodVegClassificationAI: ((...args) =>
         actionsRef.current.runBatchFoodVegClassificationAI(...args)) as StoreConfigContextValue['runBatchFoodVegClassificationAI'],
+      upsertFoodAddon: ((...args) =>
+        actionsRef.current.upsertFoodAddon(...args)) as StoreConfigContextValue['upsertFoodAddon'],
+      deleteFoodAddon: ((...args) =>
+        actionsRef.current.deleteFoodAddon(...args)) as StoreConfigContextValue['deleteFoodAddon'],
+      setRestaurantAddonAvailability: ((...args) =>
+        actionsRef.current.setRestaurantAddonAvailability(...args)) as StoreConfigContextValue['setRestaurantAddonAvailability'],
       upsertCategory: ((...args) =>
         actionsRef.current.upsertCategory(...args)) as StoreConfigContextValue['upsertCategory'],
       deleteCategory: ((...args) =>
@@ -3383,6 +4313,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.updateStoreSettings(...args)) as StoreConfigContextValue['updateStoreSettings'],
       updateOrderStatus: ((...args) =>
         actionsRef.current.updateOrderStatus(...args)) as StoreConfigContextValue['updateOrderStatus'],
+      clearLegacyFoodDisplayPrices: ((...args) =>
+        actionsRef.current.clearLegacyFoodDisplayPrices(...args)) as StoreConfigContextValue['clearLegacyFoodDisplayPrices'],
+      upsertDeliveryArea: ((...args) =>
+        actionsRef.current.upsertDeliveryArea(...args)) as StoreConfigContextValue['upsertDeliveryArea'],
+      setDeliveryAreaStatus: ((...args) =>
+        actionsRef.current.setDeliveryAreaStatus(...args)) as StoreConfigContextValue['setDeliveryAreaStatus'],
+      deleteDeliveryArea: ((...args) =>
+        actionsRef.current.deleteDeliveryArea(...args)) as StoreConfigContextValue['deleteDeliveryArea'],
+      seedDefaultDeliveryArea: ((...args) =>
+        actionsRef.current.seedDefaultDeliveryArea(...args)) as StoreConfigContextValue['seedDefaultDeliveryArea'],
     }),
     []
   );
@@ -3400,11 +4340,20 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       liveRestaurants,
       allCategories,
       groceryCategories,
+      allFoodAddons,
+      restaurantAddonStates: restaurantAddonStateDocs,
+      allDeliveryAreas,
+      activeDeliveryAreas,
+      deliveryAreasLoading,
       storeSettings,
       catalogLoading,
       getGroceryItemState,
       getLooseGroceryItemState,
       getFoodItemState,
+      getAddonsForRestaurant,
+      getAddonStateForRestaurant,
+      getDeliveryAreaById,
+      findActiveDeliveryAreaByName,
       ...stableActions,
     }),
     [
@@ -3419,11 +4368,20 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       liveRestaurants,
       allCategories,
       groceryCategories,
+      allFoodAddons,
+      restaurantAddonStateDocs,
+      allDeliveryAreas,
+      activeDeliveryAreas,
+      deliveryAreasLoading,
       storeSettings,
       catalogLoading,
       getGroceryItemState,
       getLooseGroceryItemState,
       getFoodItemState,
+      getAddonsForRestaurant,
+      getAddonStateForRestaurant,
+      getDeliveryAreaById,
+      findActiveDeliveryAreaByName,
       stableActions,
     ]
   );

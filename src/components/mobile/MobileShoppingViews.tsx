@@ -28,8 +28,9 @@ import type {
   StoreSettingsState,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
-import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
+import type { EvaluatedSmartCombo } from '../../data/smartComboData';
 import { FoodDietBadgeOverlay } from '../FoodDietBadgeOverlay';
+import { SmartComboCard } from '../SmartComboCard';
 import groceryCartImg from '../../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import heroFoodImg from '../../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 
@@ -146,6 +147,7 @@ interface MobileProductCardProps {
   isShopClosed?: boolean;
   isWishlisted: boolean;
   isSponsored?: boolean;
+  offerBadge?: string;
   halfQty: number;
   fullQty: number;
   stockNote?: string;
@@ -171,6 +173,7 @@ export const MobileProductCard = React.memo(function MobileProductCard({
   isShopClosed = false,
   isWishlisted,
   isSponsored = false,
+  offerBadge,
   halfQty,
   fullQty,
   stockNote,
@@ -187,10 +190,6 @@ export const MobileProductCard = React.memo(function MobileProductCard({
   const regularPrice = 'regularPrice' in item ? item.regularPrice : Number(item.f ?? 0);
   const discountPrice = 'discountPrice' in item ? item.discountPrice : undefined;
   const hasDiscount = discountPrice !== undefined && discountPrice < regularPrice;
-  const rawDisplayPrice =
-    shopId !== 'grocery' && 'displayPrice' in item ? item.displayPrice : undefined;
-  const displayMetrics =
-    shopId !== 'grocery' ? getDisplayPriceMetrics(rawDisplayPrice, item.f) : null;
   const vegClassification =
     shopId !== 'grocery' && 'vegClassification' in item ? item.vegClassification : undefined;
 
@@ -238,12 +237,16 @@ export const MobileProductCard = React.memo(function MobileProductCard({
               )}
             </button>
 
-            {/* Sponsored Label */}
-            {isSponsored && (
+            {/* Sponsored / Offer Label */}
+            {offerBadge ? (
+              <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
+                {offerBadge}
+              </span>
+            ) : isSponsored ? (
               <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-[#092558] dark:bg-[#1B3261] border border-white/15 dark:border-[#D4A44A]/40 text-[#FFBF24] text-[9px] font-extrabold uppercase tracking-wide shadow-sm">
                 {lang === 'hi' ? 'प्रायोजित' : 'Sponsored'}
               </span>
-            )}
+            ) : null}
 
             {/* Wishlist Heart Button */}
             <button
@@ -312,33 +315,9 @@ export const MobileProductCard = React.memo(function MobileProductCard({
         <div className="space-y-0.5 tabular-nums">
           <div className="flex items-baseline gap-1.5 flex-wrap">
             {item.h ? (
-              <>
-                <span className="text-[13px] font-extrabold text-[#092558] dark:text-white">
-                  ₹{item.h} / ₹{item.f ?? '--'}
-                </span>
-                {displayMetrics && (
-                  <>
-                    <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
-                      ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
-                      {displayMetrics.discountPercent}% OFF
-                    </span>
-                  </>
-                )}
-              </>
-            ) : displayMetrics ? (
-              <>
-                <span className="text-sm font-extrabold text-[#092558] dark:text-white">
-                  ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
-                </span>
-                <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
-                  ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[9px] font-extrabold leading-none">
-                  {displayMetrics.discountPercent}% OFF
-                </span>
-              </>
+              <span className="text-[13px] font-extrabold text-[#092558] dark:text-white">
+                ₹{item.h} / ₹{item.f ?? '--'}
+              </span>
             ) : hasDiscount ? (
               <>
                 <span className="text-sm font-extrabold text-[#092558] dark:text-white">
@@ -354,13 +333,6 @@ export const MobileProductCard = React.memo(function MobileProductCard({
               </span>
             )}
           </div>
-          {displayMetrics && (
-            <div className="text-[10.5px] font-bold text-[#15803D] dark:text-[#22C55E]">
-              {lang === 'hi'
-                ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
-                : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
-            </div>
-          )}
         </div>
 
         {!isAvailable ? (
@@ -859,6 +831,7 @@ export const OffersPageView = React.memo(function OffersPageView({
   lang,
   storeSettings,
   activePromotionalOffers = [],
+  smartCombos = [],
   discountedEntries,
   wishlistSet,
   cart,
@@ -869,6 +842,8 @@ export const OffersPageView = React.memo(function OffersPageView({
   onOpenPreview,
   onAdd,
   onChangeQty,
+  onAddCombo,
+  onChangeComboQty,
   onApplyPromotionalOffer,
   onBrowseGrocery,
   onBrowseRestaurants,
@@ -876,6 +851,7 @@ export const OffersPageView = React.memo(function OffersPageView({
   lang: LangCode;
   storeSettings: StoreSettingsState;
   activePromotionalOffers?: PromotionalOffer[];
+  smartCombos?: EvaluatedSmartCombo[];
   discountedEntries: Array<{
     shopId: string;
     shopName: string;
@@ -884,6 +860,7 @@ export const OffersPageView = React.memo(function OffersPageView({
     item: GroceryCatalogItem | LiveRestaurantFood;
     displayName: string;
     photo?: string;
+    offerBadge?: string;
   }>;
   wishlistSet: Set<string>;
   cart: Record<string, number>;
@@ -898,6 +875,8 @@ export const OffersPageView = React.memo(function OffersPageView({
   ) => void;
   onAdd: (shopItem: string, size: 'Half' | 'Full') => void;
   onChangeQty: (cartKey: string, delta: number) => void;
+  onAddCombo?: (comboId: string) => void;
+  onChangeComboQty?: (comboId: string, delta: number) => void;
   onApplyPromotionalOffer?: (offer: PromotionalOffer) => void;
   onBrowseGrocery: () => void;
   onBrowseRestaurants: () => void;
@@ -1055,13 +1034,39 @@ export const OffersPageView = React.memo(function OffersPageView({
         </div>
       )}
 
-      {discountedEntries.length === 0 && activePromotionalOffers.length === 0 ? (
+      {/* Active Smart Combos inside Offers */}
+      {smartCombos.length > 0 && onAddCombo && onChangeComboQty && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[#FF8500] shrink-0" />
+            <h2 className="font-display font-extrabold text-lg sm:text-xl text-[#092558] dark:text-white">
+              {lang === 'hi' ? 'स्मार्ट कॉम्बो डील्स' : 'Smart Combos'}
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            {smartCombos.map((evalCombo) => (
+              <SmartComboCard
+                key={evalCombo.combo.comboId}
+                lang={lang}
+                evaluated={evalCombo}
+                cartQty={cart[`combo|${evalCombo.combo.comboId}|Full`] || 0}
+                onAdd={(comboId) => onAddCombo(comboId)}
+                onChangeQty={(comboId, delta) => onChangeComboQty(comboId, delta)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {discountedEntries.length === 0 &&
+      activePromotionalOffers.length === 0 &&
+      smartCombos.length === 0 ? (
         <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-3">
           <Tag className="w-8 h-8 text-[#FFBF24] mx-auto" />
           <div className="font-display font-bold text-base text-[#092558] dark:text-white">
             {lang === 'hi'
-              ? 'अभी कोई आइटम छूट पर नहीं है'
-              : 'No discounted items active right now'}
+              ? 'अभी कोई सक्रिय ऑफ़र उपलब्ध नहीं है'
+              : 'No active offers right now'}
           </div>
           <p className="text-xs text-[#64748B] dark:text-slate-400 max-w-sm mx-auto">
             {lang === 'hi'
@@ -1086,39 +1091,45 @@ export const OffersPageView = React.memo(function OffersPageView({
           </div>
         </div>
       ) : discountedEntries.length > 0 ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-          {discountedEntries.map((entry) => {
-            const pKey = `${entry.shopId}:${entry.item.id}`;
-            const photo = localPhotos[pKey] || entry.photo;
-            const itemKey = `${entry.shopId}|${entry.item.id}`;
-            const imgKey = `offer_${pKey}`;
-            return (
-              <MobileProductCard
-                key={pKey}
-                lang={lang}
-                shopId={entry.shopId}
-                item={entry.item}
-                displayName={entry.displayName}
-                photo={photo}
-                isBrokenImage={Boolean(brokenImages[imgKey])}
-                isAvailable={entry.isAvailable}
-                isShopClosed={entry.isShopClosed}
-                isWishlisted={wishlistSet.has(makeWishlistKey(entry.shopId, entry.item.id))}
-                halfQty={cart[`${itemKey}|Half`] || 0}
-                fullQty={cart[`${itemKey}|Full`] || 0}
-                stockNote={'stockNote' in entry.item ? entry.item.stockNote : entry.shopName}
-                halfLabel={lang === 'hi' ? 'हाफ' : 'Half'}
-                fullLabel={lang === 'hi' ? 'फुल' : 'Full'}
-                priceTbdLabel={lang === 'hi' ? 'कीमत बाद में तय होगी' : 'Price TBD'}
-                addLabel={lang === 'hi' ? 'जोड़ें +' : 'Add +'}
-                onImageClick={() => onOpenPreview(entry.shopId, entry.item, photo)}
-                onImageError={() => onImageError(imgKey)}
-                onToggleWishlist={() => onToggleWishlist(entry.shopId, entry.item.id)}
-                onAdd={(size) => onAdd(itemKey, size)}
-                onChangeQty={(size, delta) => onChangeQty(`${itemKey}|${size}`, delta)}
-              />
-            );
-          })}
+        <div className="space-y-2.5">
+          <h2 className="font-display font-extrabold text-base sm:text-lg text-[#092558] dark:text-white">
+            {lang === 'hi' ? 'ऑफ़र में शामिल आइटम' : 'Products on Offer'}
+          </h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {discountedEntries.map((entry) => {
+              const pKey = `${entry.shopId}:${entry.item.id}`;
+              const photo = localPhotos[pKey] || entry.photo;
+              const itemKey = `${entry.shopId}|${entry.item.id}`;
+              const imgKey = `offer_${pKey}`;
+              return (
+                <MobileProductCard
+                  key={pKey}
+                  lang={lang}
+                  shopId={entry.shopId}
+                  item={entry.item}
+                  displayName={entry.displayName}
+                  photo={photo}
+                  isBrokenImage={Boolean(brokenImages[imgKey])}
+                  isAvailable={entry.isAvailable}
+                  isShopClosed={entry.isShopClosed}
+                  isWishlisted={wishlistSet.has(makeWishlistKey(entry.shopId, entry.item.id))}
+                  offerBadge={entry.offerBadge}
+                  halfQty={cart[`${itemKey}|Half`] || 0}
+                  fullQty={cart[`${itemKey}|Full`] || 0}
+                  stockNote={'stockNote' in entry.item ? entry.item.stockNote : entry.shopName}
+                  halfLabel={lang === 'hi' ? 'हाफ' : 'Half'}
+                  fullLabel={lang === 'hi' ? 'फुल' : 'Full'}
+                  priceTbdLabel={lang === 'hi' ? 'कीमत बाद में तय होगी' : 'Price TBD'}
+                  addLabel={lang === 'hi' ? 'जोड़ें +' : 'Add +'}
+                  onImageClick={() => onOpenPreview(entry.shopId, entry.item, photo)}
+                  onImageError={() => onImageError(imgKey)}
+                  onToggleWishlist={() => onToggleWishlist(entry.shopId, entry.item.id)}
+                  onAdd={(size) => onAdd(itemKey, size)}
+                  onChangeQty={(size, delta) => onChangeQty(`${itemKey}|${size}`, delta)}
+                />
+              );
+            })}
+          </div>
         </div>
       ) : null}
     </div>

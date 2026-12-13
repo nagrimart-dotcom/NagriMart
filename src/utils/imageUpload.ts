@@ -4,7 +4,9 @@ export type StorageFolder =
   | 'restaurants'
   | 'foods'
   | 'categories'
-  | 'offers';
+  | 'offers'
+  | 'smart_combos'
+  | 'addons';
 
 export interface CloudinaryConfig {
   cloudName?: string;
