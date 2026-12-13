@@ -67,9 +67,6 @@ import {
   parseAddonIdFromCartItemId,
 } from '../data/foodAddonsData';
 import {
-  DELIVERY_UNAVAILABLE_MESSAGE_EN,
-} from '../data/deliveryAreasData';
-import {
   resolveRestaurantScheduleStatus,
   RestaurantScheduleResolution,
 } from '../utils/businessHours';
@@ -219,9 +216,6 @@ export function Storefront({
     allRestaurants,
     groceryCategories,
     allCategories,
-    activeDeliveryAreas,
-    deliveryAreasLoading,
-    findActiveDeliveryAreaByName,
     storeSettings,
     getGroceryItemState,
     getLooseGroceryItemState,
@@ -271,8 +265,7 @@ export function Storefront({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerStreet, setCustomerStreet] = useState('');
   const [customerLocality, setCustomerLocality] = useState('');
-  const [selectedDeliveryAreaId, setSelectedDeliveryAreaId] = useState('');
-  const [areaTouched, setAreaTouched] = useState(false);
+  const [shareAccountLocation, setShareAccountLocation] = useState(true);
   const [saveDetailsToAccount, setSaveDetailsToAccount] = useState(true);
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
@@ -343,28 +336,6 @@ export function Storefront({
       setCustomerLocality((prev) => prev || profile.locality || '');
     }
   }, [profile]);
-
-  useEffect(() => {
-    if (areaTouched || deliveryAreasLoading) return;
-    const savedLoc = (profile?.locality || '').trim();
-    if (!savedLoc) return;
-    const matched = findActiveDeliveryAreaByName(savedLoc);
-    if (matched) {
-      setSelectedDeliveryAreaId(matched.areaId);
-      setCustomerLocality(matched.name);
-    } else {
-      setSelectedDeliveryAreaId('__unavailable__');
-    }
-  }, [areaTouched, deliveryAreasLoading, findActiveDeliveryAreaByName, profile?.locality]);
-
-  const selectedActiveArea = useMemo(
-    () => activeDeliveryAreas.find((a) => a.areaId === selectedDeliveryAreaId) || null,
-    [activeDeliveryAreas, selectedDeliveryAreaId]
-  );
-
-  const isAreaUnavailable =
-    selectedDeliveryAreaId === '__unavailable__' ||
-    (Boolean(selectedDeliveryAreaId) && !deliveryAreasLoading && !selectedActiveArea);
 
   const t = useCallback((key: keyof typeof STR.en): string => {
     return (STR[lang]?.[key] ?? STR.en[key] ?? key) as string;
@@ -972,8 +943,7 @@ export function Storefront({
       hasItems: n > 0,
       hasGrocery,
       hasRestaurant,
-      locality: selectedActiveArea?.name || '',
-      selectedArea: selectedActiveArea,
+      locality: customerLocality || profile?.locality || '',
       settings: storeSettings,
     });
     const total = Math.max(
@@ -990,7 +960,7 @@ export function Storefront({
       hasRestaurant,
       deliverySummary,
     };
-  }, [cart, cartItemInfoMap, selectedActiveArea, storeSettings, offerEvaluation]);
+  }, [cart, cartItemInfoMap, customerLocality, profile?.locality, storeSettings, offerEvaluation]);
 
   const unavailableCartKeys = useMemo(() => {
     return Object.keys(cart).filter((k) => {
@@ -1106,98 +1076,81 @@ export function Storefront({
     prevCartCountRef.current = totals.n;
   }, [totals.n]);
 
-  const buildWhatsAppPayload = useCallback(
-    (overrides?: {
-      deliveryCharge?: number;
-      payableTotal?: number;
-      deliveryAreaName?: string;
-      deliveryDistanceKm?: number;
-    }) => {
-      const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
-      const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
-      const areaName = overrides?.deliveryAreaName ?? selectedActiveArea?.name ?? '';
-      const areaDistance = overrides?.deliveryDistanceKm ?? selectedActiveArea?.distanceKm;
-      const trimmedStreet = customerStreet.trim();
-      const combinedLocation = trimmedStreet
-        ? areaName && !trimmedStreet.toLowerCase().includes(areaName.toLowerCase())
-          ? formatLocation(trimmedStreet, areaName)
-          : trimmedStreet
-        : areaName || formatLocation('', '', profile?.address);
+  const buildWhatsAppPayload = useCallback(() => {
+    const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
+    const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
+    const combinedLocation = shareAccountLocation
+      ? formatLocation(customerStreet, customerLocality, profile?.address)
+      : '';
 
-      const orderItems: WhatsAppOrderItemInput[] = [];
-      for (const [sid, keys] of Object.entries(groupedCart)) {
-        const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
-        keys.forEach((k) => {
-          const qty = cart[k];
-          if (!qty || qty <= 0) return;
-          const info = cartItemInfoMap.get(k) || getItemInfo(k);
-          orderItems.push({
-            shopId: sid,
-            shopName: sh.name,
-            name: info.name,
-            category: info.category,
-            qty,
-            sellingPrice: info.price,
-            originalPrice: info.originalPrice,
-            custom: info.custom,
-          });
+    const orderItems: WhatsAppOrderItemInput[] = [];
+    for (const [sid, keys] of Object.entries(groupedCart)) {
+      const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
+      keys.forEach((k) => {
+        const qty = cart[k];
+        if (!qty || qty <= 0) return;
+        const info = cartItemInfoMap.get(k) || getItemInfo(k);
+        orderItems.push({
+          shopId: sid,
+          shopName: sh.name,
+          name: info.name,
+          category: info.category,
+          qty,
+          sellingPrice: info.price,
+          originalPrice: info.originalPrice,
+          custom: info.custom,
         });
-      }
-
-      const offerLabel =
-        totals.discount > 0 && appliedOffer
-          ? appliedOffer.couponCode || appliedOffer.title
-          : undefined;
-
-      const finalDeliveryCharge = overrides?.deliveryCharge ?? totals.delivery;
-      const finalPayableTotal = overrides?.payableTotal ?? totals.total;
-
-      const { message: msg, summary, hasCustom } = buildWhatsAppOrderMessage({
-        customerName: trimmedName,
-        customerPhone: trimmedPhone,
-        customerLocation: combinedLocation,
-        deliveryAreaName: areaName || undefined,
-        deliveryDistanceKm: areaDistance,
-        items: orderItems,
-        offerLabel,
-        offerDiscount: totals.discount,
-        deliveryCharge: finalDeliveryCharge,
-        payableTotal: finalPayableTotal,
-        orderDate: new Date(),
-        deliveryOtp,
-        lang,
       });
+    }
 
-      return {
-        url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
-        msg,
-        summary,
-        hasCustom,
-        trimmedName,
-        trimmedPhone,
-        combinedLocation,
-      };
-    },
-    [
-      appliedOffer,
-      cart,
-      cartItemInfoMap,
-      customerName,
-      customerPhone,
-      customerStreet,
+    const offerLabel =
+      totals.discount > 0 && appliedOffer
+        ? appliedOffer.couponCode || appliedOffer.title
+        : undefined;
+
+    const { message: msg, summary, hasCustom } = buildWhatsAppOrderMessage({
+      customerName: trimmedName,
+      customerPhone: trimmedPhone,
+      customerLocation: combinedLocation,
+      items: orderItems,
+      offerLabel,
+      offerDiscount: totals.discount,
+      deliveryCharge: totals.delivery,
+      payableTotal: totals.total,
+      orderDate: new Date(),
       deliveryOtp,
-      getItemInfo,
-      groupedCart,
       lang,
-      liveShops,
-      profile?.address,
-      profile?.displayName,
-      profile?.phone,
-      selectedActiveArea,
-      storeSettings.whatsappNumber,
-      totals,
-    ]
-  );
+    });
+
+    return {
+      url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
+      msg,
+      summary,
+      hasCustom,
+      trimmedName,
+      trimmedPhone,
+      combinedLocation,
+    };
+  }, [
+    appliedOffer,
+    cart,
+    cartItemInfoMap,
+    customerLocality,
+    customerName,
+    customerPhone,
+    customerStreet,
+    deliveryOtp,
+    getItemInfo,
+    groupedCart,
+    lang,
+    liveShops,
+    profile?.address,
+    profile?.displayName,
+    profile?.phone,
+    shareAccountLocation,
+    storeSettings.whatsappNumber,
+    totals,
+  ]);
 
   const whatsAppPreviewMsg = useMemo(
     () => (showCart ? buildWhatsAppPayload().msg : ''),
@@ -1285,26 +1238,6 @@ export function Storefront({
       return;
     }
 
-    if (isAreaUnavailable || !selectedActiveArea) {
-      setOrderErrorNotice(
-        isAreaUnavailable
-          ? DELIVERY_UNAVAILABLE_MESSAGE_EN
-          : lang === 'hi'
-          ? 'कृपया आगे बढ़ने के लिए अपना डिलीवरी गाँव / क्षेत्र चुनें।'
-          : 'Please select your delivery village / locality before placing the order.'
-      );
-      return;
-    }
-
-    if (!customerStreet.trim()) {
-      setOrderErrorNotice(
-        lang === 'hi'
-          ? 'कृपया अपना पूरा डिलीवरी पता (गली / मकान नंबर / लैंडमार्क) दर्ज करें।'
-          : 'Please enter your complete delivery address (Street / House No. / Landmark).'
-      );
-      return;
-    }
-
     // Fresh live IST validation right at checkout click time so a restaurant closing mid-session is blocked immediately
     const checkoutNowMs = Date.now();
     const cartRestaurantIds = Array.from(
@@ -1370,73 +1303,6 @@ export function Storefront({
       }
     }
 
-    setSendingOrder(true);
-    let verifiedAreaId = selectedActiveArea.areaId;
-    let verifiedAreaName = selectedActiveArea.name;
-    let verifiedDistanceKm = selectedActiveArea.distanceKm;
-    let verifiedDeliveryCharge = totals.delivery;
-
-    try {
-      const idToken = user ? await user.getIdToken() : '';
-      const valRes = await fetch('/api/orders/validate-delivery', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: JSON.stringify({
-          deliveryAreaId: selectedActiveArea.areaId,
-          subtotal: totals.subtotal,
-        }),
-      });
-      const valData = (await valRes.json().catch(() => ({}))) as {
-        eligible?: boolean;
-        deliveryAreaId?: string;
-        deliveryAreaName?: string;
-        deliveryDistanceKm?: number;
-        deliveryCharge?: number;
-        error?: string;
-      };
-
-      if (!valRes.ok || !valData.eligible) {
-        setOrderErrorNotice(valData.error || DELIVERY_UNAVAILABLE_MESSAGE_EN);
-        setSendingOrder(false);
-        return;
-      }
-
-      if (typeof valData.deliveryAreaId === 'string' && valData.deliveryAreaId) {
-        verifiedAreaId = valData.deliveryAreaId;
-      }
-      if (typeof valData.deliveryAreaName === 'string' && valData.deliveryAreaName) {
-        verifiedAreaName = valData.deliveryAreaName;
-      }
-      if (
-        typeof valData.deliveryDistanceKm === 'number' &&
-        Number.isFinite(valData.deliveryDistanceKm)
-      ) {
-        verifiedDistanceKm = valData.deliveryDistanceKm;
-      }
-      if (
-        typeof valData.deliveryCharge === 'number' &&
-        Number.isFinite(valData.deliveryCharge)
-      ) {
-        verifiedDeliveryCharge = valData.deliveryCharge;
-      }
-    } catch {
-      setOrderErrorNotice(
-        lang === 'hi'
-          ? 'डिलीवरी क्षेत्र सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।'
-          : 'Could not verify delivery area right now. Please try again.'
-      );
-      setSendingOrder(false);
-      return;
-    }
-
-    const verifiedTotal = Math.max(
-      0,
-      Math.round((totals.subtotal - totals.discount + verifiedDeliveryCharge) * 100) / 100
-    );
-
     const {
       url,
       summary,
@@ -1444,21 +1310,17 @@ export function Storefront({
       trimmedName,
       trimmedPhone,
       combinedLocation,
-    } = buildWhatsAppPayload({
-      deliveryCharge: verifiedDeliveryCharge,
-      payableTotal: verifiedTotal,
-      deliveryAreaName: verifiedAreaName,
-      deliveryDistanceKm: verifiedDistanceKm,
-    });
+    } = buildWhatsAppPayload();
 
     if (user && summary) {
+      setSendingOrder(true);
       try {
-        if (saveDetailsToAccount) {
+        if (saveDetailsToAccount && shareAccountLocation) {
           await updateUserProfile({
             displayName: trimmedName || profile?.displayName || 'Customer',
             phone: trimmedPhone,
             street: customerStreet.trim(),
-            locality: verifiedAreaName,
+            locality: customerLocality.trim(),
           });
         }
         const activeAppliedDiscount =
@@ -1480,13 +1342,10 @@ export function Storefront({
           customerName: (trimmedName || profile?.displayName || 'Customer').slice(0, 100),
           phone: trimmedPhone.slice(0, 20),
           address: combinedLocation.slice(0, 300),
-          deliveryAreaId: verifiedAreaId,
-          deliveryAreaName: verifiedAreaName,
-          deliveryDistanceKm: verifiedDistanceKm,
           itemsSummary: summary,
           itemCount: Math.min(200, Math.max(1, totals.n)),
           subtotal: totals.subtotal,
-          deliveryCharge: verifiedDeliveryCharge,
+          deliveryCharge: totals.delivery,
           ...(activeAppliedDiscount
             ? {
                 offerId: appliedOffer.offerId,
@@ -1495,7 +1354,7 @@ export function Storefront({
               }
             : {}),
           ...(orderRestaurantIds.length > 0 ? { restaurantIds: orderRestaurantIds } : {}),
-          total: verifiedTotal,
+          total: totals.total,
           hasCustomItems: hasCustom,
         });
         if (activeAppliedDiscount) {
@@ -1520,16 +1379,14 @@ export function Storefront({
         console.error('Failed to save order in Firestore:', err);
         setOrderErrorNotice(
           lang === 'hi'
-            ? 'ऑर्डर पूरा नहीं हो सका। कृपया जांचें कि कार्ट में मौजूद रेस्टोरेंट अभी खुले हैं, डिलीवरी क्षेत्र सक्रिय है और सभी आइटम उपलब्ध हैं।'
-            : 'Order could not be placed. Please verify that your selected delivery area is active, restaurants are open under IST hours, and all items are available.'
+            ? 'ऑर्डर पूरा नहीं हो सका। कृपया जांचें कि कार्ट में मौजूद रेस्टोरेंट अभी खुले हैं और सभी आइटम उपलब्ध हैं।'
+            : 'Order could not be placed. One or more restaurants in your cart may now be CLOSED under IST operating hours or an item is unavailable.'
         );
         setSendingOrder(false);
         return;
       } finally {
         setSendingOrder(false);
       }
-    } else {
-      setSendingOrder(false);
     }
 
     const a = document.createElement('a');
@@ -4981,23 +4838,13 @@ export function Storefront({
               <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8] pb-2 border-b border-[#EAE4D8] dark:border-[#22304A]">
                 <span className="flex items-center gap-1.5">
                   <span>{t('delivery')}</span>
-                  {selectedActiveArea && (
+                  {totals.deliverySummary.matchedAreaRule && !totals.deliverySummary.freeDeliveryApplied && (
                     <span className="text-[11px] text-[#1685E8] font-semibold">
-                      ({selectedActiveArea.name} · {selectedActiveArea.distanceKm} km)
+                      ({totals.deliverySummary.matchedAreaRule.area})
                     </span>
                   )}
                 </span>
-                {!selectedActiveArea ? (
-                  <span className="text-xs font-semibold text-amber-700 dark:text-[#FFBF24]">
-                    {isAreaUnavailable
-                      ? lang === 'hi'
-                        ? 'उपलब्ध नहीं'
-                        : 'Unavailable'
-                      : lang === 'hi'
-                      ? 'गाँव चुनें'
-                      : 'Select village'}
-                  </span>
-                ) : totals.delivery === 0 ? (
+                {totals.delivery === 0 ? (
                   <span className="font-bold text-[#16A34A] dark:text-[#22C55E]">
                     {lang === 'hi' ? 'फ्री डिलीवरी' : 'Free Delivery'}
                   </span>
@@ -5032,20 +4879,8 @@ export function Storefront({
                       setCustomerName(profile.displayName || '');
                       setCustomerPhone(profile.phone || '');
                       setCustomerStreet(profile.street || '');
-                      const matched = profile.locality
-                        ? findActiveDeliveryAreaByName(profile.locality)
-                        : null;
-                      setAreaTouched(true);
-                      if (matched) {
-                        setSelectedDeliveryAreaId(matched.areaId);
-                        setCustomerLocality(matched.name);
-                      } else if (profile.locality?.trim()) {
-                        setSelectedDeliveryAreaId('__unavailable__');
-                        setCustomerLocality(profile.locality);
-                      } else {
-                        setSelectedDeliveryAreaId('');
-                        setCustomerLocality('');
-                      }
+                      setCustomerLocality(profile.locality || '');
+                      setShareAccountLocation(true);
                     }}
                     className="text-[11px] font-semibold text-[#092558] dark:text-[#FFBF24] underline cursor-pointer"
                   >
@@ -5071,97 +4906,38 @@ export function Storefront({
                 />
               </div>
 
-              <div className="space-y-2.5">
-                <div>
-                  <label
-                    htmlFor="checkout-delivery-area"
-                    className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1"
-                  >
-                    {lang === 'hi'
-                      ? 'डिलीवरी गाँव / मोहल्ला चुनें*'
-                      : 'Delivery Village / Locality*'}
-                  </label>
-                  <select
-                    id="checkout-delivery-area"
-                    value={selectedDeliveryAreaId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAreaTouched(true);
-                      setSelectedDeliveryAreaId(val);
-                      setOrderErrorNotice('');
-                      const chosen = activeDeliveryAreas.find((a) => a.areaId === val);
-                      setCustomerLocality(chosen ? chosen.name : '');
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm font-semibold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
-                  >
-                    <option value="">
-                      {lang === 'hi'
-                        ? '-- अपना गाँव / क्षेत्र चुनें --'
-                        : '-- Select Delivery Village / Locality --'}
-                    </option>
-                    {activeDeliveryAreas.map((area) => (
-                      <option key={area.areaId} value={area.areaId}>
-                        {area.name} ({area.distanceKm} km —{' '}
-                        {area.deliveryCharge === 0 ? 'Free' : `₹${area.deliveryCharge}`})
-                      </option>
-                    ))}
-                    <option value="__unavailable__">
-                      {lang === 'hi'
-                        ? 'मेरा गाँव / क्षेत्र सूची में नहीं है'
-                        : 'My village / area is not listed'}
-                    </option>
-                  </select>
-                </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-[#092558] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={shareAccountLocation}
+                  onChange={(e) => setShareAccountLocation(e.target.checked)}
+                  className="w-4 h-4 accent-[#092558] dark:accent-[#FFBF24] rounded"
+                />
+                <span>
+                  {lang === 'hi'
+                    ? 'WhatsApp मैसेज में मेरी लोकेशन (गली व मोहल्ला) साझा करें'
+                    : 'Share my delivery location (Street & Locality) on WhatsApp'}
+                </span>
+              </label>
 
-                {selectedActiveArea && (
-                  <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 tabular-nums">
-                    <span>
-                      {lang === 'hi'
-                        ? `चयनित क्षेत्र: ${selectedActiveArea.name} (${selectedActiveArea.distanceKm} km)`
-                        : `Delivery to ${selectedActiveArea.name} (${selectedActiveArea.distanceKm} km)`}
-                    </span>
-                    <span className="font-bold">
-                      {totals.delivery === 0
-                        ? lang === 'hi'
-                          ? 'फ्री डिलीवरी'
-                          : 'Free Delivery'
-                        : `₹${totals.delivery}`}
-                    </span>
-                  </div>
-                )}
-
-                {isAreaUnavailable && (
-                  <div
-                    role="alert"
-                    className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-200 leading-relaxed"
-                  >
-                    {DELIVERY_UNAVAILABLE_MESSAGE_EN}
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="checkout-street-address"
-                    className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1"
-                  >
-                    {lang === 'hi'
-                      ? 'पूरा डिलीवरी पता (गली / मकान नंबर / लैंडमार्क)*'
-                      : 'Complete Delivery Address (Street / House No. / Landmark)*'}
-                  </label>
+              {shareAccountLocation && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input
-                    id="checkout-street-address"
                     type="text"
                     value={customerStreet}
                     onChange={(e) => setCustomerStreet(e.target.value)}
-                    placeholder={
-                      lang === 'hi'
-                        ? 'जैसे गली / वार्ड नंबर / नज़दीकी पहचान'
-                        : 'e.g. Ward 4, Near Bus Stand, House No. 12'
-                    }
+                    placeholder={lang === 'hi' ? 'गली / मकान नंबर' : 'Street / House No.'}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
+                  />
+                  <input
+                    type="text"
+                    value={customerLocality}
+                    onChange={(e) => setCustomerLocality(e.target.value)}
+                    placeholder={lang === 'hi' ? 'मोहल्ला / क्षेत्र' : 'Locality / Area'}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
                   />
                 </div>
-              </div>
+              )}
 
               {user && (
                 <label className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] cursor-pointer">
@@ -5272,9 +5048,7 @@ export function Storefront({
                 sendingOrder ||
                 !storeSettings.orderingEnabled ||
                 unavailableCartKeys.length > 0 ||
-                totals.deliverySummary.belowMinOrder ||
-                isAreaUnavailable ||
-                !selectedActiveArea
+                totals.deliverySummary.belowMinOrder
               }
               onClick={handleWhatsAppCheckout}
               className="w-full mt-3 py-3.5 px-4 rounded-full bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"

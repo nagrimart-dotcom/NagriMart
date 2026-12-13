@@ -9,7 +9,6 @@ import {
   syncAndPruneRecentOrders,
 } from '../services/recentOrders';
 import { ThemeSwitcher } from './ThemeSwitcher';
-import { useStoreConfig } from '../contexts/StoreConfigContext';
 
 export type { OrderStatus, SavedOrder };
 
@@ -21,7 +20,6 @@ interface AccountModalProps {
 
 export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
   const { user, profile, updateUserProfile, signOut } = useAuth();
-  const { activeDeliveryAreas, findActiveDeliveryAreaByName } = useStoreConfig();
   const [name, setName] = useState(profile?.displayName || '');
   const [phone, setPhone] = useState(profile?.phone || '');
   const [street, setStreet] = useState(profile?.street || '');
@@ -262,27 +260,16 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-[#94A3B8] mb-1">
-                {lang === 'hi' ? 'डिलीवरी गाँव / क्षेत्र' : 'Delivery Village / Area'}
+                {lang === 'hi' ? 'मोहल्ला / क्षेत्र' : 'Locality / Area'}
               </label>
-              <select
+              <input
+                type="text"
+                maxLength={150}
+                placeholder={lang === 'hi' ? 'मेन मार्केट, नगरी' : 'Locality / Area'}
                 value={locality}
                 onChange={(e) => setLocality(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
-              >
-                <option value="">
-                  {lang === 'hi' ? '-- गाँव / क्षेत्र चुनें --' : '-- Select Village / Area --'}
-                </option>
-                {activeDeliveryAreas.map((area) => (
-                  <option key={area.areaId} value={area.name}>
-                    {area.name} ({area.distanceKm} km · ₹{area.deliveryCharge})
-                  </option>
-                ))}
-                {locality.trim() && !findActiveDeliveryAreaByName(locality) && (
-                  <option value={locality}>
-                    {locality} ({lang === 'hi' ? 'अभी उपलब्ध नहीं' : 'Currently unavailable'})
-                  </option>
-                )}
-              </select>
+                className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-base sm:text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#092558] dark:focus:border-[#D4A44A] outline-none"
+              />
             </div>
           </div>
           {combinedPreview && (
@@ -407,21 +394,9 @@ export function AccountModal({ lang, onClose, onLangSync }: AccountModalProps) {
                         : 'Sent to WhatsApp'}
                     </span>
                   </div>
-                  {(ord.deliveryAreaName || ord.phone || ord.address) && (
+                  {(ord.phone || ord.address) && (
                     <p className="text-xs text-slate-500 dark:text-[#94A3B8] mb-1.5">
-                      {[
-                        ord.deliveryAreaName
-                          ? `${ord.deliveryAreaName}${
-                              ord.deliveryDistanceKm !== undefined
-                                ? ` (${ord.deliveryDistanceKm} km)`
-                                : ''
-                            }`
-                          : '',
-                        ord.phone,
-                        ord.address,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {[ord.phone, ord.address].filter(Boolean).join(' · ')}
                     </p>
                   )}
                   <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed mb-2">

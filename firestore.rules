@@ -241,11 +241,10 @@ service cloud.firestore {
           'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'customerName', 'phone', 'address',
-          'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
-          'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
-          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
-          'status', 'createdAt', 'updatedAt'
+          'userId', 'customerName', 'phone', 'address', 'itemsSummary',
+          'itemCount', 'subtotal', 'deliveryCharge', 'offerId', 'couponCode',
+          'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems', 'status',
+          'createdAt', 'updatedAt'
         ])
         && data.userId is string
         && isValidId(data.userId)
@@ -253,9 +252,6 @@ service cloud.firestore {
         && data.customerName.size() <= 100
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
-        && (!('deliveryAreaId' in data) || (data.deliveryAreaId is string && data.deliveryAreaId.size() >= 1 && data.deliveryAreaId.size() <= 64 && isValidId(data.deliveryAreaId)))
-        && (!('deliveryAreaName' in data) || (data.deliveryAreaName is string && data.deliveryAreaName.size() >= 1 && data.deliveryAreaName.size() <= 100))
-        && (!('deliveryDistanceKm' in data) || (data.deliveryDistanceKm is number && data.deliveryDistanceKm > 0 && data.deliveryDistanceKm <= 100))
         && data.itemsSummary is string
         && data.itemsSummary.size() >= 1
         && data.itemsSummary.size() <= 2000
@@ -292,11 +288,10 @@ service cloud.firestore {
           'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'orderId', 'userId', 'customerName', 'phone', 'address',
-          'deliveryAreaId', 'deliveryAreaName', 'deliveryDistanceKm',
-          'itemsSummary', 'itemCount', 'subtotal', 'deliveryCharge', 'offerId',
-          'couponCode', 'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems',
-          'status', 'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
+          'orderId', 'userId', 'customerName', 'phone', 'address', 'itemsSummary',
+          'itemCount', 'subtotal', 'deliveryCharge', 'offerId', 'couponCode',
+          'offerDiscount', 'restaurantIds', 'total', 'hasCustomItems', 'status',
+          'orderedAt', 'expiresAt', 'createdAt', 'updatedAt'
         ])
         && data.orderId is string
         && data.orderId == orderId
@@ -308,9 +303,6 @@ service cloud.firestore {
         && data.customerName.size() <= 100
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
-        && (!('deliveryAreaId' in data) || (data.deliveryAreaId is string && data.deliveryAreaId.size() >= 1 && data.deliveryAreaId.size() <= 64 && isValidId(data.deliveryAreaId)))
-        && (!('deliveryAreaName' in data) || (data.deliveryAreaName is string && data.deliveryAreaName.size() >= 1 && data.deliveryAreaName.size() <= 100))
-        && (!('deliveryDistanceKm' in data) || (data.deliveryDistanceKm is number && data.deliveryDistanceKm > 0 && data.deliveryDistanceKm <= 100))
         && data.itemsSummary is string
         && data.itemsSummary.size() >= 1
         && data.itemsSummary.size() <= 2000
@@ -701,87 +693,6 @@ service cloud.firestore {
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
-    }
-
-    function deliveryAreaExists(areaId) {
-      return exists(/databases/$(database)/documents/deliveryAreas/$(areaId));
-    }
-
-    function deliveryAreaData(areaId) {
-      return get(/databases/$(database)/documents/deliveryAreas/$(areaId)).data;
-    }
-
-    function isValidDeliveryArea(data, areaId) {
-      return data.keys().hasAll([
-          'areaId', 'name', 'distanceKm', 'deliveryCharge', 'status', 'updatedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'areaId', 'name', 'distanceKm', 'deliveryCharge', 'status',
-          'rejectionReason', 'isDefault', 'deleted', 'createdByUid',
-          'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.areaId is string
-        && data.areaId == areaId
-        && data.areaId.size() <= 64
-        && isValidId(data.areaId)
-        && data.name is string
-        && data.name.size() >= 1
-        && data.name.size() <= 100
-        && data.distanceKm is number
-        && data.distanceKm > 0
-        && data.distanceKm <= 100
-        && data.deliveryCharge is number
-        && data.deliveryCharge >= 0
-        && data.deliveryCharge <= 10000
-        && data.status in ['pending', 'active', 'inactive', 'rejected']
-        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240))
-        && (!('isDefault' in data) || data.isDefault is bool)
-        && (!('deleted' in data) || data.deleted is bool)
-        && (!('deleted' in data) || data.deleted != true || data.status != 'active')
-        && (!('createdByUid' in data) || (data.createdByUid is string && isValidId(data.createdByUid)))
-        && data.updatedByUid is string
-        && data.updatedByUid == request.auth.uid
-        && isValidId(data.updatedByUid)
-        && (!('createdAt' in data) || data.createdAt is timestamp)
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidFreeThresholdApplied(subtotal) {
-      return exists(/databases/$(database)/documents/storeSettings/nagrimart)
-        && ('freeDeliveryThreshold' in get(/databases/$(database)/documents/storeSettings/nagrimart).data)
-        && get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold is number
-        && get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold > 0
-        && subtotal >= get(/databases/$(database)/documents/storeSettings/nagrimart).data.freeDeliveryThreshold;
-    }
-
-    function isValidOrderDeliveryArea(data) {
-      return ('deliveryAreaId' in data)
-        && ('deliveryAreaName' in data)
-        && ('deliveryDistanceKm' in data)
-        && isValidId(data.deliveryAreaId)
-        && (
-          (
-            !deliveryAreaExists(data.deliveryAreaId)
-            && data.deliveryAreaId == 'nagri'
-            && data.deliveryAreaName == 'Nagri'
-            && data.deliveryDistanceKm == 1
-            && (
-              data.deliveryCharge == 20
-              || (data.deliveryCharge == 0 && isValidFreeThresholdApplied(data.subtotal))
-            )
-          )
-          || (
-            deliveryAreaExists(data.deliveryAreaId)
-            && deliveryAreaData(data.deliveryAreaId).status == 'active'
-            && (!('deleted' in deliveryAreaData(data.deliveryAreaId)) || deliveryAreaData(data.deliveryAreaId).deleted != true)
-            && data.deliveryAreaName == deliveryAreaData(data.deliveryAreaId).name
-            && data.deliveryDistanceKm == deliveryAreaData(data.deliveryAreaId).distanceKm
-            && (
-              data.deliveryCharge == deliveryAreaData(data.deliveryAreaId).deliveryCharge
-              || (data.deliveryCharge == 0 && isValidFreeThresholdApplied(data.subtotal))
-            )
-          )
-        );
     }
 
     function isValidAdPricingPlan(data, planId) {
@@ -1268,8 +1179,7 @@ service cloud.firestore {
         && incoming().status == 'sent_to_whatsapp'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && allOrderRestaurantsOpen(incoming())
-        && isValidOrderDeliveryArea(incoming());
+        && allOrderRestaurantsOpen(incoming());
       allow update: if isValidId(orderId)
         && isSignedIn()
         && isValidOrder(incoming())
@@ -1772,25 +1682,6 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(stateId) && isSuperAdmin();
-    }
-
-    match /deliveryAreas/{areaId} {
-      allow get: if true;
-      allow list: if isSuperAdmin() || resource.data.status == 'active';
-      allow create: if isValidId(areaId)
-        && isSuperAdmin()
-        && isValidDeliveryArea(incoming(), areaId)
-        && (!('createdByUid' in incoming()) || incoming().createdByUid == request.auth.uid)
-        && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(areaId)
-        && isSuperAdmin()
-        && isValidDeliveryArea(incoming(), areaId)
-        && incoming().areaId == existing().areaId
-        && (!('createdByUid' in existing()) || incoming().createdByUid == existing().createdByUid)
-        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(areaId) && isSuperAdmin();
     }
   }
 }

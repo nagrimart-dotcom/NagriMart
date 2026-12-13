@@ -102,24 +102,7 @@
         "address": {
           "type": "string",
           "maxLength": 300,
-          "description": "Optional complete delivery address."
-        },
-        "deliveryAreaId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Authoritative selected delivery village/locality ID from /deliveryAreas."
-        },
-        "deliveryAreaName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Selected delivery village/locality display name."
-        },
-        "deliveryDistanceKm": {
-          "type": "number",
-          "description": "Authoritative delivery distance from Nagri Delivery Centre in km."
+          "description": "Optional delivery address."
         },
         "itemsSummary": {
           "type": "string",
@@ -227,24 +210,7 @@
         "address": {
           "type": "string",
           "maxLength": 300,
-          "description": "Optional customer complete delivery address."
-        },
-        "deliveryAreaId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Selected delivery village/locality ID."
-        },
-        "deliveryAreaName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Selected delivery village/locality name."
-        },
-        "deliveryDistanceKm": {
-          "type": "number",
-          "description": "Delivery distance from Nagri Delivery Centre in km."
+          "description": "Optional customer address."
         },
         "itemsSummary": {
           "type": "string",
@@ -1478,55 +1444,6 @@
         "updatedByUid",
         "updatedAt"
       ]
-    },
-    "DeliveryArea": {
-      "title": "DeliveryArea",
-      "description": "Authoritative Nagri Mart village/locality delivery zone, distance from Nagri Delivery Centre, charge, and workflow status managed exclusively by Super Admin.",
-      "type": "object",
-      "properties": {
-        "areaId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "distanceKm": {
-          "type": "number",
-          "description": "Distance from Nagri Delivery Centre in kilometers (> 0, <= 100)."
-        },
-        "deliveryCharge": {
-          "type": "number",
-          "description": "Delivery fee in INR configured by Super Admin."
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "active", "inactive", "rejected"]
-        },
-        "rejectionReason": {
-          "type": "string",
-          "maxLength": 240
-        },
-        "isDefault": { "type": "boolean" },
-        "deleted": { "type": "boolean" },
-        "createdByUid": { "type": "string", "maxLength": 128 },
-        "updatedByUid": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": [
-        "areaId",
-        "name",
-        "distanceKm",
-        "deliveryCharge",
-        "status",
-        "updatedByUid",
-        "updatedAt"
-      ]
     }
   },
   "firestore": {
@@ -1613,10 +1530,6 @@
     "/restaurantAddonStates/{stateId}": {
       "schema": { "$ref": "#/entities/RestaurantAddonState" },
       "description": "Per-restaurant availability and stock settings for food add-ons; editable by Super Admin or owning restaurant owner (availability and stock only)."
-    },
-    "/deliveryAreas/{areaId}": {
-      "schema": { "$ref": "#/entities/DeliveryArea" },
-      "description": "Authoritative village/locality delivery zones, distances, and charges; writable exclusively by Super Admin, listable when active."
     }
   }
 }

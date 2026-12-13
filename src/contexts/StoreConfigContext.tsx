@@ -12,7 +12,6 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
-  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -55,25 +54,12 @@ import {
   RestaurantAddonStateDoc,
   RestaurantResolvedAddon,
 } from '../data/foodAddonsData';
-import {
-  BUILTIN_DEFAULT_DELIVERY_AREAS,
-  DEFAULT_NAGRI_AREA_ID,
-  DeliveryAreaDoc,
-  DeliveryAreaStatus,
-  getDefaultDeliveryChargeForDistance,
-  LiveDeliveryArea,
-  slugifyDeliveryAreaId,
-} from '../data/deliveryAreasData';
 export type {
-  DeliveryAreaDoc,
-  DeliveryAreaStatus,
   FoodAddonDoc,
-  LiveDeliveryArea,
   LiveFoodAddon,
   RestaurantAddonStateDoc,
   RestaurantResolvedAddon,
 };
-export { getDefaultDeliveryChargeForDistance };
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   DEFAULT_RESTAURANT_CLOSE_MINUTES,
@@ -422,10 +408,9 @@ export function calculateDeliverySummary(params: {
   hasGrocery: boolean;
   hasRestaurant: boolean;
   locality: string;
-  selectedArea?: LiveDeliveryArea | null;
   settings: StoreSettingsState;
 }): DeliveryCalculation {
-  const { subtotal, hasItems, hasGrocery, hasRestaurant, selectedArea, settings } = params;
+  const { subtotal, hasItems, hasGrocery, hasRestaurant, locality, settings } = params;
   if (!hasItems) {
     return {
       deliveryCharge: 0,
@@ -438,21 +423,25 @@ export function calculateDeliverySummary(params: {
     };
   }
 
-  // Strictly use only the explicitly selected Active DeliveryArea — NEVER search words inside customer street/address text.
-  const activeArea =
-    selectedArea && !selectedArea.deleted && selectedArea.status === 'active'
-      ? selectedArea
+  const normalizedLoc = locality.trim().toLowerCase();
+  const matchedAreaRule =
+    normalizedLoc.length >= 2
+      ? settings.areaDeliveryCharges.find((rule) => {
+          const areaLower = rule.area.trim().toLowerCase();
+          return (
+            areaLower.length >= 2 &&
+            (normalizedLoc === areaLower ||
+              normalizedLoc.includes(areaLower) ||
+              areaLower.includes(normalizedLoc))
+          );
+        }) || null
       : null;
-
-  const matchedAreaRule: AreaDeliveryRule | null = activeArea
-    ? { area: activeArea.name, charge: activeArea.deliveryCharge }
-    : null;
 
   const groceryChargeApplied = hasGrocery ? settings.groceryDeliveryCharge : 0;
   const restaurantChargeApplied = hasRestaurant ? settings.restaurantDeliveryCharge : 0;
 
-  let deliveryCharge = activeArea
-    ? activeArea.deliveryCharge
+  let deliveryCharge = matchedAreaRule
+    ? matchedAreaRule.charge
     : groceryChargeApplied + restaurantChargeApplied;
 
   let freeDeliveryApplied = false;
@@ -610,16 +599,6 @@ interface UpsertFoodAddonPayload {
   sortOrder?: number;
 }
 
-interface UpsertDeliveryAreaPayload {
-  areaId?: string;
-  name: string;
-  distanceKm: number;
-  deliveryCharge: number;
-  status: DeliveryAreaStatus;
-  rejectionReason?: string;
-  isDefault?: boolean;
-}
-
 interface StoreConfigContextValue {
   allGroceryItems: GroceryCatalogItem[];
   groceryCatalog: GroceryCatalogItem[];
@@ -634,9 +613,6 @@ interface StoreConfigContextValue {
   groceryCategories: LiveCategoryItem[];
   allFoodAddons: LiveFoodAddon[];
   restaurantAddonStates: Record<string, RestaurantAddonStateDoc>;
-  allDeliveryAreas: LiveDeliveryArea[];
-  activeDeliveryAreas: LiveDeliveryArea[];
-  deliveryAreasLoading: boolean;
   storeSettings: StoreSettingsState;
   catalogLoading: boolean;
   getGroceryItemState: (productId: number | string) => {
@@ -725,17 +701,6 @@ interface StoreConfigContextValue {
   // Store Settings & Orders
   updateStoreSettings: (payload: Partial<StoreSettingsState>) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderLifecycleStatus) => Promise<void>;
-  // Delivery Area Management (Super Admin only writes)
-  getDeliveryAreaById: (areaId: string) => LiveDeliveryArea | null;
-  findActiveDeliveryAreaByName: (name: string) => LiveDeliveryArea | null;
-  upsertDeliveryArea: (payload: UpsertDeliveryAreaPayload) => Promise<string>;
-  setDeliveryAreaStatus: (
-    areaId: string,
-    status: DeliveryAreaStatus,
-    rejectionReason?: string
-  ) => Promise<void>;
-  deleteDeliveryArea: (areaId: string) => Promise<void>;
-  seedDefaultDeliveryArea: () => Promise<void>;
 }
 
 const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
@@ -758,9 +723,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [restaurantAddonStateDocs, setRestaurantAddonStateDocs] = useState<
     Record<string, RestaurantAddonStateDoc>
   >({});
-  const [deliveryAreaDocs, setDeliveryAreaDocs] = useState<Record<string, DeliveryAreaDoc>>({});
-  const [nagriOverrideExists, setNagriOverrideExists] = useState(false);
-  const [deliveryAreasLoading, setDeliveryAreasLoading] = useState(true);
   const [storeSettings, setStoreSettings] =
     useState<StoreSettingsState>(DEFAULT_STORE_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -1236,103 +1198,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       unsubRestaurantAddonStates();
     };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    setDeliveryAreasLoading(true);
-    const areasQuery = isSuperAdmin
-      ? query(collection(db, 'deliveryAreas'), limit(300))
-      : query(collection(db, 'deliveryAreas'), where('status', '==', 'active'), limit(300));
-
-    const parseAreaStatus = (raw: unknown): DeliveryAreaStatus => {
-      if (raw === 'active' || raw === 'inactive' || raw === 'pending' || raw === 'rejected') {
-        return raw;
-      }
-      return 'pending';
-    };
-
-    const unsubAreas = onSnapshot(
-      areasQuery,
-      async (snapshot) => {
-        const next: Record<string, DeliveryAreaDoc> = {};
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          if (
-            typeof d.name === 'string' &&
-            typeof d.distanceKm === 'number' &&
-            Number.isFinite(d.distanceKm) &&
-            d.distanceKm > 0 &&
-            typeof d.deliveryCharge === 'number' &&
-            Number.isFinite(d.deliveryCharge) &&
-            d.deliveryCharge >= 0
-          ) {
-            next[docSnap.id] = {
-              areaId: docSnap.id,
-              name: d.name.trim(),
-              distanceKm: d.distanceKm,
-              deliveryCharge: d.deliveryCharge,
-              status: parseAreaStatus(d.status),
-              rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
-              isDefault: typeof d.isDefault === 'boolean' ? d.isDefault : docSnap.id === DEFAULT_NAGRI_AREA_ID,
-              deleted: typeof d.deleted === 'boolean' ? d.deleted : false,
-              createdByUid: typeof d.createdByUid === 'string' ? d.createdByUid : undefined,
-              updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
-              createdAtMs: d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : 0,
-              updatedAtMs: d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : 0,
-            };
-          }
-        });
-
-        let hasNagriOverride = Boolean(next[DEFAULT_NAGRI_AREA_ID]);
-        if (!isSuperAdmin && !hasNagriOverride) {
-          try {
-            const nagriSnap = await getDoc(doc(db, 'deliveryAreas', DEFAULT_NAGRI_AREA_ID));
-            if (!active) return;
-            if (nagriSnap.exists()) {
-              hasNagriOverride = true;
-              const d = nagriSnap.data();
-              if (
-                typeof d.name === 'string' &&
-                typeof d.distanceKm === 'number' &&
-                typeof d.deliveryCharge === 'number'
-              ) {
-                next[nagriSnap.id] = {
-                  areaId: nagriSnap.id,
-                  name: d.name.trim(),
-                  distanceKm: d.distanceKm,
-                  deliveryCharge: d.deliveryCharge,
-                  status: parseAreaStatus(d.status),
-                  rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
-                  isDefault: typeof d.isDefault === 'boolean' ? d.isDefault : true,
-                  deleted: typeof d.deleted === 'boolean' ? d.deleted : false,
-                  createdByUid: typeof d.createdByUid === 'string' ? d.createdByUid : undefined,
-                  updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
-                  createdAtMs: d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : 0,
-                  updatedAtMs: d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : 0,
-                };
-              }
-            }
-          } catch {
-            // Non-fatal fallback
-          }
-        }
-
-        if (!active) return;
-        setDeliveryAreaDocs(next);
-        setNagriOverrideExists(hasNagriOverride);
-        setDeliveryAreasLoading(false);
-      },
-      (err) => {
-        console.error('Failed to sync delivery areas:', err);
-        if (active) setDeliveryAreasLoading(false);
-      }
-    );
-
-    return () => {
-      active = false;
-      unsubAreas();
-    };
-  }, [isSuperAdmin]);
 
   // Category lookup helper for applying renames / disables / deletions cleanly
   const groceryCatLookup = useMemo(() => {
@@ -2093,87 +1958,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     merged.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     return merged;
   }, [foodAddonDocs]);
-
-  const allDeliveryAreas = useMemo<LiveDeliveryArea[]>(() => {
-    const merged: LiveDeliveryArea[] = [];
-    const seen = new Set<string>();
-
-    const nagriDoc = deliveryAreaDocs[DEFAULT_NAGRI_AREA_ID];
-    if (nagriDoc) {
-      seen.add(DEFAULT_NAGRI_AREA_ID);
-      if (!nagriDoc.deleted) {
-        merged.push({
-          areaId: nagriDoc.areaId,
-          name: nagriDoc.name,
-          distanceKm: nagriDoc.distanceKm,
-          deliveryCharge: nagriDoc.deliveryCharge,
-          status: nagriDoc.status,
-          rejectionReason: nagriDoc.rejectionReason,
-          isDefault: Boolean(nagriDoc.isDefault),
-          deleted: false,
-          isBuiltin: true,
-          createdAtMs: nagriDoc.createdAtMs ?? 0,
-          updatedAtMs: nagriDoc.updatedAtMs ?? 0,
-        });
-      }
-    } else if (!nagriOverrideExists) {
-      for (const seed of BUILTIN_DEFAULT_DELIVERY_AREAS) {
-        seen.add(seed.areaId);
-        merged.push(seed);
-      }
-    }
-
-    for (const d of Object.values(deliveryAreaDocs)) {
-      if (seen.has(d.areaId) || d.deleted) continue;
-      merged.push({
-        areaId: d.areaId,
-        name: d.name,
-        distanceKm: d.distanceKm,
-        deliveryCharge: d.deliveryCharge,
-        status: d.status,
-        rejectionReason: d.rejectionReason,
-        isDefault: Boolean(d.isDefault),
-        deleted: false,
-        isBuiltin: false,
-        createdAtMs: d.createdAtMs ?? 0,
-        updatedAtMs: d.updatedAtMs ?? 0,
-      });
-    }
-
-    merged.sort((a, b) => {
-      if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
-      if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
-      return a.name.localeCompare(b.name);
-    });
-    return merged;
-  }, [deliveryAreaDocs, nagriOverrideExists]);
-
-  const activeDeliveryAreas = useMemo<LiveDeliveryArea[]>(
-    () => allDeliveryAreas.filter((a) => !a.deleted && a.status === 'active'),
-    [allDeliveryAreas]
-  );
-
-  const getDeliveryAreaById = useCallback(
-    (areaId: string): LiveDeliveryArea | null => {
-      const clean = areaId.trim();
-      if (!clean) return null;
-      return allDeliveryAreas.find((a) => a.areaId === clean && !a.deleted) || null;
-    },
-    [allDeliveryAreas]
-  );
-
-  const findActiveDeliveryAreaByName = useCallback(
-    (name: string): LiveDeliveryArea | null => {
-      const normalized = name.trim().toLowerCase();
-      if (!normalized) return null;
-      return (
-        activeDeliveryAreas.find(
-          (a) => a.name.trim().toLowerCase() === normalized || a.areaId.toLowerCase() === normalized
-        ) || null
-      );
-    },
-    [activeDeliveryAreas]
-  );
 
   const getAddonStateForRestaurant = useCallback(
     (restaurantId: string, addonId: string): RestaurantResolvedAddon | null => {
@@ -3909,165 +3693,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const upsertDeliveryArea = async (payload: UpsertDeliveryAreaPayload): Promise<string> => {
-    requireSuperAdmin();
-    const cleanName = payload.name.trim().slice(0, 100);
-    if (!cleanName) {
-      throw new Error('Village / Area name is required.');
-    }
-    const rawDist = Number(payload.distanceKm);
-    if (!Number.isFinite(rawDist) || rawDist <= 0 || rawDist > 100) {
-      throw new Error('Distance must be greater than 0 and up to 100 km.');
-    }
-    const cleanDist = Math.round(rawDist * 100) / 100;
-    const rawCharge = Number(payload.deliveryCharge);
-    if (!Number.isFinite(rawCharge) || rawCharge < 0 || rawCharge > 10000) {
-      throw new Error('Delivery charge must be between ₹0 and ₹10,000.');
-    }
-    const cleanCharge = Math.round(rawCharge * 100) / 100;
-    const cleanStatus: DeliveryAreaStatus =
-      payload.status === 'active' ||
-      payload.status === 'inactive' ||
-      payload.status === 'pending' ||
-      payload.status === 'rejected'
-        ? payload.status
-        : 'pending';
-    const cleanRejection =
-      cleanStatus === 'rejected' && payload.rejectionReason
-        ? payload.rejectionReason.trim().slice(0, 240)
-        : '';
-
-    let areaId = payload.areaId ? sanitizeFirestoreId(payload.areaId, 64) : '';
-    const isEditing = Boolean(areaId && (deliveryAreaDocs[areaId] || areaId === DEFAULT_NAGRI_AREA_ID));
-    if (!areaId) {
-      const baseSlug = slugifyDeliveryAreaId(cleanName);
-      areaId = deliveryAreaDocs[baseSlug]
-        ? sanitizeFirestoreId(`${baseSlug}_${Date.now().toString(36)}`, 64)
-        : baseSlug;
-    }
-
-    const docPath = `deliveryAreas/${areaId}`;
-    const existingSnap = await getDoc(doc(db, 'deliveryAreas', areaId));
-    const existingData = existingSnap.exists() ? existingSnap.data() : null;
-
-    const record: Record<string, unknown> = {
-      areaId,
-      name: cleanName,
-      distanceKm: cleanDist,
-      deliveryCharge: cleanCharge,
-      status: cleanStatus,
-      isDefault:
-        payload.isDefault !== undefined
-          ? Boolean(payload.isDefault)
-          : areaId === DEFAULT_NAGRI_AREA_ID,
-      deleted: false,
-      updatedByUid: user!.uid,
-      updatedAt: serverTimestamp(),
-    };
-    if (cleanRejection) {
-      record.rejectionReason = cleanRejection;
-    }
-    if (existingData?.createdByUid) {
-      record.createdByUid = existingData.createdByUid;
-    } else {
-      record.createdByUid = user!.uid;
-    }
-    if (existingData?.createdAt) {
-      record.createdAt = existingData.createdAt;
-    } else {
-      record.createdAt = serverTimestamp();
-    }
-
-    try {
-      await setDoc(doc(db, 'deliveryAreas', areaId), record);
-      return areaId;
-    } catch (err) {
-      handleFirestoreError(err, isEditing ? OperationType.UPDATE : OperationType.CREATE, docPath);
-    }
-  };
-
-  const setDeliveryAreaStatus = async (
-    areaId: string,
-    status: DeliveryAreaStatus,
-    rejectionReason?: string
-  ): Promise<void> => {
-    requireSuperAdmin();
-    const cleanId = sanitizeFirestoreId(areaId, 64);
-    const existing = allDeliveryAreas.find((a) => a.areaId === cleanId);
-    if (!existing) {
-      throw new Error('Delivery area not found.');
-    }
-    await upsertDeliveryArea({
-      areaId: cleanId,
-      name: existing.name,
-      distanceKm: existing.distanceKm,
-      deliveryCharge: existing.deliveryCharge,
-      status,
-      rejectionReason: status === 'rejected' ? rejectionReason : undefined,
-      isDefault: existing.isDefault,
-    });
-  };
-
-  const deleteDeliveryArea = async (areaId: string): Promise<void> => {
-    requireSuperAdmin();
-    const cleanId = sanitizeFirestoreId(areaId, 64);
-    const docPath = `deliveryAreas/${cleanId}`;
-    const isNagriBuiltin = cleanId === DEFAULT_NAGRI_AREA_ID;
-    try {
-      if (isNagriBuiltin) {
-        const existingSnap = await getDoc(doc(db, 'deliveryAreas', cleanId));
-        const existingData = existingSnap.exists() ? existingSnap.data() : null;
-        await setDoc(doc(db, 'deliveryAreas', cleanId), {
-          areaId: cleanId,
-          name: String(existingData?.name || 'Nagri').slice(0, 100),
-          distanceKm:
-            typeof existingData?.distanceKm === 'number' && existingData.distanceKm > 0
-              ? existingData.distanceKm
-              : 1,
-          deliveryCharge:
-            typeof existingData?.deliveryCharge === 'number' && existingData.deliveryCharge >= 0
-              ? existingData.deliveryCharge
-              : 20,
-          status: 'inactive',
-          isDefault: true,
-          deleted: true,
-          createdByUid: existingData?.createdByUid || user!.uid,
-          createdAt: existingData?.createdAt || serverTimestamp(),
-          updatedByUid: user!.uid,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await deleteDoc(doc(db, 'deliveryAreas', cleanId));
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, docPath);
-    }
-  };
-
-  const seedDefaultDeliveryArea = async (): Promise<void> => {
-    requireSuperAdmin();
-    const nagriRef = doc(db, 'deliveryAreas', DEFAULT_NAGRI_AREA_ID);
-    const existingSnap = await getDoc(nagriRef);
-    if (existingSnap.exists()) return;
-    try {
-      await setDoc(nagriRef, {
-        areaId: DEFAULT_NAGRI_AREA_ID,
-        name: 'Nagri',
-        distanceKm: 1,
-        deliveryCharge: 20,
-        status: 'active',
-        isDefault: true,
-        deleted: false,
-        createdByUid: user!.uid,
-        createdAt: serverTimestamp(),
-        updatedByUid: user!.uid,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `deliveryAreas/${DEFAULT_NAGRI_AREA_ID}`);
-    }
-  };
-
   const actionsRef = useRef({
     updateGroceryProduct,
     upsertGroceryProduct,
@@ -4094,10 +3719,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
-    upsertDeliveryArea,
-    setDeliveryAreaStatus,
-    deleteDeliveryArea,
-    seedDefaultDeliveryArea,
   });
   actionsRef.current = {
     updateGroceryProduct,
@@ -4125,10 +3746,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     deleteCategory,
     updateStoreSettings,
     updateOrderStatus,
-    upsertDeliveryArea,
-    setDeliveryAreaStatus,
-    deleteDeliveryArea,
-    seedDefaultDeliveryArea,
   };
 
   const stableActions = useMemo(
@@ -4183,14 +3800,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.updateStoreSettings(...args)) as StoreConfigContextValue['updateStoreSettings'],
       updateOrderStatus: ((...args) =>
         actionsRef.current.updateOrderStatus(...args)) as StoreConfigContextValue['updateOrderStatus'],
-      upsertDeliveryArea: ((...args) =>
-        actionsRef.current.upsertDeliveryArea(...args)) as StoreConfigContextValue['upsertDeliveryArea'],
-      setDeliveryAreaStatus: ((...args) =>
-        actionsRef.current.setDeliveryAreaStatus(...args)) as StoreConfigContextValue['setDeliveryAreaStatus'],
-      deleteDeliveryArea: ((...args) =>
-        actionsRef.current.deleteDeliveryArea(...args)) as StoreConfigContextValue['deleteDeliveryArea'],
-      seedDefaultDeliveryArea: ((...args) =>
-        actionsRef.current.seedDefaultDeliveryArea(...args)) as StoreConfigContextValue['seedDefaultDeliveryArea'],
     }),
     []
   );
@@ -4210,9 +3819,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       groceryCategories,
       allFoodAddons,
       restaurantAddonStates: restaurantAddonStateDocs,
-      allDeliveryAreas,
-      activeDeliveryAreas,
-      deliveryAreasLoading,
       storeSettings,
       catalogLoading,
       getGroceryItemState,
@@ -4220,8 +3826,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       getFoodItemState,
       getAddonsForRestaurant,
       getAddonStateForRestaurant,
-      getDeliveryAreaById,
-      findActiveDeliveryAreaByName,
       ...stableActions,
     }),
     [
@@ -4238,9 +3842,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       groceryCategories,
       allFoodAddons,
       restaurantAddonStateDocs,
-      allDeliveryAreas,
-      activeDeliveryAreas,
-      deliveryAreasLoading,
       storeSettings,
       catalogLoading,
       getGroceryItemState,
@@ -4248,8 +3849,6 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       getFoodItemState,
       getAddonsForRestaurant,
       getAddonStateForRestaurant,
-      getDeliveryAreaById,
-      findActiveDeliveryAreaByName,
       stableActions,
     ]
   );
