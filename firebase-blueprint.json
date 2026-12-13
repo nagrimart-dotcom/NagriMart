@@ -774,6 +774,21 @@
           "type": "boolean",
           "description": "True if added via Super Admin panel."
         },
+        "vegClassification": {
+          "type": "string",
+          "enum": ["veg", "non_veg", "pending_review"],
+          "description": "Dietary classification of the dish (veg, non_veg, or pending_review)."
+        },
+        "vegClassificationSource": {
+          "type": "string",
+          "enum": ["ai", "super_admin"],
+          "description": "Origin of the classification. Super Admin overrides cannot be overwritten by AI."
+        },
+        "vegClassificationReason": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short ingredient/context explanation for the dietary classification."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,

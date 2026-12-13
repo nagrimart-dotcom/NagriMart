@@ -12,6 +12,9 @@ export interface MenuItem {
   displayPrice?: number;
   priceNote?: string;
   needsPriceReview?: boolean;
+  vegClassification?: 'veg' | 'non_veg' | 'pending_review';
+  vegClassificationSource?: 'ai' | 'super_admin';
+  vegClassificationReason?: string;
 }
 
 export interface ShopConfig {
@@ -623,7 +626,7 @@ export const STR = {
     "delivery": "Delivery charge",
     "total": "Total",
     "namePh": "Your name (optional)",
-    "send": "Send order on WhatsApp",
+    "send": "Place Order on WhatsApp",
     "keep": "Keep adding items",
     "howBtn": "❓ How to order",
     "howTitle": "How to order 🛵",

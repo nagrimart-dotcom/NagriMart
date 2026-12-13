@@ -506,7 +506,9 @@ service cloud.firestore {
           'foodDocId', 'restaurantId', 'itemId', 'name', 'nameHi', 'description',
           'category', 'price', 'halfPrice', 'discountPrice', 'displayPrice', 'unit', 'imageUrl',
           'available', 'stockQty', 'enabled', 'deleted', 'needsPriceReview',
-          'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
+          'priceNote', 'isCustom',
+          'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
+          'updatedByUid', 'updatedAt'
         ])
         && data.foodDocId is string
         && data.foodDocId == foodDocId
@@ -541,6 +543,9 @@ service cloud.firestore {
         && (!('needsPriceReview' in data) || data.needsPriceReview is bool)
         && (!('priceNote' in data) || (data.priceNote is string && data.priceNote.size() <= 160))
         && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('vegClassification' in data) || data.vegClassification in ['veg', 'non_veg', 'pending_review'])
+        && (!('vegClassificationSource' in data) || data.vegClassificationSource in ['ai', 'super_admin'])
+        && (!('vegClassificationReason' in data) || (data.vegClassificationReason is string && data.vegClassificationReason.size() <= 240))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -1256,6 +1261,7 @@ service cloud.firestore {
             && incoming().enabled == true
             && !('imageUrl' in incoming())
             && !('displayPrice' in incoming())
+            && (!('vegClassificationSource' in incoming()) || incoming().vegClassificationSource == 'ai')
             && incoming().itemId.matches('^[1-9][0-9]{0,2}$')
             && foodDocId == incoming().restaurantId + '_' + incoming().itemId
             && (
@@ -1275,7 +1281,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameHi', 'description', 'category', 'price', 'halfPrice',
               'discountPrice', 'displayPrice', 'unit', 'imageUrl', 'available', 'stockQty', 'enabled',
-              'deleted', 'needsPriceReview', 'priceNote', 'isCustom', 'updatedByUid', 'updatedAt'
+              'deleted', 'needsPriceReview', 'priceNote', 'isCustom',
+              'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
+              'updatedByUid', 'updatedAt'
             ])
             && (
               !('displayPrice' in incoming())
@@ -1290,8 +1298,20 @@ service cloud.firestore {
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameHi', 'description', 'price', 'halfPrice',
-              'discountPrice', 'available', 'stockQty', 'updatedByUid', 'updatedAt'
+              'discountPrice', 'available', 'stockQty',
+              'vegClassification', 'vegClassificationSource', 'vegClassificationReason',
+              'updatedByUid', 'updatedAt'
             ])
+            && (
+              !incoming().diff(existing()).affectedKeys().hasAny([
+                'vegClassification', 'vegClassificationSource', 'vegClassificationReason'
+              ])
+              || (
+                (!('vegClassificationSource' in existing()) || existing().vegClassificationSource != 'super_admin')
+                && ('vegClassificationSource' in incoming())
+                && incoming().vegClassificationSource == 'ai'
+              )
+            )
           )
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'available', 'stockQty', 'updatedByUid', 'updatedAt'

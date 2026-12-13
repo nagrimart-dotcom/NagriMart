@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Edit3,
   Eye,
   EyeOff,
+  Lock,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Utensils,
   XCircle,
@@ -17,7 +20,13 @@ import {
   useStoreConfig,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI } from '../../data/nagriData';
+import type { FoodDietaryClassification } from '../../services/foodClassifier';
 import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
+import {
+  FoodDietBadgeOverlay,
+  NON_VEG_BADGE_PNG_SRC,
+  VEG_BADGE_PNG_SRC,
+} from '../FoodDietBadgeOverlay';
 import { AdminPagination } from './AdminPagination';
 import { ContextualEditPopover } from './ContextualEditPopover';
 import { ImageUploadField } from './ImageUploadField';
@@ -51,6 +60,9 @@ interface FoodFormState {
   enabled: boolean;
   needsPriceReview: boolean;
   priceNote: string;
+  vegChoice: 'auto_ai' | FoodDietaryClassification;
+  vegSource?: 'ai' | 'super_admin';
+  vegReason?: string;
 }
 
 type FoodListItem = LiveRestaurantFood & { restaurantName: string };
@@ -67,6 +79,10 @@ interface FoodProductCardProps {
   isConfirmingDelete: boolean;
   onToggleStock: (item: LiveRestaurantFood) => void;
   onToggleEnabled: (item: LiveRestaurantFood) => void;
+  onSetVegClassification: (
+    item: LiveRestaurantFood,
+    classification: FoodDietaryClassification
+  ) => void;
   onEdit: (item: LiveRestaurantFood, anchorEl: HTMLElement | null) => void;
   onRequestDelete: (foodDocId: string | null) => void;
   onConfirmDelete: (item: LiveRestaurantFood) => void;
@@ -82,6 +98,7 @@ const FoodProductCard = React.memo(function FoodProductCard({
   isConfirmingDelete,
   onToggleStock,
   onToggleEnabled,
+  onSetVegClassification,
   onEdit,
   onRequestDelete,
   onConfirmDelete,
@@ -106,7 +123,7 @@ const FoodProductCard = React.memo(function FoodProductCard({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-14 h-14 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="relative w-14 h-14 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] p-1 flex items-center justify-center shrink-0 overflow-hidden">
             {item.imageUrl ? (
               <img
                 src={item.imageUrl}
@@ -121,12 +138,56 @@ const FoodProductCard = React.memo(function FoodProductCard({
             ) : (
               <span className="text-xl">🍽️</span>
             )}
+            <FoodDietBadgeOverlay
+              classification={item.vegClassification}
+              size="xs"
+              className="absolute bottom-0.5 left-0.5"
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white truncate">
                 {lang === 'hi' ? item.nh || item.n : item.n}
               </span>
+              {item.vegClassification === 'veg' ? (
+                <span
+                  title={item.vegClassificationReason || 'Vegetarian'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold"
+                >
+                  <img
+                    src={VEG_BADGE_PNG_SRC}
+                    alt="Veg"
+                    className="w-3 h-3 object-contain shrink-0"
+                  />
+                  <span>Veg</span>
+                  {item.vegClassificationSource === 'super_admin' && (
+                    <Lock className="w-2.5 h-2.5 opacity-80" />
+                  )}
+                </span>
+              ) : item.vegClassification === 'non_veg' ? (
+                <span
+                  title={item.vegClassificationReason || 'Non-Vegetarian'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 text-[10px] font-bold"
+                >
+                  <img
+                    src={NON_VEG_BADGE_PNG_SRC}
+                    alt="Non-Veg"
+                    className="w-3 h-3 object-contain shrink-0"
+                  />
+                  <span>Non-Veg</span>
+                  {item.vegClassificationSource === 'super_admin' && (
+                    <Lock className="w-2.5 h-2.5 opacity-80" />
+                  )}
+                </span>
+              ) : (
+                <span
+                  title={item.vegClassificationReason || 'Pending Review'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[10px] font-bold"
+                >
+                  <Clock className="w-3 h-3 shrink-0" />
+                  <span>{lang === 'hi' ? 'समीक्षा बाकी' : 'Pending Review'}</span>
+                </span>
+              )}
               {item.needsPriceReview && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 text-[10px] font-bold">
                   <AlertTriangle className="w-3 h-3" /> Price Review
@@ -235,6 +296,62 @@ const FoodProductCard = React.memo(function FoodProductCard({
         </div>
       </div>
 
+      {/* Super Admin Quick 3-State Veg / Non-Veg / Pending Review Controls */}
+      {isSuperAdmin && (
+        <div className="pt-2 border-t border-[#EAE4D8]/80 dark:border-[#22304A]/80 flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-[240px]" title={item.vegClassificationReason || ''}>
+            {item.vegClassificationSource === 'super_admin'
+              ? lang === 'hi'
+                ? 'सुपर एडमिन लॉक (AI नहीं बदलेगा)'
+                : 'Super Admin Lock (Protected from AI)'
+              : lang === 'hi'
+              ? 'AI वर्गीकृत'
+              : 'AI Classified'}
+          </span>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onSetVegClassification(item, 'veg')}
+              className={`px-2 py-1 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+                item.vegClassification === 'veg'
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-white dark:bg-[#182235] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-emerald-500'
+              }`}
+            >
+              <img src={VEG_BADGE_PNG_SRC} alt="" className="w-3 h-3 object-contain bg-white rounded-[2px]" />
+              <span>Veg</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onSetVegClassification(item, 'non_veg')}
+              className={`px-2 py-1 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+                item.vegClassification === 'non_veg'
+                  ? 'bg-red-600 border-red-600 text-white'
+                  : 'bg-white dark:bg-[#182235] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-red-500'
+              }`}
+            >
+              <img src={NON_VEG_BADGE_PNG_SRC} alt="" className="w-3 h-3 object-contain bg-white rounded-[2px]" />
+              <span>Non-Veg</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onSetVegClassification(item, 'pending_review')}
+              className={`px-2 py-1 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+                item.vegClassification === 'pending_review'
+                  ? 'bg-amber-500 border-amber-500 text-white'
+                  : 'bg-white dark:bg-[#182235] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-amber-500'
+              }`}
+            >
+              <Clock className="w-2.5 h-2.5" />
+              <span>Pending</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Inline Contextual Delete Confirmation */}
       {isSuperAdmin && isConfirmingDelete && (
         <div className="p-2.5 rounded-2xl bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-700/60 flex items-center justify-between gap-2">
@@ -277,6 +394,8 @@ export function AdminFoodManager({
     upsertRestaurantFood,
     toggleFoodStock,
     deleteRestaurantFood,
+    setFoodVegClassification,
+    runBatchFoodVegClassificationAI,
   } = useStoreConfig();
 
   const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageFoods);
@@ -285,13 +404,16 @@ export function AdminFoodManager({
     lockedRestaurantId || initialRestaurantId || allRestaurants[0]?.id || 'ALL'
   );
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'in' | 'out' | 'disabled' | 'review'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'in' | 'out' | 'disabled' | 'review' | 'veg' | 'non_veg' | 'pending_veg'
+  >('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [formState, setFormState] = useState<FoodFormState | null>(null);
   const [formAnchorEl, setFormAnchorEl] = useState<HTMLElement | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [batchScanning, setBatchScanning] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -355,12 +477,25 @@ export function AdminFoodManager({
       if (statusFilter === 'out' && f.available) return false;
       if (statusFilter === 'disabled' && f.enabled) return false;
       if (statusFilter === 'review' && !f.needsPriceReview) return false;
+      if (statusFilter === 'veg' && f.vegClassification !== 'veg') return false;
+      if (statusFilter === 'non_veg' && f.vegClassification !== 'non_veg') return false;
+      if (statusFilter === 'pending_veg' && f.vegClassification !== 'pending_review') return false;
       if (!q) return true;
       return `${f.n} ${f.nh || ''} ${f.c} ${f.restaurantName} ${f.description || ''}`
         .toLowerCase()
         .includes(q);
     });
   }, [allFoods, selectedRestaurantId, categoryFilter, statusFilter, searchQuery]);
+
+  const pendingVegCount = useMemo(
+    () =>
+      allFoods.filter(
+        (f) =>
+          (selectedRestaurantId === 'ALL' || f.restaurantId === selectedRestaurantId) &&
+          f.vegClassification === 'pending_review'
+      ).length,
+    [allFoods, selectedRestaurantId]
+  );
 
   useEffect(() => {
     setPage(1);
@@ -410,6 +545,7 @@ export function AdminFoodManager({
       enabled: true,
       needsPriceReview: false,
       priceNote: '',
+      vegChoice: 'auto_ai',
     });
   }, [canAddOrDelete, lockedRestaurantId, selectedRestaurantId, allRestaurants, allCategories, categoryOptionsForFilter]);
 
@@ -442,6 +578,9 @@ export function AdminFoodManager({
       enabled: item.enabled,
       needsPriceReview: Boolean(item.needsPriceReview),
       priceNote: item.priceNote || '',
+      vegChoice: item.vegClassification,
+      vegSource: item.vegClassificationSource,
+      vegReason: item.vegClassificationReason,
     });
   }, [isSuperAdmin]);
 
@@ -517,6 +656,16 @@ export function AdminFoodManager({
     }
     const parsedQty = formState.stockQty.trim() ? Number(formState.stockQty) : undefined;
 
+    const existingFoodLive = formState.foodDocId
+      ? allFoods.find((f) => f.foodDocId === formState.foodDocId)
+      : undefined;
+    const superAdminPickedManual =
+      isSuperAdmin &&
+      formState.vegChoice !== 'auto_ai' &&
+      (!formState.foodDocId ||
+        formState.vegChoice !== existingFoodLive?.vegClassification ||
+        formState.vegSource === 'super_admin');
+
     setSaving(true);
     setFormError(null);
     setFeedback(null);
@@ -537,6 +686,13 @@ export function AdminFoodManager({
           ? {
               displayPrice: parsedDisplayPrice,
               hasExplicitDisplayPrice: true,
+            }
+          : {}),
+        ...(superAdminPickedManual
+          ? {
+              hasExplicitVegClassification: true,
+              vegClassification: formState.vegChoice as FoodDietaryClassification,
+              vegClassificationSource: 'super_admin' as const,
             }
           : {}),
         unit: formState.unit,
@@ -624,6 +780,79 @@ export function AdminFoodManager({
     [isSuperAdmin, lockedRestaurantId, upsertRestaurantFood]
   );
 
+  const handleSetVegClassification = useCallback(
+    async (item: LiveRestaurantFood, classification: FoodDietaryClassification) => {
+      if (!isSuperAdmin) return;
+      setBusyId(item.foodDocId);
+      setFeedback(null);
+      try {
+        await setFoodVegClassification(item, classification);
+        setFeedback({
+          type: 'ok',
+          text:
+            classification === 'veg'
+              ? `"${item.n}" marked Vegetarian (Super Admin locked) ✓`
+              : classification === 'non_veg'
+              ? `"${item.n}" marked Non-Vegetarian (Super Admin locked) ✓`
+              : `"${item.n}" marked Pending Review (Super Admin locked) ✓`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Could not update dietary label.',
+        });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [isSuperAdmin, setFoodVegClassification]
+  );
+
+  const handleBatchScanPendingAI = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    const scopeItems = allFoods.filter(
+      (f) => selectedRestaurantId === 'ALL' || f.restaurantId === selectedRestaurantId
+    );
+    const pendingItems = scopeItems.filter(
+      (f) => f.vegClassification === 'pending_review' && f.vegClassificationSource !== 'super_admin'
+    );
+    const targets =
+      pendingItems.length > 0
+        ? pendingItems
+        : scopeItems.filter((f) => f.vegClassificationSource !== 'super_admin');
+
+    if (targets.length === 0) {
+      setFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? 'स्कैन के लिए कोई अनलॉक्ड डिश शेष नहीं है (सभी सुपर एडमिन द्वारा लॉक हैं)।'
+            : 'All matching items are already locked by Super Admin.',
+      });
+      return;
+    }
+
+    setBatchScanning(true);
+    setFeedback(null);
+    try {
+      const summary = await runBatchFoodVegClassificationAI(targets);
+      setFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? `AI स्कैन पूर्ण: ${summary.classified} वर्गीकृत, ${summary.pendingReview} समीक्षा के लिए लंबित${summary.skippedLocked ? `, ${summary.skippedLocked} लॉक आइटम सुरक्षित` : ''}।`
+            : `AI scan finished: ${summary.classified} classified, ${summary.pendingReview} pending review${summary.skippedLocked ? `, ${summary.skippedLocked} Super Admin–locked items kept` : ''}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'AI batch classification failed.',
+      });
+    } finally {
+      setBatchScanning(false);
+    }
+  }, [isSuperAdmin, allFoods, selectedRestaurantId, runBatchFoodVegClassificationAI, lang]);
+
   const handleConfirmDelete = useCallback(
     async (item: LiveRestaurantFood) => {
       if (!isSuperAdmin) return;
@@ -694,15 +923,41 @@ export function AdminFoodManager({
           </div>
         )}
 
-        {canAddOrDelete && (
-          <button
-            type="button"
-            onClick={openAddForm}
-            className="px-4 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{lang === 'hi' ? 'नया फूड आइटम जोड़ें' : 'Add Food Item'}</span>
-          </button>
+        {isSuperAdmin && (
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              disabled={batchScanning}
+              onClick={handleBatchScanPendingAI}
+              className="px-3.5 py-2.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#0A2558]/25 dark:border-[#D4A44A]/50 hover:bg-[#FAF6EF] dark:hover:bg-[#182235] text-[#092558] dark:text-white font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
+              <span>
+                {batchScanning
+                  ? lang === 'hi'
+                    ? 'AI स्कैन चल रहा है...'
+                    : 'AI Scanning...'
+                  : pendingVegCount > 0
+                  ? lang === 'hi'
+                    ? `AI स्कैन (${pendingVegCount} बाकी)`
+                    : `AI Scan (${pendingVegCount} Pending)`
+                  : lang === 'hi'
+                  ? 'AI पुनः जाँचें'
+                  : 'Re-run AI Scan'}
+              </span>
+            </button>
+
+            {canAddOrDelete && (
+              <button
+                type="button"
+                onClick={openAddForm}
+                className="px-4 py-2.5 rounded-full bg-[#FF8500] hover:bg-[#e57800] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{lang === 'hi' ? 'नया फूड आइटम जोड़ें' : 'Add Food Item'}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -1044,6 +1299,101 @@ export function AdminFoodManager({
               </div>
             )}
 
+            {/* Dietary Veg / Non-Veg / Pending Review Control */}
+            <div className="rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-[#092558] dark:text-white">
+                  {lang === 'hi'
+                    ? 'शाकाहारी / मांसाहारी लेबल (Veg / Non-Veg)'
+                    : 'Dietary Classification (Veg / Non-Veg)'}
+                </span>
+                {formState.vegSource === 'super_admin' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0A2558] text-white text-[10px] font-bold">
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>{lang === 'hi' ? 'सुपर एडमिन लॉक' : 'Super Admin Lock'}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[10px] font-bold text-[#092558] dark:text-slate-300">
+                    <Sparkles className="w-2.5 h-2.5 text-[#FF8500]" />
+                    <span>{lang === 'hi' ? 'AI आधारित' : 'AI Auto-Classified'}</span>
+                  </span>
+                )}
+              </div>
+
+              {isSuperAdmin ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {!formState.foodDocId && (
+                    <button
+                      type="button"
+                      onClick={() => setFormState({ ...formState, vegChoice: 'auto_ai' })}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        formState.vegChoice === 'auto_ai'
+                          ? 'bg-[#0A2558] border-[#0A2558] text-white'
+                          : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#FF8500]" />
+                      <span>{lang === 'hi' ? 'AI ऑटो' : 'Auto (AI)'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFormState({ ...formState, vegChoice: 'veg' })}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      formState.vegChoice === 'veg'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
+                    }`}
+                  >
+                    <img src={VEG_BADGE_PNG_SRC} alt="" className="w-3.5 h-3.5 object-contain bg-white rounded-[2px]" />
+                    <span>{lang === 'hi' ? 'शाकाहारी (Green)' : 'Vegetarian'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormState({ ...formState, vegChoice: 'non_veg' })}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      formState.vegChoice === 'non_veg'
+                        ? 'bg-red-600 border-red-600 text-white'
+                        : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
+                    }`}
+                  >
+                    <img src={NON_VEG_BADGE_PNG_SRC} alt="" className="w-3.5 h-3.5 object-contain bg-white rounded-[2px]" />
+                    <span>{lang === 'hi' ? 'मांसाहारी (Red)' : 'Non-Vegetarian'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormState({ ...formState, vegChoice: 'pending_review' })}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      formState.vegChoice === 'pending_review'
+                        ? 'bg-amber-500 border-amber-500 text-white'
+                        : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'समीक्षा बाकी' : 'Pending Review'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
+                  {formState.vegChoice === 'veg'
+                    ? 'Current label: Vegetarian (Green)'
+                    : formState.vegChoice === 'non_veg'
+                    ? 'Current label: Non-Vegetarian (Red)'
+                    : 'Current label: Pending Review'}
+                  {' · '}
+                  {lang === 'hi'
+                    ? 'यह लेबल केवल सुपर एडमिन या AI द्वारा प्रबंधित किया जाता है।'
+                    : 'Manual overrides are restricted to Nagri Mart Super Admin.'}
+                </div>
+              )}
+
+              {formState.vegReason && (
+                <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                  {formState.vegReason}
+                </p>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center gap-4">
               <label className="inline-flex items-center gap-2 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
                 <input
@@ -1130,11 +1480,26 @@ export function AdminFoodManager({
             <select
               value={statusFilter}
               onChange={(e) =>
-                setStatusFilter(e.target.value as 'all' | 'in' | 'out' | 'disabled' | 'review')
+                setStatusFilter(
+                  e.target.value as
+                    | 'all'
+                    | 'in'
+                    | 'out'
+                    | 'disabled'
+                    | 'review'
+                    | 'veg'
+                    | 'non_veg'
+                    | 'pending_veg'
+                )
               }
               className="w-full px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
             >
               <option value="all">{lang === 'hi' ? 'सभी स्थितियाँ' : 'All Statuses'}</option>
+              <option value="veg">{lang === 'hi' ? 'शाकाहारी (Veg)' : 'Vegetarian Only'}</option>
+              <option value="non_veg">{lang === 'hi' ? 'मांसाहारी (Non-Veg)' : 'Non-Vegetarian Only'}</option>
+              <option value="pending_veg">
+                {lang === 'hi' ? 'समीक्षा बाकी (Pending Review)' : `Pending Veg Review (${pendingVegCount})`}
+              </option>
               <option value="in">{lang === 'hi' ? 'उपलब्ध' : 'Available Only'}</option>
               <option value="out">{lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock Only'}</option>
               <option value="disabled">{lang === 'hi' ? 'निष्क्रिय' : 'Disabled Only'}</option>
@@ -1175,6 +1540,7 @@ export function AdminFoodManager({
               isConfirmingDelete={confirmDeleteId === item.foodDocId}
               onToggleStock={handleToggleStock}
               onToggleEnabled={handleToggleEnabled}
+              onSetVegClassification={handleSetVegClassification}
               onEdit={openEditForm}
               onRequestDelete={setConfirmDeleteId}
               onConfirmDelete={handleConfirmDelete}

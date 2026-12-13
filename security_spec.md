@@ -41,3 +41,5 @@
 25. **Non-Super-Admin Loose Grocery Creation or Deletion**: `CREATE` or `DELETE /looseGroceryProducts/loose_potato` signed in as `staff` or customer -> `PERMISSION_DENIED`.
 26. **Restaurant Owner Display Price Tampering on Restaurant Food**: `CREATE` or `UPDATE /restaurantFoods/fv_1` adding, changing, or removing `displayPrice` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
 27. **Invalid Display Price Value Rejection**: `CREATE` or `UPDATE /restaurantFoods/fv_1` by Super Admin with `displayPrice <= 0` or `displayPrice <= price` -> `PERMISSION_DENIED`.
+28. **Restaurant Owner Spoofing Super Admin Dietary Classification**: `CREATE` or `UPDATE /restaurantFoods/fv_1` setting `vegClassificationSource: "super_admin"` signed in as restaurant owner or `staff` -> `PERMISSION_DENIED`.
+29. **Overwriting Super Admin Dietary Classification Decision**: `UPDATE /restaurantFoods/fv_1` modifying `vegClassification` when `existing().vegClassificationSource == "super_admin"` signed in as restaurant owner -> `PERMISSION_DENIED`.

@@ -71,6 +71,7 @@ import {
 } from '../utils/whatsappOrder';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
+import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import { LooseGroceryCard } from './LooseGroceryCard';
 import {
   NonVegComingSoonView,
@@ -4045,7 +4046,7 @@ export function Storefront({
                             setPreviewItem({ shopId: currentShop.id, item: m, photo });
                           }
                         }}
-                        className={`w-20 h-20 rounded-[14px] shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
+                        className={`relative w-20 h-20 rounded-[14px] shrink-0 overflow-hidden flex flex-col items-center justify-center cursor-pointer ${
                           photo && !brokenImages[imgKey]
                             ? 'bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] p-1'
                             : 'border-2 border-dashed border-[#D4A44A] bg-[#FAF6EF] dark:bg-[#1B2740] text-[#FF8500] text-[11px] font-semibold'
@@ -4070,6 +4071,12 @@ export function Storefront({
                             <span className="text-lg">📷</span>
                             <span>{t('addPhoto')}</span>
                           </>
+                        )}
+                        {currentShop.id !== 'grocery' && (
+                          <FoodDietBadgeOverlay
+                            classification={m.vegClassification}
+                            size="sm"
+                          />
                         )}
                       </button>
 
@@ -4788,6 +4795,9 @@ export function Storefront({
                   : 'Ordering Temporarily Paused'
                 : t('send')}
             </button>
+            <p className="mt-2.5 text-xs text-center text-[#64748B] dark:text-[#94A3B8] leading-relaxed px-1">
+              💬 Tap the button above to open WhatsApp with your order details. Simply press Send on WhatsApp to place your order!
+            </p>
             <button
               type="button"
               onClick={() => setShowCart(false)}
@@ -4859,14 +4869,25 @@ export function Storefront({
             </button>
             <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-[16px] bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-3 mb-3 overflow-hidden">
               {!brokenImages[previewKey] ? (
-                <img
-                  src={previewItem.photo}
-                  alt={previewTitle}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
-                  className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
-                />
+                <div className="relative inline-flex items-center justify-center max-w-full max-h-[54dvh] sm:max-h-[58dvh]">
+                  <img
+                    src={previewItem.photo}
+                    alt={previewTitle}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setBrokenImages((p) => ({ ...p, [previewKey]: true }))}
+                    className="max-w-full max-h-[54dvh] sm:max-h-[58dvh] w-auto h-auto object-contain block rounded-lg"
+                  />
+                  {previewItem.shopId !== 'grocery' && stdItem && (
+                    <FoodDietBadgeOverlay
+                      classification={
+                        'vegClassification' in stdItem ? stdItem.vegClassification : undefined
+                      }
+                      size="lg"
+                      className="absolute bottom-2 left-2"
+                    />
+                  )}
+                </div>
               ) : (
                 <div className="py-10 px-4 text-center text-[#64748B] dark:text-[#94A3B8]">
                   <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-[#FF8500]" />

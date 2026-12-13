@@ -29,6 +29,7 @@ import type {
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
 import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
+import { FoodDietBadgeOverlay } from '../FoodDietBadgeOverlay';
 import groceryCartImg from '../../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import heroFoodImg from '../../assets/images/hero_food_grocery_3d_1796461809036.jpg';
 
@@ -190,6 +191,8 @@ export const MobileProductCard = React.memo(function MobileProductCard({
     shopId !== 'grocery' && 'displayPrice' in item ? item.displayPrice : undefined;
   const displayMetrics =
     shopId !== 'grocery' ? getDisplayPriceMetrics(rawDisplayPrice, item.f) : null;
+  const vegClassification =
+    shopId !== 'grocery' && 'vegClassification' in item ? item.vegClassification : undefined;
 
   return (
     <article
@@ -268,6 +271,14 @@ export const MobileProductCard = React.memo(function MobileProductCard({
                 }`}
               />
             </button>
+
+            {shopId !== 'grocery' && (
+              <FoodDietBadgeOverlay
+                classification={vegClassification}
+                size="md"
+                hasBottomBanner={!isAvailable}
+              />
+            )}
 
             {!isAvailable && (
               <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
