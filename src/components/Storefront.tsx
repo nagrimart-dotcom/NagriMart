@@ -67,13 +67,17 @@ import {
   parseAddonIdFromCartItemId,
 } from '../data/foodAddonsData';
 import {
-  DELIVERY_UNAVAILABLE_MESSAGE_EN,
-} from '../data/deliveryAreasData';
-import {
   resolveRestaurantScheduleStatus,
   RestaurantScheduleResolution,
 } from '../utils/businessHours';
-import { formatRupeeAmount, getDisplayPriceMetrics } from '../utils/displayPrice';
+import {
+  calculateComboSellerAllocations,
+  ComboSellerAllocation,
+  EvaluatedSmartCombo,
+  mergeSellerAllocations,
+  OrderComboSummary,
+  OrderStockDeduction,
+} from '../data/smartComboData';
 import {
   buildWhatsAppOrderMessage,
   generateDeliveryOtp,
@@ -219,9 +223,6 @@ export function Storefront({
     allRestaurants,
     groceryCategories,
     allCategories,
-    activeDeliveryAreas,
-    deliveryAreasLoading,
-    findActiveDeliveryAreaByName,
     storeSettings,
     getGroceryItemState,
     getLooseGroceryItemState,
@@ -232,6 +233,8 @@ export function Storefront({
   const {
     liveSponsoredAds,
     activeCustomerOffers,
+    evaluatedAllCombos,
+    availableCustomerCombos,
     trackAdImpression,
     trackAdClick,
     recordSponsoredOrderAttribution,
@@ -271,8 +274,6 @@ export function Storefront({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerStreet, setCustomerStreet] = useState('');
   const [customerLocality, setCustomerLocality] = useState('');
-  const [selectedDeliveryAreaId, setSelectedDeliveryAreaId] = useState('');
-  const [areaTouched, setAreaTouched] = useState(false);
   const [saveDetailsToAccount, setSaveDetailsToAccount] = useState(true);
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
@@ -343,28 +344,6 @@ export function Storefront({
       setCustomerLocality((prev) => prev || profile.locality || '');
     }
   }, [profile]);
-
-  useEffect(() => {
-    if (areaTouched || deliveryAreasLoading) return;
-    const savedLoc = (profile?.locality || '').trim();
-    if (!savedLoc) return;
-    const matched = findActiveDeliveryAreaByName(savedLoc);
-    if (matched) {
-      setSelectedDeliveryAreaId(matched.areaId);
-      setCustomerLocality(matched.name);
-    } else {
-      setSelectedDeliveryAreaId('__unavailable__');
-    }
-  }, [areaTouched, deliveryAreasLoading, findActiveDeliveryAreaByName, profile?.locality]);
-
-  const selectedActiveArea = useMemo(
-    () => activeDeliveryAreas.find((a) => a.areaId === selectedDeliveryAreaId) || null,
-    [activeDeliveryAreas, selectedDeliveryAreaId]
-  );
-
-  const isAreaUnavailable =
-    selectedDeliveryAreaId === '__unavailable__' ||
-    (Boolean(selectedDeliveryAreaId) && !deliveryAreasLoading && !selectedActiveArea);
 
   const t = useCallback((key: keyof typeof STR.en): string => {
     return (STR[lang]?.[key] ?? STR.en[key] ?? key) as string;
@@ -542,6 +521,14 @@ export function Storefront({
     return map;
   }, [groceryCatalog, groceryCategories, liveRestaurants]);
 
+  const comboByIdMap = useMemo(() => {
+    const map = new Map<string, EvaluatedSmartCombo>();
+    for (const c of evaluatedAllCombos) {
+      map.set(c.combo.comboId, c);
+    }
+    return map;
+  }, [evaluatedAllCombos]);
+
   const cartRef = useRef(cart);
   cartRef.current = cart;
   const looseCartMetaRef = useRef(looseCartMeta);
@@ -552,6 +539,8 @@ export function Storefront({
   liveShopsRef.current = liveShops;
   const restaurantByIdMapRef = useRef(restaurantByIdMap);
   restaurantByIdMapRef.current = restaurantByIdMap;
+  const comboByIdMapRef = useRef(comboByIdMap);
+  comboByIdMapRef.current = comboByIdMap;
 
   const addLooseToCart = useCallback(
     (item: LooseGroceryItem, selectedQty: number, selectedUnit: LooseUnit) => {
@@ -655,11 +644,30 @@ export function Storefront({
     ]
   );
 
+  const addComboToCart = useCallback((comboId: string) => {
+    const evalCombo = comboByIdMapRef.current.get(comboId);
+    if (!evalCombo || !evalCombo.isLiveAvailable) return;
+    const key = `combo|${comboId}|Full`;
+    const currentQty = cartRef.current[key] || 0;
+    if (evalCombo.maxPurchasableQty !== null && currentQty >= evalCombo.maxPurchasableQty) {
+      return;
+    }
+    setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
+  }, []);
+
   const changeQty = useCallback(
     (cartKey: string, delta: number) => {
       const currentCart = cartRef.current;
       const nextVal = (currentCart[cartKey] || 0) + delta;
       const [sid, id] = cartKey.split('|');
+
+      if (delta > 0 && sid === 'combo' && id) {
+        const evalCombo = comboByIdMapRef.current.get(id);
+        if (!evalCombo || !evalCombo.isLiveAvailable) return;
+        if (evalCombo.maxPurchasableQty !== null && nextVal > evalCombo.maxPurchasableQty) {
+          return;
+        }
+      }
 
       if (delta > 0 && sid && id && isAddonCartItemId(id)) {
         const addonId = parseAddonIdFromCartItemId(id);
@@ -720,6 +728,56 @@ export function Storefront({
   const getItemInfo = useCallback(
     (cartKey: string) => {
       const [sid, id, size] = cartKey.split('|') as [string, string, 'Half' | 'Full'];
+      if (sid === 'combo') {
+        const comboShop: LiveShopView = {
+          id: 'combo',
+          name: 'Smart Combos',
+          nameHi: 'स्मार्ट कॉम्बो',
+          logo: '',
+          isOpen: true,
+          menu: [],
+          photos: {},
+        };
+        const evalCombo = comboByIdMap.get(id);
+        if (!evalCombo) {
+          return {
+            shop: comboShop,
+            category: 'Smart Combo',
+            name: id,
+            displayName: id,
+            price: 0,
+            originalPrice: 0,
+            custom: true,
+            available: false,
+          };
+        }
+        const itemsBreakdownEn = evalCombo.items
+          .map((x) => `${x.name} x${x.qty} (${x.shopName})`)
+          .join(', ');
+        const itemsBreakdownDisplay = evalCombo.items
+          .map(
+            (x) =>
+              `${lang === 'hi' ? x.nameHi || x.name : x.name} × ${x.qty} (${
+                lang === 'hi' ? x.shopNameHi || x.shopName : x.shopName
+              })`
+          )
+          .join(' + ');
+        return {
+          shop: comboShop,
+          category: 'Smart Combo',
+          name: `Smart Combo: ${evalCombo.combo.title} [${itemsBreakdownEn}]`,
+          displayName:
+            lang === 'hi'
+              ? evalCombo.combo.titleHi || evalCombo.combo.title
+              : evalCombo.combo.title,
+          comboItemsBreakdown: itemsBreakdownDisplay,
+          price: evalCombo.comboPrice,
+          originalPrice: evalCombo.liveOriginalTotalPrice,
+          custom: false,
+          available: evalCombo.isLiveAvailable,
+        };
+      }
+
       const fallbackRest = restaurantByIdMap.get(sid);
       const sh: LiveShopView =
         liveShops[sid] ||
@@ -853,11 +911,6 @@ export function Storefront({
           ? liveState?.price ?? m.f
           : foodState?.f ?? m.f;
       const price = sizePrice ?? 0;
-      const rawDisplay = !isGrocery ? (foodState?.displayPrice ?? m.displayPrice) : undefined;
-      const validCartDisplay =
-        !isGrocery && (!m.h || size === 'Full')
-          ? getDisplayPriceMetrics(rawDisplay, price)?.displayPrice
-          : undefined;
 
       let originalPrice = price;
       if (isGrocery) {
@@ -869,12 +922,7 @@ export function Storefront({
           originalPrice = liveState.regularPrice;
         }
       } else if (!m.h || size === 'Full') {
-        if (validCartDisplay !== undefined && validCartDisplay > price) {
-          originalPrice = validCartDisplay;
-        } else if (
-          foodState?.discountPrice !== undefined &&
-          foodState.regularPrice > price
-        ) {
+        if (foodState?.discountPrice !== undefined && foodState.regularPrice > price) {
           originalPrice = foodState.regularPrice;
         }
       }
@@ -888,12 +936,12 @@ export function Storefront({
         }`,
         price,
         originalPrice,
-        displayPrice: validCartDisplay,
         custom: sizePrice === null || sizePrice === undefined,
         available,
       };
     },
     [
+      comboByIdMap,
       customItems,
       dishName,
       getAddonStateForRestaurant,
@@ -956,7 +1004,20 @@ export function Storefront({
       if (!info) continue;
       n += qty;
       rawSubtotal += qty * info.price;
-      if (info.shop.id === 'grocery') {
+      if (info.shop.id === 'combo') {
+        const [, comboId] = k.split('|');
+        const evalCombo = comboId ? comboByIdMap.get(comboId) : undefined;
+        if (evalCombo) {
+          if (evalCombo.items.some((x) => x.sourceType === 'grocery' || x.sourceType === 'loose_grocery')) {
+            hasGrocery = true;
+          }
+          if (evalCombo.items.some((x) => x.sourceType === 'restaurant')) {
+            hasRestaurant = true;
+          }
+        } else {
+          hasGrocery = true;
+        }
+      } else if (info.shop.id === 'grocery') {
         hasGrocery = true;
       } else {
         hasRestaurant = true;
@@ -972,8 +1033,7 @@ export function Storefront({
       hasItems: n > 0,
       hasGrocery,
       hasRestaurant,
-      locality: selectedActiveArea?.name || '',
-      selectedArea: selectedActiveArea,
+      locality: customerLocality.trim() || customerStreet.trim(),
       settings: storeSettings,
     });
     const total = Math.max(
@@ -990,13 +1050,23 @@ export function Storefront({
       hasRestaurant,
       deliverySummary,
     };
-  }, [cart, cartItemInfoMap, selectedActiveArea, storeSettings, offerEvaluation]);
+  }, [cart, cartItemInfoMap, comboByIdMap, customerLocality, customerStreet, storeSettings, offerEvaluation]);
 
   const unavailableCartKeys = useMemo(() => {
     return Object.keys(cart).filter((k) => {
       const info = cartItemInfoMap.get(k);
       if (info && !info.available) return true;
       const [sid, id] = k.split('|');
+      if (sid === 'combo' && id) {
+        const evalCombo = comboByIdMap.get(id);
+        if (!evalCombo || !evalCombo.isLiveAvailable) return true;
+        if (
+          evalCombo.maxPurchasableQty !== null &&
+          (cart[k] || 0) > evalCombo.maxPurchasableQty
+        ) {
+          return true;
+        }
+      }
       const addonId = sid && id ? parseAddonIdFromCartItemId(id) : null;
       if (addonId) {
         const addonState = getAddonStateForRestaurant(sid, addonId);
@@ -1005,7 +1075,7 @@ export function Storefront({
       }
       return false;
     });
-  }, [cart, cartItemInfoMap, getAddonStateForRestaurant]);
+  }, [cart, cartItemInfoMap, comboByIdMap, getAddonStateForRestaurant]);
 
   const removeUnavailableFromCart = useCallback(() => {
     const keysToRemove = new Set(unavailableCartKeys);
@@ -1059,6 +1129,11 @@ export function Storefront({
     for (const [k, qty] of Object.entries(cart)) {
       if (!qty || qty <= 0) continue;
       const [sid, id] = k.split('|');
+      if (sid === 'combo' && id) {
+        const evalCombo = comboByIdMap.get(id);
+        evalCombo?.participatingRestaurantIds.forEach((rid) => ids.add(rid));
+        continue;
+      }
       if (
         !sid ||
         sid === 'grocery' ||
@@ -1075,7 +1150,7 @@ export function Storefront({
       ids.add(sid);
     }
     return Array.from(ids);
-  }, [cart, cartItemInfoMap]);
+  }, [cart, cartItemInfoMap, comboByIdMap]);
 
   const completeYourMealSuggestion = useMemo(() => {
     if (cartFoodRestaurantIds.length === 0) return null;
@@ -1106,98 +1181,87 @@ export function Storefront({
     prevCartCountRef.current = totals.n;
   }, [totals.n]);
 
-  const buildWhatsAppPayload = useCallback(
-    (overrides?: {
-      deliveryCharge?: number;
-      payableTotal?: number;
-      deliveryAreaName?: string;
-      deliveryDistanceKm?: number;
-    }) => {
-      const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
-      const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
-      const areaName = overrides?.deliveryAreaName ?? selectedActiveArea?.name ?? '';
-      const areaDistance = overrides?.deliveryDistanceKm ?? selectedActiveArea?.distanceKm;
-      const trimmedStreet = customerStreet.trim();
-      const combinedLocation = trimmedStreet
-        ? areaName && !trimmedStreet.toLowerCase().includes(areaName.toLowerCase())
-          ? formatLocation(trimmedStreet, areaName)
-          : trimmedStreet
-        : areaName || formatLocation('', '', profile?.address);
+  const buildWhatsAppPayload = useCallback(() => {
+    const trimmedName = (customerName.trim() || profile?.displayName || '').trim();
+    const trimmedPhone = (customerPhone.trim() || profile?.phone || '').trim();
+    const trimmedStreet = customerStreet.trim();
+    const trimmedLocality = customerLocality.trim();
+    const combinedLocation = formatLocation(
+      trimmedStreet,
+      trimmedLocality,
+      !trimmedStreet && !trimmedLocality ? profile?.address : ''
+    );
 
-      const orderItems: WhatsAppOrderItemInput[] = [];
-      for (const [sid, keys] of Object.entries(groupedCart)) {
-        const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
-        keys.forEach((k) => {
-          const qty = cart[k];
-          if (!qty || qty <= 0) return;
-          const info = cartItemInfoMap.get(k) || getItemInfo(k);
-          orderItems.push({
-            shopId: sid,
-            shopName: sh.name,
-            name: info.name,
-            category: info.category,
-            qty,
-            sellingPrice: info.price,
-            originalPrice: info.originalPrice,
-            custom: info.custom,
-          });
+    const orderItems: WhatsAppOrderItemInput[] = [];
+    for (const [sid, keys] of Object.entries(groupedCart)) {
+      const sh =
+        sid === 'combo'
+          ? { id: 'combo', name: 'Smart Combos' }
+          : liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
+      keys.forEach((k) => {
+        const qty = cart[k];
+        if (!qty || qty <= 0) return;
+        const info = cartItemInfoMap.get(k) || getItemInfo(k);
+        orderItems.push({
+          shopId: sid,
+          shopName: sh.name,
+          name: info.name,
+          category: info.category,
+          qty,
+          sellingPrice: info.price,
+          originalPrice: info.originalPrice,
+          custom: info.custom,
         });
-      }
-
-      const offerLabel =
-        totals.discount > 0 && appliedOffer
-          ? appliedOffer.couponCode || appliedOffer.title
-          : undefined;
-
-      const finalDeliveryCharge = overrides?.deliveryCharge ?? totals.delivery;
-      const finalPayableTotal = overrides?.payableTotal ?? totals.total;
-
-      const { message: msg, summary, hasCustom } = buildWhatsAppOrderMessage({
-        customerName: trimmedName,
-        customerPhone: trimmedPhone,
-        customerLocation: combinedLocation,
-        deliveryAreaName: areaName || undefined,
-        deliveryDistanceKm: areaDistance,
-        items: orderItems,
-        offerLabel,
-        offerDiscount: totals.discount,
-        deliveryCharge: finalDeliveryCharge,
-        payableTotal: finalPayableTotal,
-        orderDate: new Date(),
-        deliveryOtp,
-        lang,
       });
+    }
 
-      return {
-        url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
-        msg,
-        summary,
-        hasCustom,
-        trimmedName,
-        trimmedPhone,
-        combinedLocation,
-      };
-    },
-    [
-      appliedOffer,
-      cart,
-      cartItemInfoMap,
-      customerName,
-      customerPhone,
-      customerStreet,
+    const offerLabel =
+      totals.discount > 0 && appliedOffer
+        ? appliedOffer.couponCode || appliedOffer.title
+        : undefined;
+
+    const { message: msg, summary, hasCustom } = buildWhatsAppOrderMessage({
+      customerName: trimmedName,
+      customerPhone: trimmedPhone,
+      customerLocation: combinedLocation,
+      items: orderItems,
+      offerLabel,
+      offerDiscount: totals.discount,
+      deliveryCharge: totals.delivery,
+      payableTotal: totals.total,
+      orderDate: new Date(),
       deliveryOtp,
-      getItemInfo,
-      groupedCart,
       lang,
-      liveShops,
-      profile?.address,
-      profile?.displayName,
-      profile?.phone,
-      selectedActiveArea,
-      storeSettings.whatsappNumber,
-      totals,
-    ]
-  );
+    });
+
+    return {
+      url: `https://wa.me/${storeSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`,
+      msg,
+      summary,
+      hasCustom,
+      trimmedName,
+      trimmedPhone,
+      combinedLocation,
+    };
+  }, [
+    appliedOffer,
+    cart,
+    cartItemInfoMap,
+    customerLocality,
+    customerName,
+    customerPhone,
+    customerStreet,
+    deliveryOtp,
+    getItemInfo,
+    groupedCart,
+    lang,
+    liveShops,
+    profile?.address,
+    profile?.displayName,
+    profile?.phone,
+    storeSettings.whatsappNumber,
+    totals,
+  ]);
 
   const whatsAppPreviewMsg = useMemo(
     () => (showCart ? buildWhatsAppPayload().msg : ''),
@@ -1285,42 +1349,37 @@ export function Storefront({
       return;
     }
 
-    if (isAreaUnavailable || !selectedActiveArea) {
-      setOrderErrorNotice(
-        isAreaUnavailable
-          ? DELIVERY_UNAVAILABLE_MESSAGE_EN
-          : lang === 'hi'
-          ? 'कृपया आगे बढ़ने के लिए अपना डिलीवरी गाँव / क्षेत्र चुनें।'
-          : 'Please select your delivery village / locality before placing the order.'
-      );
-      return;
-    }
-
-    if (!customerStreet.trim()) {
-      setOrderErrorNotice(
-        lang === 'hi'
-          ? 'कृपया अपना पूरा डिलीवरी पता (गली / मकान नंबर / लैंडमार्क) दर्ज करें।'
-          : 'Please enter your complete delivery address (Street / House No. / Landmark).'
-      );
-      return;
-    }
-
     // Fresh live IST validation right at checkout click time so a restaurant closing mid-session is blocked immediately
     const checkoutNowMs = Date.now();
-    const cartRestaurantIds = Array.from(
-      new Set(
-        Object.keys(cart)
-          .filter((k) => (cart[k] || 0) > 0)
-          .map((k) => k.split('|')[0])
-          .filter(
-            (sid) =>
-              Boolean(sid) &&
-              sid !== 'grocery' &&
-              sid !== 'loose_grocery' &&
-              sid !== 'custom'
-          )
-      )
-    );
+    const cartRestaurantSet = new Set<string>();
+    for (const [k, qty] of Object.entries(cart)) {
+      if (!qty || qty <= 0) continue;
+      const [sid, id] = k.split('|');
+      if (sid === 'combo' && id) {
+        const evalCombo = comboByIdMap.get(id);
+        if (!evalCombo || !evalCombo.isLiveAvailable) {
+          setOrderErrorNotice(
+            evalCombo?.unavailableReasons[0] ||
+              (lang === 'hi'
+                ? 'आपके कार्ट का एक स्मार्ट कॉम्बो अभी उपलब्ध नहीं है।'
+                : 'A Smart Combo in your cart is currently unavailable.')
+          );
+          return;
+        }
+        if (evalCombo.maxPurchasableQty !== null && qty > evalCombo.maxPurchasableQty) {
+          setOrderErrorNotice(
+            lang === 'hi'
+              ? `"${evalCombo.combo.title}" के केवल ${evalCombo.maxPurchasableQty} यूनिट स्टॉक में हैं।`
+              : `Only ${evalCombo.maxPurchasableQty} unit(s) available for "${evalCombo.combo.title}".`
+          );
+          return;
+        }
+        evalCombo.participatingRestaurantIds.forEach((rid) => cartRestaurantSet.add(rid));
+      } else if (sid && sid !== 'grocery' && sid !== 'loose_grocery' && sid !== 'custom') {
+        cartRestaurantSet.add(sid);
+      }
+    }
+    const cartRestaurantIds = Array.from(cartRestaurantSet);
 
     for (const rid of cartRestaurantIds) {
       const rest = allRestaurants.find((r) => r.id === rid);
@@ -1371,72 +1430,6 @@ export function Storefront({
     }
 
     setSendingOrder(true);
-    let verifiedAreaId = selectedActiveArea.areaId;
-    let verifiedAreaName = selectedActiveArea.name;
-    let verifiedDistanceKm = selectedActiveArea.distanceKm;
-    let verifiedDeliveryCharge = totals.delivery;
-
-    try {
-      const idToken = user ? await user.getIdToken() : '';
-      const valRes = await fetch('/api/orders/validate-delivery', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: JSON.stringify({
-          deliveryAreaId: selectedActiveArea.areaId,
-          subtotal: totals.subtotal,
-        }),
-      });
-      const valData = (await valRes.json().catch(() => ({}))) as {
-        eligible?: boolean;
-        deliveryAreaId?: string;
-        deliveryAreaName?: string;
-        deliveryDistanceKm?: number;
-        deliveryCharge?: number;
-        error?: string;
-      };
-
-      if (!valRes.ok || !valData.eligible) {
-        setOrderErrorNotice(valData.error || DELIVERY_UNAVAILABLE_MESSAGE_EN);
-        setSendingOrder(false);
-        return;
-      }
-
-      if (typeof valData.deliveryAreaId === 'string' && valData.deliveryAreaId) {
-        verifiedAreaId = valData.deliveryAreaId;
-      }
-      if (typeof valData.deliveryAreaName === 'string' && valData.deliveryAreaName) {
-        verifiedAreaName = valData.deliveryAreaName;
-      }
-      if (
-        typeof valData.deliveryDistanceKm === 'number' &&
-        Number.isFinite(valData.deliveryDistanceKm)
-      ) {
-        verifiedDistanceKm = valData.deliveryDistanceKm;
-      }
-      if (
-        typeof valData.deliveryCharge === 'number' &&
-        Number.isFinite(valData.deliveryCharge)
-      ) {
-        verifiedDeliveryCharge = valData.deliveryCharge;
-      }
-    } catch {
-      setOrderErrorNotice(
-        lang === 'hi'
-          ? 'डिलीवरी क्षेत्र सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।'
-          : 'Could not verify delivery area right now. Please try again.'
-      );
-      setSendingOrder(false);
-      return;
-    }
-
-    const verifiedTotal = Math.max(
-      0,
-      Math.round((totals.subtotal - totals.discount + verifiedDeliveryCharge) * 100) / 100
-    );
-
     const {
       url,
       summary,
@@ -1444,12 +1437,7 @@ export function Storefront({
       trimmedName,
       trimmedPhone,
       combinedLocation,
-    } = buildWhatsAppPayload({
-      deliveryCharge: verifiedDeliveryCharge,
-      payableTotal: verifiedTotal,
-      deliveryAreaName: verifiedAreaName,
-      deliveryDistanceKm: verifiedDistanceKm,
-    });
+    } = buildWhatsAppPayload();
 
     if (user && summary) {
       try {
@@ -1458,35 +1446,109 @@ export function Storefront({
             displayName: trimmedName || profile?.displayName || 'Customer',
             phone: trimmedPhone,
             street: customerStreet.trim(),
-            locality: verifiedAreaName,
+            locality: customerLocality.trim(),
           });
         }
         const activeAppliedDiscount =
           appliedOffer && offerEvaluation?.eligible && totals.discount > 0;
-        const orderRestaurantIds = Array.from(
-          new Set(
-            cartEvalEntries
-              .map((entry) => entry.shopId)
-              .filter(
-                (sid) =>
-                  Boolean(sid) &&
-                  sid !== 'grocery' &&
-                  sid !== 'loose_grocery' &&
-                  sid !== 'custom'
-              )
-          )
-        );
+        const restaurantCommissionMap: Record<string, number | undefined> = {};
+        allRestaurants.forEach((r) => {
+          restaurantCommissionMap[r.id] = r.commissionRate;
+        });
+
+        const comboItems: OrderComboSummary[] = [];
+        const rawComboAllocations: ComboSellerAllocation[] = [];
+        const mergedDeductionsMap = new Map<string, OrderStockDeduction>();
+        const orderRestaurantSet = new Set<string>();
+
+        cartEvalEntries.forEach((entry) => {
+          if (
+            entry.shopId &&
+            entry.shopId !== 'grocery' &&
+            entry.shopId !== 'loose_grocery' &&
+            entry.shopId !== 'custom' &&
+            entry.shopId !== 'combo'
+          ) {
+            orderRestaurantSet.add(entry.shopId);
+          }
+        });
+
+        for (const [k, qty] of Object.entries(cart)) {
+          if (!qty || qty <= 0) continue;
+          const [sid, id] = k.split('|');
+          if (sid !== 'combo' || !id) continue;
+          const evalCombo = comboByIdMap.get(id);
+          if (!evalCombo) continue;
+
+          evalCombo.participatingRestaurantIds.forEach((rid) => orderRestaurantSet.add(rid));
+
+          const components = evalCombo.items.map((item) => ({
+            sourceType: item.sourceType,
+            shopId: item.shopId,
+            shopName: item.shopName,
+            productId: item.productId,
+            name: item.name,
+            qty: item.qty,
+            unitPrice: item.liveUnitPrice,
+          }));
+
+          comboItems.push({
+            comboId: evalCombo.combo.comboId,
+            comboName: evalCombo.combo.title,
+            quantity: qty,
+            originalUnitPrice: evalCombo.liveOriginalTotalPrice,
+            comboUnitPrice: evalCombo.comboPrice,
+            lineTotal: Math.round(evalCombo.comboPrice * qty * 100) / 100,
+            componentsSummary: evalCombo.items
+              .map((x) => `${x.name} x${x.qty} (${x.shopName})`)
+              .join(', '),
+            components,
+          });
+
+          const allocs = calculateComboSellerAllocations(
+            components.map((c) => ({
+              shopId: c.shopId,
+              shopName: c.shopName,
+              unitPrice: c.unitPrice,
+              qty: c.qty,
+            })),
+            evalCombo.comboPrice,
+            qty,
+            storeSettings.platformCommissionRate ?? 10,
+            restaurantCommissionMap,
+            evalCombo.combo.commissionRateOverride
+          );
+          rawComboAllocations.push(...allocs);
+
+          for (const req of evalCombo.stockRequirements) {
+            const dedKey = `${req.collection}|${req.docId}`;
+            const addQty = Math.max(1, req.qtyPerCombo * qty);
+            const prev = mergedDeductionsMap.get(dedKey);
+            if (prev) {
+              prev.qty += addQty;
+            } else {
+              mergedDeductionsMap.set(dedKey, {
+                collection: req.collection,
+                docId: req.docId,
+                qty: addQty,
+                shopId: req.shopId,
+              });
+            }
+          }
+        }
+
+        const sellerAllocations = mergeSellerAllocations(rawComboAllocations);
+        const stockDeductions = Array.from(mergedDeductionsMap.values());
+        const orderRestaurantIds = Array.from(orderRestaurantSet);
+
         const orderId = await placeCustomerOrderWithHistory(user.uid, {
           customerName: (trimmedName || profile?.displayName || 'Customer').slice(0, 100),
           phone: trimmedPhone.slice(0, 20),
           address: combinedLocation.slice(0, 300),
-          deliveryAreaId: verifiedAreaId,
-          deliveryAreaName: verifiedAreaName,
-          deliveryDistanceKm: verifiedDistanceKm,
           itemsSummary: summary,
           itemCount: Math.min(200, Math.max(1, totals.n)),
           subtotal: totals.subtotal,
-          deliveryCharge: verifiedDeliveryCharge,
+          deliveryCharge: totals.delivery,
           ...(activeAppliedDiscount
             ? {
                 offerId: appliedOffer.offerId,
@@ -1495,7 +1557,10 @@ export function Storefront({
               }
             : {}),
           ...(orderRestaurantIds.length > 0 ? { restaurantIds: orderRestaurantIds } : {}),
-          total: verifiedTotal,
+          ...(comboItems.length > 0 ? { comboItems } : {}),
+          ...(sellerAllocations.length > 0 ? { sellerAllocations } : {}),
+          ...(stockDeductions.length > 0 ? { stockDeductions } : {}),
+          total: totals.total,
           hasCustomItems: hasCustom,
         });
         if (activeAppliedDiscount) {
@@ -1518,10 +1583,16 @@ export function Storefront({
         );
       } catch (err) {
         console.error('Failed to save order in Firestore:', err);
+        const stockErr =
+          err instanceof Error &&
+          (err.message.includes('Insufficient stock') ||
+            err.message.includes('became unavailable'));
         setOrderErrorNotice(
-          lang === 'hi'
-            ? 'ऑर्डर पूरा नहीं हो सका। कृपया जांचें कि कार्ट में मौजूद रेस्टोरेंट अभी खुले हैं, डिलीवरी क्षेत्र सक्रिय है और सभी आइटम उपलब्ध हैं।'
-            : 'Order could not be placed. Please verify that your selected delivery area is active, restaurants are open under IST hours, and all items are available.'
+          stockErr
+            ? err.message
+            : lang === 'hi'
+            ? 'ऑर्डर पूरा नहीं हो सका। कृपया जांचें कि कार्ट में मौजूद रेस्टोरेंट अभी खुले हैं और सभी आइटम उपलब्ध हैं।'
+            : 'Order could not be placed. Please verify that restaurants in your cart are open under IST hours and all items are available.'
         );
         setSendingOrder(false);
         return;
@@ -1825,11 +1896,7 @@ export function Storefront({
       if (mobileFilter.discountedOnly) {
         const regular = 'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
         const disc = 'discountPrice' in m ? m.discountPrice : undefined;
-        const hasDisplayDiscount =
-          currentShop.id !== 'grocery' &&
-          'displayPrice' in m &&
-          getDisplayPriceMetrics(m.displayPrice, m.f) !== null;
-        if (!(disc !== undefined && disc < regular) && !hasDisplayDiscount) return false;
+        if (!(disc !== undefined && disc < regular)) return false;
       }
 
       return true;
@@ -1903,11 +1970,7 @@ export function Storefront({
       if (mobileFilter.discountedOnly) {
         const regular = 'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
         const disc = 'discountPrice' in m ? m.discountPrice : undefined;
-        const hasDisplayDiscount =
-          currentShop.id !== 'grocery' &&
-          'displayPrice' in m &&
-          getDisplayPriceMetrics(m.displayPrice, m.f) !== null;
-        if (!(disc !== undefined && disc < regular) && !hasDisplayDiscount) return false;
+        if (!(disc !== undefined && disc < regular)) return false;
       }
 
       return true;
@@ -2088,90 +2151,122 @@ export function Storefront({
       item: GroceryCatalogItem | LiveRestaurantFood;
       displayName: string;
       photo?: string;
+      offerBadge?: string;
     }> = [];
+    const seen = new Set<string>();
     const q = searchQuery.trim().toLowerCase();
 
-    for (const lg of looseGroceryCatalog) {
-      if (lg.discountPrice !== undefined && lg.discountPrice < lg.regularPrice) {
-        const label = lang === 'hi' ? `${lg.nh || lg.n}` : `${lg.n}${lg.nh ? ` (${lg.nh})` : ''}`;
-        if (q && !`${lg.n} ${lg.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
-        if (mobileFilter.inStockOnly && !(lg.available && lg.enabled)) continue;
-        const adapted: GroceryCatalogItem = {
-          id: lg.id,
-          rawCategory: lg.rawCategory,
-          c: lg.c,
-          n: lg.n,
-          nh: lg.nh,
-          description: lg.description,
-          u: `per ${lg.unit}`,
-          h: null,
-          f: lg.price,
-          regularPrice: lg.regularPrice,
-          discountPrice: lg.discountPrice,
-          imageUrl: lg.imageUrl,
-          available: lg.available,
-          stockQty: lg.stockQty,
-          stockNote: lg.stockNote,
-          enabled: lg.enabled,
-          deleted: false,
-          isCustom: lg.isCustom,
-          originalPrice: lg.originalPrice,
-          hasOverride: lg.hasOverride,
-        };
-        out.push({
-          shopId: 'grocery',
-          shopName: lang === 'hi' ? 'खुला किराना' : 'Loose Grocery',
-          isAvailable: lg.available && lg.enabled,
-          isShopClosed: false,
-          item: adapted,
-          displayName: label,
-          photo: lg.imageUrl,
-        });
+    for (const offer of activeCustomerOffers) {
+      if (offer.scope !== 'selected_products' || offer.applicableProductKeys.length === 0) {
+        continue;
       }
-    }
+      const offerBadge =
+        offer.discountType === 'percentage'
+          ? `${offer.discountValue}% OFF`
+          : `₹${offer.discountValue} OFF`;
 
-    for (const g of groceryCatalog) {
-      if (g.discountPrice !== undefined && g.discountPrice < g.regularPrice) {
-        const label = dishName({ id: 'grocery' }, g);
-        if (q && !`${g.n} ${label}`.toLowerCase().includes(q)) continue;
-        if (mobileFilter.inStockOnly && !g.available) continue;
-        out.push({
-          shopId: 'grocery',
-          shopName: shopName({ id: 'grocery', name: SHOPS.grocery.name, nameHi: SHOP_HI.grocery }),
-          isAvailable: g.available && g.enabled,
-          isShopClosed: false,
-          item: g,
-          displayName: label,
-          photo: g.imageUrl || GROCERY_PHOTOS[String(g.id)],
-        });
-      }
-    }
+      for (const rawKey of offer.applicableProductKeys) {
+        const sep = rawKey.includes('|') ? '|' : ':';
+        const parts = rawKey.split(sep);
+        const sid = (parts[0] || '').trim();
+        const itemId = parts.slice(1).join(sep).trim();
+        if (!sid || !itemId) continue;
+        const dedupeKey = `${sid}|${itemId}`;
+        if (seen.has(dedupeKey)) continue;
 
-    for (const rest of liveRestaurants) {
-      for (const f of rest.menu) {
-        const hasDisplayDiscount = getDisplayPriceMetrics(f.displayPrice, f.f) !== null;
-        if (
-          (f.discountPrice !== undefined && f.discountPrice < f.regularPrice) ||
-          hasDisplayDiscount
-        ) {
-          const label = dishName(rest, f);
-          if (q && !`${f.n} ${label}`.toLowerCase().includes(q)) continue;
-          const avail = rest.isOpen && f.available && f.enabled;
-          if (mobileFilter.inStockOnly && !avail) continue;
+        if (sid === 'grocery') {
+          const lg = looseGroceryCatalog.find((x) => x.id === itemId);
+          if (lg) {
+            const label =
+              lang === 'hi' ? `${lg.nh || lg.n}` : `${lg.n}${lg.nh ? ` (${lg.nh})` : ''}`;
+            if (q && !`${lg.n} ${lg.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
+            if (mobileFilter.inStockOnly && !(lg.available && lg.enabled)) continue;
+            const adapted: GroceryCatalogItem = {
+              id: lg.id,
+              rawCategory: lg.rawCategory,
+              c: lg.c,
+              n: lg.n,
+              nh: lg.nh,
+              description: lg.description,
+              u: `per ${lg.unit}`,
+              h: null,
+              f: lg.price,
+              regularPrice: lg.regularPrice,
+              discountPrice: lg.discountPrice,
+              imageUrl: lg.imageUrl,
+              available: lg.available,
+              stockQty: lg.stockQty,
+              stockNote: lg.stockNote,
+              enabled: lg.enabled,
+              deleted: false,
+              isCustom: lg.isCustom,
+              originalPrice: lg.originalPrice,
+              hasOverride: lg.hasOverride,
+            };
+            seen.add(dedupeKey);
+            out.push({
+              shopId: 'grocery',
+              shopName: lang === 'hi' ? 'खुला किराना' : 'Loose Grocery',
+              isAvailable: lg.available && lg.enabled,
+              isShopClosed: false,
+              item: adapted,
+              displayName: label,
+              photo: lg.imageUrl,
+              offerBadge,
+            });
+            continue;
+          }
+
+          const g = groceryCatalog.find((x) => String(x.id) === itemId);
+          if (!g) continue;
+          const label = dishName({ id: 'grocery' }, g);
+          if (q && !`${g.n} ${label}`.toLowerCase().includes(q)) continue;
+          if (mobileFilter.inStockOnly && !g.available) continue;
+          seen.add(dedupeKey);
           out.push({
-            shopId: rest.id,
-            shopName: shopName(rest),
-            isAvailable: avail,
-            isShopClosed: !rest.isOpen,
-            item: f,
+            shopId: 'grocery',
+            shopName: shopName({ id: 'grocery', name: SHOPS.grocery.name, nameHi: SHOP_HI.grocery }),
+            isAvailable: g.available && g.enabled,
+            isShopClosed: false,
+            item: g,
             displayName: label,
-            photo: f.imageUrl || rest.photos[String(f.id)],
+            photo: g.imageUrl || GROCERY_PHOTOS[String(g.id)],
+            offerBadge,
           });
+          continue;
         }
+
+        const rest = liveRestaurants.find((r) => r.id === sid);
+        if (!rest) continue;
+        const f = rest.menu.find((x) => String(x.id) === itemId);
+        if (!f) continue;
+        const label = dishName(rest, f);
+        if (q && !`${f.n} ${label}`.toLowerCase().includes(q)) continue;
+        const avail = rest.isOpen && f.available && f.enabled;
+        if (mobileFilter.inStockOnly && !avail) continue;
+        seen.add(dedupeKey);
+        out.push({
+          shopId: rest.id,
+          shopName: shopName(rest),
+          isAvailable: avail,
+          isShopClosed: !rest.isOpen,
+          item: f,
+          displayName: label,
+          photo: f.imageUrl || rest.photos[String(f.id)],
+          offerBadge,
+        });
       }
     }
     return out;
-  }, [groceryCatalog, looseGroceryCatalog, liveRestaurants, lang, searchQuery, mobileFilter]);
+  }, [
+    activeCustomerOffers,
+    groceryCatalog,
+    looseGroceryCatalog,
+    liveRestaurants,
+    lang,
+    searchQuery,
+    mobileFilter,
+  ]);
 
   const activeMobileTab: MobileNavTab =
     view.v === 'categories'
@@ -3091,6 +3186,10 @@ export function Storefront({
             onChangeQty={changeQty}
             onSelectRestaurantById={handleSelectRestaurantById}
             onOpenSponsoredItem={handleOpenSponsoredItem}
+            smartCombos={availableCustomerCombos}
+            onAddCombo={addComboToCart}
+            onChangeComboQty={(comboId, delta) => changeQty(`combo|${comboId}|Full`, delta)}
+            onOpenOffers={() => navigate({ v: 'offers' })}
           />
         )}
 
@@ -3339,6 +3438,7 @@ export function Storefront({
             lang={lang}
             storeSettings={storeSettings}
             activePromotionalOffers={activeCustomerOffers}
+            smartCombos={availableCustomerCombos}
             discountedEntries={discountedEntries}
             wishlistSet={wishlistSet}
             cart={cart}
@@ -3349,6 +3449,8 @@ export function Storefront({
             onOpenPreview={handleOpenCatalogPreview}
             onAdd={addToCart}
             onChangeQty={changeQty}
+            onAddCombo={addComboToCart}
+            onChangeComboQty={(comboId, delta) => changeQty(`combo|${comboId}|Full`, delta)}
             onApplyPromotionalOffer={(offer) => {
               handleSelectOfferInCart(offer);
               if (totals.n > 0) {
@@ -4378,80 +4480,25 @@ export function Storefront({
                           </p>
                         )}
                         <div className="text-sm font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
-                          {(() => {
-                            const displayMetrics =
-                              currentShop.id !== 'grocery'
-                                ? getDisplayPriceMetrics(
-                                    'displayPrice' in m ? m.displayPrice : undefined,
-                                    m.f
-                                  )
-                                : null;
-
-                            if (m.h) {
-                              return (
-                                <>
-                                  {m.u && <span>{m.u}</span>}
-                                  {displayMetrics && (
-                                    <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                      <span className="line-through text-xs text-[#94A3B8]">
-                                        ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                                      </span>
-                                      <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold leading-none">
-                                        {displayMetrics.discountPercent}% OFF
-                                      </span>
-                                      <span className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E]">
-                                        {lang === 'hi'
-                                          ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
-                                          : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
-                                      </span>
-                                    </span>
-                                  )}
-                                </>
-                              );
-                            }
-
-                            if (displayMetrics) {
-                              return (
-                                <>
-                                  {m.u && <span>{m.u} ·</span>}
-                                  <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[#092558] dark:text-white font-extrabold text-base">
-                                      ₹{formatRupeeAmount(displayMetrics.sellingPrice)}
-                                    </span>
-                                    <span className="line-through text-xs text-[#94A3B8]">
-                                      ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                                    </span>
-                                    <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold leading-none">
-                                      {displayMetrics.discountPercent}% OFF
-                                    </span>
-                                    <span className="text-[11px] font-bold text-[#16A34A] dark:text-[#22C55E]">
-                                      {lang === 'hi'
-                                        ? `₹${formatRupeeAmount(displayMetrics.savedAmount)} की बचत`
-                                        : `Save ₹${formatRupeeAmount(displayMetrics.savedAmount)}`}
-                                    </span>
+                          {m.h ? (
+                            m.u ? <span>{m.u}</span> : null
+                          ) : (
+                            <>
+                              {m.u && <span>{m.u} ·</span>}
+                              {discountPrice !== undefined && discountPrice < regularPrice ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="text-[#092558] dark:text-white font-bold">₹{discountPrice}</span>
+                                  <span className="line-through text-xs text-[#94A3B8]">
+                                    ₹{regularPrice}
                                   </span>
-                                </>
-                              );
-                            }
-
-                            return (
-                              <>
-                                {m.u && <span>{m.u} ·</span>}
-                                {discountPrice !== undefined && discountPrice < regularPrice ? (
-                                  <span className="inline-flex items-center gap-1.5">
-                                    <span className="text-[#092558] dark:text-white font-bold">₹{discountPrice}</span>
-                                    <span className="line-through text-xs text-[#94A3B8]">
-                                      ₹{regularPrice}
-                                    </span>
-                                  </span>
-                                ) : (
-                                  <span className="text-[#092558] dark:text-white font-bold">
-                                    {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
-                                  </span>
-                                )}
-                              </>
-                            );
-                          })()}
+                                </span>
+                              ) : (
+                                <span className="text-[#092558] dark:text-white font-bold">
+                                  {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
+                                </span>
+                              )}
+                            </>
+                          )}
                           {m.needsPriceReview && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-bold">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -4664,7 +4711,14 @@ export function Storefront({
             </div>
 
             {Object.entries(groupedCart).map(([sid, keys]) => {
-              const sh = liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
+              const sh =
+                sid === 'combo'
+                  ? {
+                      id: 'combo',
+                      name: 'Smart Combos',
+                      nameHi: 'स्मार्ट कॉम्बो',
+                    }
+                  : liveShops[sid] || { id: sid, name: SHOP_HI[sid] || sid };
               return (
                 <div key={sid} className="mb-3">
                   <div className="text-xs font-bold uppercase tracking-wider text-[#FF8500] py-1">
@@ -4682,14 +4736,19 @@ export function Storefront({
                           <div className="text-sm font-semibold text-[#092558] dark:text-white">
                             {info.displayName}
                           </div>
+                          {'comboItemsBreakdown' in info && info.comboItemsBreakdown && (
+                            <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] leading-snug mt-0.5">
+                              {info.comboItemsBreakdown}
+                            </div>
+                          )}
                           <div className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                             {info.custom ? (
                               t('priceTBD')
                             ) : (
                               <>
-                                {'displayPrice' in info && info.displayPrice ? (
+                                {info.originalPrice > info.price ? (
                                   <span className="line-through text-[#94A3B8] mr-1.5">
-                                    ₹{formatRupeeAmount(info.displayPrice)}
+                                    ₹{info.originalPrice * qty}
                                   </span>
                                 ) : null}
                                 {`₹${info.price} × ${qty} = ₹${info.price * qty}`}
@@ -4979,25 +5038,8 @@ export function Storefront({
                 </div>
               )}
               <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8] pb-2 border-b border-[#EAE4D8] dark:border-[#22304A]">
-                <span className="flex items-center gap-1.5">
-                  <span>{t('delivery')}</span>
-                  {selectedActiveArea && (
-                    <span className="text-[11px] text-[#1685E8] font-semibold">
-                      ({selectedActiveArea.name} · {selectedActiveArea.distanceKm} km)
-                    </span>
-                  )}
-                </span>
-                {!selectedActiveArea ? (
-                  <span className="text-xs font-semibold text-amber-700 dark:text-[#FFBF24]">
-                    {isAreaUnavailable
-                      ? lang === 'hi'
-                        ? 'उपलब्ध नहीं'
-                        : 'Unavailable'
-                      : lang === 'hi'
-                      ? 'गाँव चुनें'
-                      : 'Select village'}
-                  </span>
-                ) : totals.delivery === 0 ? (
+                <span>{t('delivery')}</span>
+                {totals.delivery === 0 ? (
                   <span className="font-bold text-[#16A34A] dark:text-[#22C55E]">
                     {lang === 'hi' ? 'फ्री डिलीवरी' : 'Free Delivery'}
                   </span>
@@ -5032,20 +5074,7 @@ export function Storefront({
                       setCustomerName(profile.displayName || '');
                       setCustomerPhone(profile.phone || '');
                       setCustomerStreet(profile.street || '');
-                      const matched = profile.locality
-                        ? findActiveDeliveryAreaByName(profile.locality)
-                        : null;
-                      setAreaTouched(true);
-                      if (matched) {
-                        setSelectedDeliveryAreaId(matched.areaId);
-                        setCustomerLocality(matched.name);
-                      } else if (profile.locality?.trim()) {
-                        setSelectedDeliveryAreaId('__unavailable__');
-                        setCustomerLocality(profile.locality);
-                      } else {
-                        setSelectedDeliveryAreaId('');
-                        setCustomerLocality('');
-                      }
+                      setCustomerLocality(profile.locality || '');
                     }}
                     className="text-[11px] font-semibold text-[#092558] dark:text-[#FFBF24] underline cursor-pointer"
                   >
@@ -5071,96 +5100,31 @@ export function Storefront({
                 />
               </div>
 
-              <div className="space-y-2.5">
-                <div>
-                  <label
-                    htmlFor="checkout-delivery-area"
-                    className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1"
-                  >
-                    {lang === 'hi'
-                      ? 'डिलीवरी गाँव / मोहल्ला चुनें*'
-                      : 'Delivery Village / Locality*'}
-                  </label>
-                  <select
-                    id="checkout-delivery-area"
-                    value={selectedDeliveryAreaId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAreaTouched(true);
-                      setSelectedDeliveryAreaId(val);
-                      setOrderErrorNotice('');
-                      const chosen = activeDeliveryAreas.find((a) => a.areaId === val);
-                      setCustomerLocality(chosen ? chosen.name : '');
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm font-semibold text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
-                  >
-                    <option value="">
-                      {lang === 'hi'
-                        ? '-- अपना गाँव / क्षेत्र चुनें --'
-                        : '-- Select Delivery Village / Locality --'}
-                    </option>
-                    {activeDeliveryAreas.map((area) => (
-                      <option key={area.areaId} value={area.areaId}>
-                        {area.name} ({area.distanceKm} km —{' '}
-                        {area.deliveryCharge === 0 ? 'Free' : `₹${area.deliveryCharge}`})
-                      </option>
-                    ))}
-                    <option value="__unavailable__">
-                      {lang === 'hi'
-                        ? 'मेरा गाँव / क्षेत्र सूची में नहीं है'
-                        : 'My village / area is not listed'}
-                    </option>
-                  </select>
-                </div>
-
-                {selectedActiveArea && (
-                  <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 tabular-nums">
-                    <span>
-                      {lang === 'hi'
-                        ? `चयनित क्षेत्र: ${selectedActiveArea.name} (${selectedActiveArea.distanceKm} km)`
-                        : `Delivery to ${selectedActiveArea.name} (${selectedActiveArea.distanceKm} km)`}
-                    </span>
-                    <span className="font-bold">
-                      {totals.delivery === 0
-                        ? lang === 'hi'
-                          ? 'फ्री डिलीवरी'
-                          : 'Free Delivery'
-                        : `₹${totals.delivery}`}
-                    </span>
-                  </div>
-                )}
-
-                {isAreaUnavailable && (
-                  <div
-                    role="alert"
-                    className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-200 leading-relaxed"
-                  >
-                    {DELIVERY_UNAVAILABLE_MESSAGE_EN}
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="checkout-street-address"
-                    className="block text-[11px] font-bold text-[#092558] dark:text-slate-200 mb-1"
-                  >
-                    {lang === 'hi'
-                      ? 'पूरा डिलीवरी पता (गली / मकान नंबर / लैंडमार्क)*'
-                      : 'Complete Delivery Address (Street / House No. / Landmark)*'}
-                  </label>
-                  <input
-                    id="checkout-street-address"
-                    type="text"
-                    value={customerStreet}
-                    onChange={(e) => setCustomerStreet(e.target.value)}
-                    placeholder={
-                      lang === 'hi'
-                        ? 'जैसे गली / वार्ड नंबर / नज़दीकी पहचान'
-                        : 'e.g. Ward 4, Near Bus Stand, House No. 12'
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
-                  />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  id="checkout-street-address"
+                  type="text"
+                  value={customerStreet}
+                  onChange={(e) => setCustomerStreet(e.target.value)}
+                  placeholder={
+                    lang === 'hi'
+                      ? 'गली / मकान नंबर / लैंडमार्क'
+                      : 'Street / House No. / Landmark'
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
+                />
+                <input
+                  id="checkout-locality"
+                  type="text"
+                  value={customerLocality}
+                  onChange={(e) => setCustomerLocality(e.target.value)}
+                  placeholder={
+                    lang === 'hi'
+                      ? 'गाँव / मोहल्ला / क्षेत्र'
+                      : 'Village / Locality / Area'
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-base sm:text-sm text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
+                />
               </div>
 
               {user && (
@@ -5223,6 +5187,12 @@ export function Storefront({
             {unavailableCartKeys.length > 0 && (() => {
               const hasClosedRestaurantItem = unavailableCartKeys.some((k) => {
                 const info = cartItemInfoMap.get(k) || getItemInfo(k);
+                if (info.shop.id === 'combo') {
+                  const comboId = k.split('|')[1];
+                  return Boolean(
+                    comboId && comboByIdMap.get(comboId)?.items.some((x) => x.isRestaurantClosed)
+                  );
+                }
                 return info.shop.id !== 'grocery' && !info.shop.isOpen;
               });
               return (
@@ -5272,9 +5242,7 @@ export function Storefront({
                 sendingOrder ||
                 !storeSettings.orderingEnabled ||
                 unavailableCartKeys.length > 0 ||
-                totals.deliverySummary.belowMinOrder ||
-                isAreaUnavailable ||
-                !selectedActiveArea
+                totals.deliverySummary.belowMinOrder
               }
               onClick={handleWhatsAppCheckout}
               className="w-full mt-3 py-3.5 px-4 rounded-full bg-[#25d366] hover:bg-[#1ebe5a] text-white font-display font-bold text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -5401,14 +5369,6 @@ export function Storefront({
             )}
             <div className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex items-center justify-center gap-2 flex-wrap">
               {(() => {
-                const previewDisplayMetrics =
-                  !looseItemMatch && previewItem.shopId !== 'grocery' && stdItem
-                    ? getDisplayPriceMetrics(
-                        'displayPrice' in stdItem ? stdItem.displayPrice : undefined,
-                        stdItem.f
-                      )
-                    : null;
-
                 if (looseItemMatch) {
                   return discountPrice !== undefined && discountPrice < regularPrice ? (
                     <>
@@ -5428,47 +5388,9 @@ export function Storefront({
 
                 if (stdItem?.h) {
                   return (
-                    <>
-                      <span className="font-bold text-[#092558] dark:text-white">
-                        {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
-                      </span>
-                      {previewDisplayMetrics && (
-                        <>
-                          <span className="line-through text-xs text-[#94A3B8]">
-                            ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold">
-                            {previewDisplayMetrics.discountPercent}% OFF
-                          </span>
-                          <span className="text-xs font-bold text-[#16A34A] dark:text-[#22C55E]">
-                            {lang === 'hi'
-                              ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
-                              : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
-                          </span>
-                        </>
-                      )}
-                    </>
-                  );
-                }
-
-                if (previewDisplayMetrics) {
-                  return (
-                    <>
-                      <span className="font-extrabold text-[#092558] dark:text-white text-base">
-                        ₹{formatRupeeAmount(previewDisplayMetrics.sellingPrice)}
-                      </span>
-                      <span className="line-through text-xs text-[#94A3B8]">
-                        ₹{formatRupeeAmount(previewDisplayMetrics.displayPrice)}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-extrabold">
-                        {previewDisplayMetrics.discountPercent}% OFF
-                      </span>
-                      <span className="text-xs font-bold text-[#16A34A] dark:text-[#22C55E]">
-                        {lang === 'hi'
-                          ? `₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)} की बचत`
-                          : `Save ₹${formatRupeeAmount(previewDisplayMetrics.savedAmount)}`}
-                      </span>
-                    </>
+                    <span className="font-bold text-[#092558] dark:text-white">
+                      {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
+                    </span>
                   );
                 }
 

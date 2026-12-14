@@ -104,23 +104,6 @@
           "maxLength": 300,
           "description": "Optional complete delivery address."
         },
-        "deliveryAreaId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Authoritative selected delivery village/locality ID from /deliveryAreas."
-        },
-        "deliveryAreaName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Selected delivery village/locality display name."
-        },
-        "deliveryDistanceKm": {
-          "type": "number",
-          "description": "Authoritative delivery distance from Nagri Delivery Centre in km."
-        },
         "itemsSummary": {
           "type": "string",
           "minLength": 1,
@@ -156,6 +139,22 @@
         "restaurantIds": {
           "type": "array",
           "description": "Bounded list (max 20) of restaurant IDs included in this order for owner-scoped order visibility."
+        },
+        "comboItems": {
+          "type": "array",
+          "description": "Bounded list (max 15) of Smart Combo summaries ordered."
+        },
+        "sellerAllocations": {
+          "type": "array",
+          "description": "Bounded list (max 15) of proportional Smart Combo seller revenue, commission, and net payout allocations."
+        },
+        "stockDeductions": {
+          "type": "array",
+          "description": "Bounded list (max 30) of stock-tracked component product deductions applied on checkout and restored upon cancellation."
+        },
+        "stockRestored": {
+          "type": "boolean",
+          "description": "Whether deducted Smart Combo component stock has been restored after cancellation."
         },
         "total": {
           "type": "number",
@@ -229,23 +228,6 @@
           "maxLength": 300,
           "description": "Optional customer complete delivery address."
         },
-        "deliveryAreaId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Selected delivery village/locality ID."
-        },
-        "deliveryAreaName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Selected delivery village/locality name."
-        },
-        "deliveryDistanceKm": {
-          "type": "number",
-          "description": "Delivery distance from Nagri Delivery Centre in km."
-        },
         "itemsSummary": {
           "type": "string",
           "minLength": 1,
@@ -281,6 +263,14 @@
         "restaurantIds": {
           "type": "array",
           "description": "Bounded list (max 20) of restaurant IDs included in this order."
+        },
+        "comboItems": {
+          "type": "array",
+          "description": "Bounded list (max 15) of Smart Combo summaries ordered."
+        },
+        "sellerAllocations": {
+          "type": "array",
+          "description": "Bounded list (max 15) of proportional Smart Combo seller revenue and commission breakdowns."
         },
         "total": {
           "type": "number",
@@ -684,6 +674,10 @@
           "type": "boolean",
           "description": "Permanent per-restaurant marker preventing duplicate free trials."
         },
+        "commissionRate": {
+          "type": "number",
+          "description": "Optional restaurant-specific commission percentage [0..100] managed exclusively by Super Admin."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -998,6 +992,10 @@
           "maxLength": 100,
           "pattern": "^[a-zA-Z0-9_.\\-]*$",
           "description": "Optional public Cloudinary Unsigned Upload Preset name."
+        },
+        "platformCommissionRate": {
+          "type": "number",
+          "description": "Default platform commission percentage [0..100] applied to Smart Combo seller allocations."
         },
         "updatedByUid": {
           "type": "string",
@@ -1479,52 +1477,52 @@
         "updatedAt"
       ]
     },
-    "DeliveryArea": {
-      "title": "DeliveryArea",
-      "description": "Authoritative Nagri Mart village/locality delivery zone, distance from Nagri Delivery Centre, charge, and workflow status managed exclusively by Super Admin.",
+    "SmartCombo": {
+      "title": "SmartCombo",
+      "description": "Multi-shop bundled product combo created, priced, published, and tracked exclusively by Super Admin.",
       "type": "object",
       "properties": {
-        "areaId": {
+        "comboId": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
+          "maxLength": 80,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleHi": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "descriptionHi": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1..20) of component grocery/loose-grocery/restaurant items."
         },
-        "distanceKm": {
-          "type": "number",
-          "description": "Distance from Nagri Delivery Centre in kilometers (> 0, <= 100)."
-        },
-        "deliveryCharge": {
-          "type": "number",
-          "description": "Delivery fee in INR configured by Super Admin."
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "active", "inactive", "rejected"]
-        },
-        "rejectionReason": {
-          "type": "string",
-          "maxLength": 240
-        },
-        "isDefault": { "type": "boolean" },
-        "deleted": { "type": "boolean" },
+        "originalTotalPrice": { "type": "number" },
+        "comboPrice": { "type": "number" },
+        "savingsAmount": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "commissionRateOverride": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
         "createdByUid": { "type": "string", "maxLength": 128 },
         "updatedByUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "areaId",
-        "name",
-        "distanceKm",
-        "deliveryCharge",
-        "status",
+        "comboId",
+        "title",
+        "items",
+        "originalTotalPrice",
+        "comboPrice",
+        "savingsAmount",
+        "discountPercent",
+        "isPublished",
+        "isActive",
+        "createdByUid",
         "updatedByUid",
+        "createdAt",
         "updatedAt"
       ]
     }
@@ -1614,9 +1612,9 @@
       "schema": { "$ref": "#/entities/RestaurantAddonState" },
       "description": "Per-restaurant availability and stock settings for food add-ons; editable by Super Admin or owning restaurant owner (availability and stock only)."
     },
-    "/deliveryAreas/{areaId}": {
-      "schema": { "$ref": "#/entities/DeliveryArea" },
-      "description": "Authoritative village/locality delivery zones, distances, and charges; writable exclusively by Super Admin, listable when active."
+    "/smartCombos/{comboId}": {
+      "schema": { "$ref": "#/entities/SmartCombo" },
+      "description": "Multi-shop Smart Combo bundles created and managed exclusively by Super Admin; publicly readable only when published and active."
     }
   }
 }

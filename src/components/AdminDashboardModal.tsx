@@ -18,9 +18,9 @@ import {
   Crown,
   Droplets,
   FolderTree,
+  Layers,
   LayoutDashboard,
   Lock,
-  MapPin,
   Megaphone,
   Package,
   Scale,
@@ -62,12 +62,12 @@ import {
 } from './admin/AdminCatalogAndSettings';
 import { AdminFoodManager } from './admin/AdminFoodManager';
 import { AdminFoodAddonsManager } from './admin/AdminFoodAddonsManager';
-import { AdminDeliveryAreaManager } from './admin/AdminDeliveryAreaManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
 import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 import { AdminRestaurantOwnersManager } from './admin/AdminRestaurantOwnersManager';
+import { AdminSmartComboManager } from './admin/AdminSmartComboManager';
 import { AdminSubscriptionsManager } from './admin/AdminSubscriptionsManager';
 import { RestaurantPartnerPortal } from './admin/RestaurantPartnerPortal';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -96,10 +96,10 @@ type AdminTab =
   | 'food_addons'
   | 'ads'
   | 'offers'
+  | 'smart_combos'
   | 'categories'
   | 'stock'
   | 'delivery'
-  | 'delivery_areas'
   | 'orders'
   | 'settings';
 
@@ -111,10 +111,15 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allRestaurants,
     allCategories,
     allFoodAddons,
-    activeDeliveryAreas,
     storeSettings,
   } = useStoreConfig();
-  const { adminSponsoredAds, allOffers, allSubscriptionsMap, nowMs } = useMarketing();
+  const {
+    adminSponsoredAds,
+    allOffers,
+    allSubscriptionsMap,
+    evaluatedAllCombos,
+    nowMs,
+  } = useMarketing();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [visitedTabs, setVisitedTabs] = useState<Set<AdminTab>>(() => new Set(['overview']));
@@ -255,8 +260,18 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       if (eff === 'active') activeSubs += 1;
       else if (eff === 'expired') expiredSubs += 1;
     });
-    return { pendingAds, activeAds, activeOffers, activeSubs, expiredSubs };
-  }, [adminSponsoredAds, allOffers, allRestaurants, allSubscriptionsMap, nowMs]);
+    const publishedCombos = evaluatedAllCombos.filter((c) => c.combo.isPublished).length;
+    const liveCombos = evaluatedAllCombos.filter((c) => c.isLiveAvailable).length;
+    return {
+      pendingAds,
+      activeAds,
+      activeOffers,
+      activeSubs,
+      expiredSubs,
+      publishedCombos,
+      liveCombos,
+    };
+  }, [adminSponsoredAds, allOffers, allRestaurants, allSubscriptionsMap, evaluatedAllCombos, nowMs]);
 
   if (!user || !isAdmin) {
     return null;
@@ -509,6 +524,14 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       superAdminOnly: true,
     },
     {
+      id: 'smart_combos',
+      labelEn: 'Smart Combos',
+      labelHi: 'स्मार्ट कॉम्बो',
+      icon: <Layers className="w-4 h-4 shrink-0" />,
+      badge: marketingKpis.liveCombos || marketingKpis.publishedCombos || undefined,
+      superAdminOnly: true,
+    },
+    {
       id: 'categories',
       labelEn: 'Categories',
       labelHi: 'कैटेगरी',
@@ -528,14 +551,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelEn: 'Delivery Charges',
       labelHi: 'डिलीवरी चार्ज',
       icon: <Truck className="w-4 h-4 shrink-0" />,
-      superAdminOnly: true,
-    },
-    {
-      id: 'delivery_areas',
-      labelEn: 'Delivery Area Management',
-      labelHi: 'डिलीवरी क्षेत्र प्रबंधन',
-      icon: <MapPin className="w-4 h-4 shrink-0" />,
-      badge: activeDeliveryAreas.length || undefined,
       superAdminOnly: true,
     },
     {
@@ -758,13 +773,6 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                       </button>
                       <button
                         type="button"
-                        onClick={() => selectTab('delivery_areas')}
-                        className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F2EAE0] dark:hover:bg-[#1E2B45] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
-                      >
-                        {lang === 'hi' ? 'डिलीवरी क्षेत्र प्रबंधित करें' : 'Delivery Area Management'}
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => selectTab('delivery')}
                         className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F2EAE0] dark:hover:bg-[#1E2B45] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
                       >
@@ -933,6 +941,23 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         </div>
                         <div className="text-[11px] font-semibold text-[#1685E8] dark:text-[#60A5FA] mt-1">
                           {lang === 'hi' ? 'ऑफ़र बनाएँ/प्रबंधित करें →' : 'Manage offers →'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => selectTab('smart_combos')}
+                        className="bg-white dark:bg-[#131C2E] border border-[#FFD9AE] dark:border-[#63502A] hover:border-[#FF8500] rounded-[20px] p-4 text-left transition-colors cursor-pointer"
+                      >
+                        <div className="text-xs font-semibold text-[#092558] dark:text-white flex items-center gap-1">
+                          <Layers className="w-3.5 h-3.5 text-[#FF8500]" />
+                          <span>{lang === 'hi' ? 'स्मार्ट कॉम्बो' : 'Smart Combos'}</span>
+                        </div>
+                        <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#092558] dark:text-white tabular-nums mt-1">
+                          {marketingKpis.liveCombos}
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#FF8500] mt-1 tabular-nums">
+                          {marketingKpis.publishedCombos} {lang === 'hi' ? 'प्रकाशित · कॉम्बो प्रबंधित करें →' : 'published · Manage combos →'}
                         </div>
                       </button>
 
@@ -1130,6 +1155,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
               </div>
             )}
 
+            {/* 4D. SMART COMBOS */}
+            {visitedTabs.has('smart_combos') && isSuperAdmin && (
+              <div className={activeTab === 'smart_combos' ? 'block' : 'hidden'}>
+                <AdminSmartComboManager lang={lang} />
+              </div>
+            )}
+
             {/* 5. CATEGORY MANAGEMENT */}
             {visitedTabs.has('categories') && (
               <div className={activeTab === 'categories' ? 'block' : 'hidden'}>
@@ -1150,15 +1182,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                 <DeliverySettingsPanel
                   lang={lang}
                   isSuperAdmin={isSuperAdmin}
-                  onOpenDeliveryAreas={() => selectTab('delivery_areas')}
                 />
-              </div>
-            )}
-
-            {/* 7B. DELIVERY AREA MANAGEMENT */}
-            {visitedTabs.has('delivery_areas') && isSuperAdmin && (
-              <div className={activeTab === 'delivery_areas' ? 'block' : 'hidden'}>
-                <AdminDeliveryAreaManager lang={lang} isSuperAdmin={isSuperAdmin} />
               </div>
             )}
 

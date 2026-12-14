@@ -39,6 +39,7 @@ interface RestaurantFormState {
   isOpen: boolean;
   enabled: boolean;
   sortOrder: string;
+  commissionRate: string;
 }
 
 export function AdminRestaurantManager({
@@ -86,6 +87,7 @@ export function AdminRestaurantManager({
       isOpen: true,
       enabled: true,
       sortOrder: String(allRestaurants.length + 1),
+      commissionRate: '',
     });
   };
 
@@ -110,6 +112,8 @@ export function AdminRestaurantManager({
       isOpen: r.isOpen,
       enabled: r.enabled,
       sortOrder: String(r.sortOrder),
+      commissionRate:
+        r.commissionRate !== undefined ? String(r.commissionRate) : '',
     });
   };
 
@@ -125,6 +129,10 @@ export function AdminRestaurantManager({
     setFormError(null);
     setFeedback(null);
     try {
+      const parsedComm =
+        formState.commissionRate.trim() !== '' && Number.isFinite(Number(formState.commissionRate))
+          ? Math.max(0, Math.min(100, Number(formState.commissionRate)))
+          : undefined;
       await upsertRestaurant({
         restaurantId: formState.restaurantId,
         isCustom: formState.isCustom,
@@ -140,6 +148,7 @@ export function AdminRestaurantManager({
         isOpen: formState.isOpen,
         enabled: formState.enabled,
         sortOrder: Number(formState.sortOrder) || 10,
+        ...(parsedComm !== undefined ? { commissionRate: parsedComm } : {}),
       });
       setFeedback({
         type: 'ok',
@@ -345,6 +354,26 @@ export function AdminRestaurantManager({
                   className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
+
+              {isSuperAdmin && (
+                <div>
+                  <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                    {lang === 'hi'
+                      ? 'कॉम्बो कमीशन % (वैकल्पिक)'
+                      : 'Smart Combo Commission % (Optional)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={formState.commissionRate}
+                    onChange={(e) => setFormState({ ...formState, commissionRate: e.target.value })}
+                    placeholder={lang === 'hi' ? 'डिफ़ॉल्ट उपयोग करें' : 'Use platform default'}
+                    className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                  />
+                </div>
+              )}
             </div>
 
             <div>

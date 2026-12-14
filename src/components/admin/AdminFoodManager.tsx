@@ -21,7 +21,6 @@ import {
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI } from '../../data/nagriData';
 import type { FoodDietaryClassification } from '../../services/foodClassifier';
-import { formatRupeeAmount, getDisplayPriceMetrics } from '../../utils/displayPrice';
 import {
   FoodDietBadgeOverlay,
   NON_VEG_BADGE_PNG_SRC,
@@ -51,7 +50,6 @@ interface FoodFormState {
   price: string;
   halfPrice: string;
   discountPrice: string;
-  displayPrice: string;
   unit: string;
   stockQty: string;
   imageUrl: string;
@@ -103,11 +101,6 @@ const FoodProductCard = React.memo(function FoodProductCard({
   onRequestDelete,
   onConfirmDelete,
 }: FoodProductCardProps) {
-  const displayMetrics = useMemo(
-    () => (isSuperAdmin ? getDisplayPriceMetrics(item.displayPrice, item.f) : null),
-    [isSuperAdmin, item.displayPrice, item.f]
-  );
-
   return (
     <div
       data-admin-card
@@ -144,6 +137,7 @@ const FoodProductCard = React.memo(function FoodProductCard({
               className="absolute bottom-0.5 left-0.5"
             />
           </div>
+
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white truncate">
@@ -211,14 +205,6 @@ const FoodProductCard = React.memo(function FoodProductCard({
               ) : (
                 <span className="font-bold text-[#092558] dark:text-white tabular-nums">
                   · {item.f !== null && item.f !== undefined ? `₹${item.regularPrice}` : 'Price TBD'}
-                </span>
-              )}
-              {displayMetrics && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold tabular-nums">
-                  <span className="line-through text-slate-500 dark:text-slate-400">
-                    ₹{formatRupeeAmount(displayMetrics.displayPrice)}
-                  </span>
-                  <span>· {displayMetrics.discountPercent}% OFF</span>
                 </span>
               )}
               {item.stockQty !== undefined && (
@@ -396,6 +382,7 @@ export function AdminFoodManager({
     deleteRestaurantFood,
     setFoodVegClassification,
     runBatchFoodVegClassificationAI,
+    clearLegacyFoodDisplayPrices,
   } = useStoreConfig();
 
   const canManage = isSuperAdmin || Boolean(lockedRestaurantId && canManageFoods);
@@ -414,6 +401,7 @@ export function AdminFoodManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [batchScanning, setBatchScanning] = useState(false);
+  const [cleaningLegacy, setCleaningLegacy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -433,6 +421,13 @@ export function AdminFoodManager({
       r.allMenu.map((item) => ({ ...item, restaurantName: r.name }))
     );
   }, [allRestaurants]);
+
+  const legacyDisplayPriceCount = useMemo(
+    () =>
+      allFoods.filter((f) => f.rawDisplayPrice !== undefined && f.rawDisplayPrice > 0)
+        .length,
+    [allFoods]
+  );
 
   const categoryOptionsForFilter = useMemo(() => {
     const names = new Set<string>();
@@ -536,7 +531,6 @@ export function AdminFoodManager({
       price: '',
       halfPrice: '',
       discountPrice: '',
-      displayPrice: '',
       unit: '',
       stockQty: '',
       imageUrl: '',
@@ -566,10 +560,6 @@ export function AdminFoodManager({
       price: String(item.regularPrice ?? item.f ?? 0),
       halfPrice: item.h ? String(item.h) : '',
       discountPrice: item.discountPrice ? String(item.discountPrice) : '',
-      displayPrice:
-        isSuperAdmin && (item.rawDisplayPrice ?? item.displayPrice)
-          ? String(item.rawDisplayPrice ?? item.displayPrice)
-          : '',
       unit: item.u || '',
       stockQty: item.stockQty !== undefined ? String(item.stockQty) : '',
       imageUrl: item.imageUrl || '',
@@ -582,7 +572,7 @@ export function AdminFoodManager({
       vegSource: item.vegClassificationSource,
       vegReason: item.vegClassificationReason,
     });
-  }, [isSuperAdmin]);
+  }, []);
 
   const closeForm = useCallback(() => {
     setFormState(null);
@@ -620,40 +610,6 @@ export function AdminFoodManager({
       );
       return;
     }
-    const effectiveSellingPrice =
-      parsedDiscount !== undefined && parsedDiscount > 0 && parsedDiscount < parsedPrice
-        ? parsedDiscount
-        : parsedPrice;
-    const parsedDisplayPrice =
-      isSuperAdmin && formState.displayPrice.trim()
-        ? Number(formState.displayPrice.trim())
-        : undefined;
-    if (isSuperAdmin && parsedDisplayPrice !== undefined) {
-      if (
-        !Number.isFinite(parsedDisplayPrice) ||
-        parsedDisplayPrice <= 0 ||
-        parsedDisplayPrice > 100000
-      ) {
-        setFormError(
-          lang === 'hi'
-            ? 'मान्य डिस्प्ले कीमत दर्ज करें (₹1 – ₹100,000)।'
-            : 'Enter a valid Display Price (₹1 – ₹100,000).'
-        );
-        return;
-      }
-      if (
-        parsedPrice <= 0 ||
-        parsedDisplayPrice <= parsedPrice ||
-        parsedDisplayPrice <= effectiveSellingPrice
-      ) {
-        setFormError(
-          lang === 'hi'
-            ? 'डिस्प्ले कीमत (मूल कीमत) सेलिंग कीमत से अधिक होनी चाहिए।'
-            : 'Display Price must be higher than the existing Selling Price.'
-        );
-        return;
-      }
-    }
     const parsedQty = formState.stockQty.trim() ? Number(formState.stockQty) : undefined;
 
     const existingFoodLive = formState.foodDocId
@@ -684,7 +640,7 @@ export function AdminFoodManager({
         discountPrice: parsedDiscount,
         ...(isSuperAdmin
           ? {
-              displayPrice: parsedDisplayPrice,
+              displayPrice: undefined,
               hasExplicitDisplayPrice: true,
             }
           : {}),
@@ -961,6 +917,48 @@ export function AdminFoodManager({
         )}
       </div>
 
+      {isSuperAdmin && legacyDisplayPriceCount > 0 && (
+        <div className="bg-amber-50 dark:bg-[#1A1916] border border-amber-300 dark:border-[#63502A] rounded-[20px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-[#092558] dark:text-slate-100">
+            <strong>
+              {lang === 'hi'
+                ? `${legacyDisplayPriceCount} डिश में पुरानी लिगेसी डिस्प्ले कीमतें मौजूद हैं`
+                : `${legacyDisplayPriceCount} dish record(s) still have legacy displayPrice fields in Firestore`}
+            </strong>{' '}
+            <span className="text-slate-600 dark:text-[#94A3B8]">
+              {lang === 'hi'
+                ? '(ग्राहक साइट पहले से वास्तविक कीमत दिखाती है; डेटाबेस साफ़ करने के लिए क्लिक करें)'
+                : '(Customer site already ignores them; click to remove from Firestore without modifying selling prices)'}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={cleaningLegacy}
+            onClick={async () => {
+              setCleaningLegacy(true);
+              setFeedback(null);
+              try {
+                const cleared = await clearLegacyFoodDisplayPrices();
+                setFeedback({
+                  type: 'ok',
+                  text: `Removed legacy displayPrice metadata from ${cleared} food record(s) ✓`,
+                });
+              } catch {
+                setFeedback({
+                  type: 'err',
+                  text: 'Failed to clear legacy displayPrice records.',
+                });
+              } finally {
+                setCleaningLegacy(false);
+              }
+            }}
+            className="px-4 py-1.5 rounded-full bg-[#0A2558] hover:bg-[#071D46] text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            {cleaningLegacy ? 'Cleaning...' : 'Clear Legacy Discounts'}
+          </button>
+        </div>
+      )}
+
       {/* Contextual Add / Edit Food Popover */}
       <ContextualEditPopover
         isOpen={Boolean(formState && canManage && (Boolean(formState.foodDocId) || canAddOrDelete))}
@@ -1108,93 +1106,6 @@ export function AdminFoodManager({
                   className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
-
-              {isSuperAdmin && (
-                <div className="sm:col-span-2 rounded-2xl border border-[#EADFCB] dark:border-[#63502A] bg-[#F7E8CC] dark:bg-[#1A1916] p-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="text-xs font-bold text-[#092558] dark:text-white">
-                      {lang === 'hi'
-                        ? 'डिस्प्ले कीमत / पुरानी कीमत (₹, वैकल्पिक · केवल सुपर एडमिन)'
-                        : 'Display Price / Original Price (₹, Optional · Super Admin Only)'}
-                    </label>
-                    {formState.displayPrice.trim() !== '' && (
-                      <button
-                        type="button"
-                        onClick={() => setFormState({ ...formState, displayPrice: '' })}
-                        className="text-[11px] font-bold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
-                      >
-                        {lang === 'hi' ? 'डिस्प्ले कीमत हटाएँ' : 'Remove Display Price'}
-                      </button>
-                    )}
-                  </div>
-
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000}
-                    step="any"
-                    value={formState.displayPrice}
-                    onChange={(e) => setFormState({ ...formState, displayPrice: e.target.value })}
-                    placeholder={
-                      lang === 'hi'
-                        ? 'कटी हुई मूल कीमत (जैसे 60) — खाली छोड़ें यदि लागू नहीं है'
-                        : 'Strikethrough original price (e.g. 60) — leave blank to disable'
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm font-semibold text-[#092558] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
-                  />
-
-                  {(() => {
-                    const baseP = Number(formState.price || 0);
-                    const discP = formState.discountPrice.trim()
-                      ? Number(formState.discountPrice)
-                      : undefined;
-                    const activeSelling =
-                      discP !== undefined && Number.isFinite(discP) && discP > 0 && discP < baseP
-                        ? discP
-                        : baseP;
-                    const typedDisplay = formState.displayPrice.trim();
-                    if (!typedDisplay) {
-                      return (
-                        <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
-                          {lang === 'hi'
-                            ? 'यह आपकी मौजूदा सेलिंग कीमत को नहीं बदलता। ग्राहक को कटी हुई कीमत और बचत % दिखने के लिए सेलिंग कीमत से अधिक मान दर्ज करें।'
-                            : 'Does not modify the selling price. Enter an amount higher than the selling price to display strikethrough MRP & % OFF.'}
-                        </p>
-                      );
-                    }
-                    const metrics = getDisplayPriceMetrics(Number(typedDisplay), activeSelling);
-                    if (!metrics || baseP <= 0 || Number(typedDisplay) <= baseP) {
-                      return (
-                        <p className="text-[11px] font-bold text-red-700 dark:text-red-400">
-                          {lang === 'hi'
-                            ? `अमान्य मान: डिस्प्ले कीमत, सेलिंग कीमत (₹${formatRupeeAmount(activeSelling)}) से अधिक होनी चाहिए।`
-                            : `Invalid: Display Price must be greater than Selling Price (₹${formatRupeeAmount(activeSelling)}).`}
-                        </p>
-                      );
-                    }
-                    return (
-                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-extrabold">
-                          {metrics.discountPercent}% OFF
-                        </span>
-                        <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                          {lang === 'hi'
-                            ? `ग्राहक बचत: ₹${formatRupeeAmount(metrics.savedAmount)}`
-                            : `Customer saves ₹${formatRupeeAmount(metrics.savedAmount)}`}
-                        </span>
-                        <span className="text-slate-600 dark:text-[#94A3B8]">
-                          (
-                          <span className="line-through">
-                            ₹{formatRupeeAmount(metrics.displayPrice)}
-                          </span>{' '}
-                          → <strong className="text-[#092558] dark:text-white">₹{formatRupeeAmount(metrics.sellingPrice)}</strong>
-                          )
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
 
               <div>
                 <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">

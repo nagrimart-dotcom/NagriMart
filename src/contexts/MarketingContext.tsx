@@ -35,6 +35,13 @@ import {
 } from '../utils/businessHours';
 import { useAuth } from './AuthContext';
 import { SubscriptionPlanTier, useStoreConfig } from './StoreConfigContext';
+import {
+  computeComboSavingsMetrics,
+  EvaluatedSmartCombo,
+  evaluateSmartCombo,
+  SmartComboComponent,
+  SmartComboRecord,
+} from '../data/smartComboData';
 
 export type AdPlacement =
   | 'featured_products'
@@ -620,6 +627,62 @@ function mapOfferDoc(id: string, d: Record<string, unknown>): PromotionalOffer {
   };
 }
 
+function mapSmartComboDoc(id: string, d: Record<string, unknown>): SmartComboRecord {
+  const rawItems = Array.isArray(d.items) ? d.items : [];
+  const items: SmartComboComponent[] = rawItems
+    .map((entry): SmartComboComponent | null => {
+      if (!entry || typeof entry !== 'object') return null;
+      const item = entry as Record<string, unknown>;
+      const sourceRaw = String(item.sourceType || 'restaurant');
+      const sourceType: SmartComboComponent['sourceType'] =
+        sourceRaw === 'grocery' || sourceRaw === 'loose_grocery' ? sourceRaw : 'restaurant';
+      const shopId = String(item.shopId || '').trim();
+      const productId = String(item.productId || '').trim();
+      const name = String(item.name || '').trim();
+      if (!shopId || !productId || !name) return null;
+      return {
+        sourceType,
+        shopId,
+        shopName: String(item.shopName || shopId),
+        ...(typeof item.shopNameHi === 'string' && item.shopNameHi ? { shopNameHi: item.shopNameHi } : {}),
+        productId,
+        ...(typeof item.foodDocId === 'string' && item.foodDocId ? { foodDocId: item.foodDocId } : {}),
+        name,
+        ...(typeof item.nameHi === 'string' && item.nameHi ? { nameHi: item.nameHi } : {}),
+        ...(typeof item.imageUrl === 'string' && item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        unitPrice: Math.max(0, Number(item.unitPrice || 0)),
+        qty: Math.max(1, Math.round(Number(item.qty || 1))),
+        ...(typeof item.unitLabel === 'string' && item.unitLabel ? { unitLabel: item.unitLabel } : {}),
+      };
+    })
+    .filter((x): x is SmartComboComponent => x !== null);
+
+  return {
+    comboId: String(d.comboId || id),
+    title: String(d.title || 'Smart Combo'),
+    titleHi: typeof d.titleHi === 'string' ? d.titleHi : undefined,
+    description: typeof d.description === 'string' ? d.description : undefined,
+    descriptionHi: typeof d.descriptionHi === 'string' ? d.descriptionHi : undefined,
+    imageUrl: typeof d.imageUrl === 'string' && d.imageUrl ? d.imageUrl : undefined,
+    items,
+    originalTotalPrice: Number(d.originalTotalPrice || 0),
+    comboPrice: Number(d.comboPrice || 0),
+    savingsAmount: Number(d.savingsAmount || 0),
+    discountPercent: Number(d.discountPercent || 0),
+    commissionRateOverride:
+      typeof d.commissionRateOverride === 'number' && Number.isFinite(d.commissionRateOverride)
+        ? d.commissionRateOverride
+        : undefined,
+    isPublished: Boolean(d.isPublished),
+    isActive: Boolean(d.isActive),
+    sortOrder: typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder) ? d.sortOrder : 10,
+    createdByUid: typeof d.createdByUid === 'string' ? d.createdByUid : undefined,
+    updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : undefined,
+    createdAtMs: toMs(d.createdAt),
+    updatedAtMs: toMs(d.updatedAt),
+  };
+}
+
 export interface AssignSubscriptionPayload {
   restaurantId: string;
   mode: SubscriptionHistoryAction;
@@ -650,6 +713,9 @@ interface MarketingContextValue {
   allOffers: PromotionalOffer[];
   activeCustomerOffers: PromotionalOffer[];
   myOfferUsageCounts: Record<string, number>;
+  smartCombos: SmartComboRecord[];
+  evaluatedAllCombos: EvaluatedSmartCombo[];
+  availableCustomerCombos: EvaluatedSmartCombo[];
   nowMs: number;
   // Pricing & Subscription Plans mutations (Super Admin)
   initializeDefaultAdPricingPlans: () => Promise<void>;
@@ -810,13 +876,31 @@ interface MarketingContextValue {
     discountAmount: number;
     orderSubtotal: number;
   }) => Promise<void>;
+  // Smart Combos CRUD (Super Admin Only)
+  saveSmartComboAdmin: (payload: {
+    comboId?: string;
+    title: string;
+    titleHi?: string;
+    description?: string;
+    descriptionHi?: string;
+    imageUrl?: string;
+    items: SmartComboComponent[];
+    comboPrice: number;
+    commissionRateOverride?: number;
+    isPublished: boolean;
+    isActive: boolean;
+    sortOrder?: number;
+  }) => Promise<string>;
+  toggleSmartComboPublishAdmin: (comboId: string, nextPublished: boolean) => Promise<void>;
+  toggleSmartComboActiveAdmin: (comboId: string, nextActive: boolean) => Promise<void>;
+  deleteSmartComboAdmin: (comboId: string) => Promise<void>;
 }
 
 const MarketingContext = createContext<MarketingContextValue | null>(null);
 
 export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const { user, isSuperAdmin, isRestaurantAdmin, adminRestaurantId, authReady } = useAuth();
-  const { allRestaurants } = useStoreConfig();
+  const { allGroceryItems, allLooseGroceryItems, allRestaurants } = useStoreConfig();
 
   const [adPricingPlans, setAdPricingPlans] = useState<AdPricingPlan[]>([]);
   const [publicApprovedAds, setPublicApprovedAds] = useState<SponsoredAd[]>([]);
@@ -832,6 +916,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const [subscriptionHistory, setSubscriptionHistory] = useState<SubscriptionHistoryEntry[]>([]);
   const [allOffers, setAllOffers] = useState<PromotionalOffer[]>([]);
   const [myOfferUsageCounts, setMyOfferUsageCounts] = useState<Record<string, number>>({});
+  const [smartCombos, setSmartCombos] = useState<SmartComboRecord[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Math.floor(Date.now() / 60_000) * 60_000);
 
   const impressedSessionRef = useRef<Set<string>>(new Set());
@@ -839,6 +924,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const hasScheduledMarketingItems =
     publicApprovedAds.length > 0 ||
     allOffers.length > 0 ||
+    smartCombos.length > 0 ||
     Object.keys(allSubscriptionsMap).length > 0;
 
   // Refresh clock at minute boundaries when ads/offers/subscriptions exist so expired items vanish automatically
@@ -1191,6 +1277,32 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, [authReady, user]);
 
+  // 8. Smart Combos (All for Super Admin, Published+Active for Storefront)
+  useEffect(() => {
+    const q = isSuperAdmin
+      ? query(collection(db, 'smartCombos'), limit(100))
+      : query(
+          collection(db, 'smartCombos'),
+          where('isPublished', '==', true),
+          where('isActive', '==', true),
+          limit(100)
+        );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => mapSmartComboDoc(d.id, d.data() as Record<string, unknown>));
+        list.sort(
+          (a, b) => (a.sortOrder ?? 10) - (b.sortOrder ?? 10) || (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+        );
+        setSmartCombos(list);
+      },
+      (err) => {
+        console.warn('Could not load smartCombos:', err);
+      }
+    );
+    return () => unsub();
+  }, [isSuperAdmin]);
+
   // Fixed 4 predefined subscription plans (Basic, Standard, Premium, Free Trial), hydrated with Firestore overrides
   const predefinedSubscriptionPlans = useMemo<AdPricingPlan[]>(() => {
     return DEFAULT_AD_PRICING_PLANS.map((def) => {
@@ -1256,6 +1368,18 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
   const activeCustomerOffers = useMemo(
     () => allOffers.filter((offer) => getEffectiveOfferStatus(offer, nowMs) === 'active'),
     [allOffers, nowMs]
+  );
+
+  const evaluatedAllCombos = useMemo<EvaluatedSmartCombo[]>(() => {
+    void nowMs; // re-evaluate on minute boundaries
+    return smartCombos.map((combo) =>
+      evaluateSmartCombo(combo, allGroceryItems, allLooseGroceryItems, allRestaurants)
+    );
+  }, [smartCombos, allGroceryItems, allLooseGroceryItems, allRestaurants, nowMs]);
+
+  const availableCustomerCombos = useMemo<EvaluatedSmartCombo[]>(
+    () => evaluatedAllCombos.filter((c) => c.isLiveAvailable),
+    [evaluatedAllCombos]
   );
 
   // Mutations: Subscription & Pricing Plans
@@ -2551,6 +2675,159 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const saveSmartComboAdmin = async (payload: {
+    comboId?: string;
+    title: string;
+    titleHi?: string;
+    description?: string;
+    descriptionHi?: string;
+    imageUrl?: string;
+    items: SmartComboComponent[];
+    comboPrice: number;
+    commissionRateOverride?: number;
+    isPublished: boolean;
+    isActive: boolean;
+    sortOrder?: number;
+  }): Promise<string> => {
+    if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    const cleanItems = payload.items
+      .filter((x) => x.shopId && x.productId && x.name && x.qty >= 1)
+      .slice(0, 20)
+      .map((x) => ({
+        sourceType: x.sourceType,
+        shopId: String(x.shopId).trim().slice(0, 64),
+        shopName: String(x.shopName || x.shopId).trim().slice(0, 120),
+        ...(x.shopNameHi?.trim() ? { shopNameHi: x.shopNameHi.trim().slice(0, 120) } : {}),
+        productId: String(x.productId).trim().slice(0, 80),
+        ...(x.foodDocId?.trim() ? { foodDocId: x.foodDocId.trim().slice(0, 80) } : {}),
+        name: String(x.name).trim().slice(0, 120),
+        ...(x.nameHi?.trim() ? { nameHi: x.nameHi.trim().slice(0, 120) } : {}),
+        ...(x.imageUrl?.trim() ? { imageUrl: x.imageUrl.trim().slice(0, 1000) } : {}),
+        unitPrice: Math.max(0, Math.round(Number(x.unitPrice || 0) * 100) / 100),
+        qty: Math.max(1, Math.min(50, Math.round(Number(x.qty || 1)))),
+        ...(x.unitLabel?.trim() ? { unitLabel: x.unitLabel.trim().slice(0, 40) } : {}),
+      }));
+
+    if (cleanItems.length === 0) {
+      throw new Error('Select at least one product for the Smart Combo.');
+    }
+
+    const distinctRestCount = new Set(
+      cleanItems.filter((x) => x.sourceType === 'restaurant').map((x) => x.shopId)
+    ).size;
+    if (distinctRestCount > 4) {
+      throw new Error('A Smart Combo can combine products from at most 4 restaurants at once.');
+    }
+
+    const rawOriginalTotal = cleanItems.reduce(
+      (sum, item) => sum + item.unitPrice * item.qty,
+      0
+    );
+    const safeComboPrice = Math.max(1, Math.round(Number(payload.comboPrice || 0) * 100) / 100);
+    if (rawOriginalTotal <= 0) {
+      throw new Error('Selected items must have valid selling prices.');
+    }
+    if (safeComboPrice >= rawOriginalTotal) {
+      throw new Error('Combo Price must be lower than the Original Total Price.');
+    }
+
+    const metrics = computeComboSavingsMetrics(rawOriginalTotal, safeComboPrice);
+    const comboId = payload.comboId?.trim() || makeCleanId('combo');
+
+    const baseData: Record<string, unknown> = {
+      comboId,
+      title: payload.title.trim().slice(0, 120),
+      ...(payload.titleHi?.trim() ? { titleHi: payload.titleHi.trim().slice(0, 120) } : {}),
+      ...(payload.description?.trim()
+        ? { description: payload.description.trim().slice(0, 300) }
+        : {}),
+      ...(payload.descriptionHi?.trim()
+        ? { descriptionHi: payload.descriptionHi.trim().slice(0, 300) }
+        : {}),
+      ...(payload.imageUrl?.trim() ? { imageUrl: payload.imageUrl.trim().slice(0, 1000) } : {}),
+      items: cleanItems,
+      originalTotalPrice: metrics.originalTotalPrice,
+      comboPrice: metrics.comboPrice,
+      savingsAmount: metrics.savingsAmount,
+      discountPercent: metrics.discountPercent,
+      ...(typeof payload.commissionRateOverride === 'number' &&
+      Number.isFinite(payload.commissionRateOverride) &&
+      payload.commissionRateOverride >= 0
+        ? {
+            commissionRateOverride: Math.min(
+              100,
+              Math.max(0, Math.round(payload.commissionRateOverride * 100) / 100)
+            ),
+          }
+        : {}),
+      isPublished: Boolean(payload.isPublished),
+      isActive: Boolean(payload.isActive),
+      sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? 10))),
+      updatedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      if (payload.comboId) {
+        const updateData: Record<string, unknown> = {
+          ...baseData,
+          ...(!payload.titleHi?.trim() ? { titleHi: deleteField() } : {}),
+          ...(!payload.description?.trim() ? { description: deleteField() } : {}),
+          ...(!payload.descriptionHi?.trim() ? { descriptionHi: deleteField() } : {}),
+          ...(!payload.imageUrl?.trim() ? { imageUrl: deleteField() } : {}),
+          ...(payload.commissionRateOverride === undefined || !Number.isFinite(payload.commissionRateOverride)
+            ? { commissionRateOverride: deleteField() }
+            : {}),
+        };
+        await updateDoc(doc(db, 'smartCombos', comboId), updateData);
+      } else {
+        await setDoc(doc(db, 'smartCombos', comboId), {
+          ...baseData,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+      return comboId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `smartCombos/${comboId}`);
+    }
+  };
+
+  const toggleSmartComboPublishAdmin = async (comboId: string, nextPublished: boolean) => {
+    if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    try {
+      await updateDoc(doc(db, 'smartCombos', comboId), {
+        isPublished: nextPublished,
+        updatedByUid: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `smartCombos/${comboId}`);
+    }
+  };
+
+  const toggleSmartComboActiveAdmin = async (comboId: string, nextActive: boolean) => {
+    if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    try {
+      await updateDoc(doc(db, 'smartCombos', comboId), {
+        isActive: nextActive,
+        updatedByUid: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `smartCombos/${comboId}`);
+    }
+  };
+
+  const deleteSmartComboAdmin = async (comboId: string) => {
+    if (!user || !isSuperAdmin) throw new Error('Super Admin access required.');
+    try {
+      await deleteDoc(doc(db, 'smartCombos', comboId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `smartCombos/${comboId}`);
+    }
+  };
+
   const marketingActionsRef = useRef({
     initializeDefaultAdPricingPlans,
     saveAdPricingPlan,
@@ -2568,6 +2845,10 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     toggleOfferActiveAdmin,
     deleteOfferAdmin,
     redeemOfferForOrder,
+    saveSmartComboAdmin,
+    toggleSmartComboPublishAdmin,
+    toggleSmartComboActiveAdmin,
+    deleteSmartComboAdmin,
   });
   marketingActionsRef.current = {
     initializeDefaultAdPricingPlans,
@@ -2586,6 +2867,10 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     toggleOfferActiveAdmin,
     deleteOfferAdmin,
     redeemOfferForOrder,
+    saveSmartComboAdmin,
+    toggleSmartComboPublishAdmin,
+    toggleSmartComboActiveAdmin,
+    deleteSmartComboAdmin,
   };
 
   const stableMarketingActions = useMemo(
@@ -2622,6 +2907,14 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         marketingActionsRef.current.deleteOfferAdmin(...args)) as MarketingContextValue['deleteOfferAdmin'],
       redeemOfferForOrder: ((...args) =>
         marketingActionsRef.current.redeemOfferForOrder(...args)) as MarketingContextValue['redeemOfferForOrder'],
+      saveSmartComboAdmin: ((...args) =>
+        marketingActionsRef.current.saveSmartComboAdmin(...args)) as MarketingContextValue['saveSmartComboAdmin'],
+      toggleSmartComboPublishAdmin: ((...args) =>
+        marketingActionsRef.current.toggleSmartComboPublishAdmin(...args)) as MarketingContextValue['toggleSmartComboPublishAdmin'],
+      toggleSmartComboActiveAdmin: ((...args) =>
+        marketingActionsRef.current.toggleSmartComboActiveAdmin(...args)) as MarketingContextValue['toggleSmartComboActiveAdmin'],
+      deleteSmartComboAdmin: ((...args) =>
+        marketingActionsRef.current.deleteSmartComboAdmin(...args)) as MarketingContextValue['deleteSmartComboAdmin'],
     }),
     []
   );
@@ -2643,6 +2936,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       allOffers,
       activeCustomerOffers,
       myOfferUsageCounts,
+      smartCombos,
+      evaluatedAllCombos,
+      availableCustomerCombos,
       nowMs,
       trackAdImpression,
       trackAdClick,
@@ -2665,6 +2961,9 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
       allOffers,
       activeCustomerOffers,
       myOfferUsageCounts,
+      smartCombos,
+      evaluatedAllCombos,
+      availableCustomerCombos,
       nowMs,
       trackAdImpression,
       trackAdClick,
