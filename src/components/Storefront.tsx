@@ -83,6 +83,10 @@ import {
   generateDeliveryOtp,
   WhatsAppOrderItemInput,
 } from '../utils/whatsappOrder';
+import {
+  filterMenuByFoodPreference,
+  filterRestaurantsByFoodPreference,
+} from '../utils/foodPreferenceFilter';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
@@ -115,7 +119,7 @@ type ViewState =
   | { v: 'categories' }
   | { v: 'offers' }
   | { v: 'wishlist' }
-  | { v: 'shop'; s: string; c?: string };
+  | { v: 'shop'; s: string; c?: string; pref?: RestaurantFoodType };
 
 interface LiveShopView {
   id: string;
@@ -145,7 +149,7 @@ function formatWaPhoneDisplay(digits: string): string {
   return clean ? `+${clean}` : '+91 62636 08042';
 }
 
-function parsePathToView(pathname: string): ViewState {
+function parsePathToView(pathname: string, search = ''): ViewState {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/restaurants') return { v: 'rests' };
   if (clean === '/restaurants/veg') return { v: 'rests', pref: 'veg' };
@@ -156,9 +160,18 @@ function parsePathToView(pathname: string): ViewState {
   const parts = clean.split('/').filter(Boolean);
   if (parts[0] === 'shop' && parts[1]) {
     const shopSlug = decodeURIComponent(parts[1]);
-    return parts[2]
-      ? { v: 'shop', s: shopSlug, c: decodeURIComponent(parts[2]) }
-      : { v: 'shop', s: shopSlug };
+    const params = new URLSearchParams(search);
+    const rawPref = params.get('pref');
+    const pref: RestaurantFoodType | undefined =
+      shopSlug !== 'grocery' && (rawPref === 'veg' || rawPref === 'non_veg')
+        ? rawPref
+        : undefined;
+    return {
+      v: 'shop',
+      s: shopSlug,
+      ...(parts[2] ? { c: decodeURIComponent(parts[2]) } : {}),
+      ...(pref ? { pref } : {}),
+    };
   }
   return { v: 'home' };
 }
@@ -173,7 +186,13 @@ function viewToPath(st: ViewState): string {
   if (st.v === 'offers') return '/offers';
   if (st.v === 'wishlist') return '/wishlist';
   if (st.v === 'shop') {
-    return st.c ? `/shop/${encodeURIComponent(st.s)}/${encodeURIComponent(st.c)}` : `/shop/${encodeURIComponent(st.s)}`;
+    const base = st.c
+      ? `/shop/${encodeURIComponent(st.s)}/${encodeURIComponent(st.c)}`
+      : `/shop/${encodeURIComponent(st.s)}`;
+    if (st.pref && st.s !== 'grocery') {
+      return `${base}?pref=${st.pref}`;
+    }
+    return base;
   }
   return '/';
 }
@@ -242,7 +261,9 @@ export function Storefront({
     redeemOfferForOrder,
   } = useMarketing();
   const [view, setView] = useState<ViewState>(() =>
-    typeof window !== 'undefined' ? parsePathToView(window.location.pathname) : { v: 'home' }
+    typeof window !== 'undefined'
+      ? parsePathToView(window.location.pathname, window.location.search)
+      : { v: 'home' }
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -415,7 +436,7 @@ export function Storefront({
 
   useEffect(() => {
     const onPopState = () => {
-      setView(parsePathToView(window.location.pathname));
+      setView(parsePathToView(window.location.pathname, window.location.search));
       setSearchQuery('');
     };
     window.addEventListener('popstate', onPopState);
@@ -426,7 +447,7 @@ export function Storefront({
     setView(next);
     setSearchQuery('');
     const nextPath = viewToPath(next);
-    if (window.location.pathname !== nextPath) {
+    if (window.location.pathname + window.location.search !== nextPath) {
       window.history.pushState(next, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -435,12 +456,16 @@ export function Storefront({
   const handleBack = () => {
     if (view.v === 'shop') {
       if (view.c) {
-        navigate({ v: 'shop', s: view.s });
+        navigate({
+          v: 'shop',
+          s: view.s,
+          ...(view.pref && view.s !== 'grocery' ? { pref: view.pref } : {}),
+        });
       } else if (view.s === 'grocery') {
         navigate({ v: 'home' });
       } else {
         const shopPref: RestaurantFoodType =
-          liveShops[view.s]?.foodType === 'non_veg' ? 'non_veg' : 'veg';
+          view.pref || (liveShops[view.s]?.foodType === 'non_veg' ? 'non_veg' : 'veg');
         navigate({ v: 'rests', pref: shopPref });
       }
     } else if (view.v === 'rests') {
@@ -1650,7 +1675,17 @@ export function Storefront({
     img.src = url;
   };
 
-  const currentShop = view.v === 'shop' ? liveShops[view.s] || null : null;
+  const rawCurrentShop = view.v === 'shop' ? liveShops[view.s] || null : null;
+  const activeShopPref: RestaurantFoodType | undefined =
+    view.v === 'shop' && view.s !== 'grocery' ? view.pref : undefined;
+  const currentShop = useMemo<LiveShopView | null>(() => {
+    if (!rawCurrentShop) return null;
+    if (!activeShopPref || rawCurrentShop.id === 'grocery') return rawCurrentShop;
+    return {
+      ...rawCurrentShop,
+      menu: filterMenuByFoodPreference(rawCurrentShop.menu, activeShopPref),
+    };
+  }, [rawCurrentShop, activeShopPref]);
   const currentCategories = useMemo(() => {
     if (!currentShop) return [];
     return [...new Set(currentShop.menu.map((m) => m.c))];
@@ -1838,11 +1873,13 @@ export function Storefront({
 
   const currentShopTopFoodAds = useMemo(() => {
     if (!currentShop || currentShop.id === 'grocery') return [];
+    const visibleItemIds = new Set(currentShop.menu.map((m) => String(m.id)));
     const seenItems = new Set<string>();
     return liveSponsoredAds.filter((ad) => {
       if (ad.restaurantId !== currentShop.id) return false;
       if (!adHasPlacement(ad, 'top_food') || !ad.itemId) return false;
       const key = String(ad.itemId);
+      if (!visibleItemIds.has(key)) return false;
       if (seenItems.has(key)) return false;
       seenItems.add(key);
       return true;
@@ -1876,7 +1913,7 @@ export function Storefront({
     const matched = currentShop.menu.filter((m) => {
       const matchesCat = !view.c || view.c === 'ALL' || m.c === view.c;
       const matchesSearch =
-        !q || `${m.n} ${dishName(currentShop, m)}`.toLowerCase().includes(q);
+        !q || `${m.n} ${m.nh || ''} ${dishName(currentShop, m)} ${m.c}`.toLowerCase().includes(q);
       if (!matchesCat || !matchesSearch) return false;
 
       if (mobileFilter.inStockOnly) {
@@ -1950,7 +1987,7 @@ export function Storefront({
     const list = currentShop.menu.filter((m) => {
       const matchesCat = activeCat === 'ALL' || m.c === activeCat;
       const matchesSearch =
-        !q || `${m.n} ${dishName(currentShop, m)} ${m.c}`.toLowerCase().includes(q);
+        !q || `${m.n} ${m.nh || ''} ${dishName(currentShop, m)} ${m.c}`.toLowerCase().includes(q);
       if (!matchesCat || !matchesSearch) return false;
 
       if (mobileFilter.inStockOnly) {
@@ -2010,12 +2047,12 @@ export function Storefront({
   ]);
 
   const vegRestaurants = useMemo(
-    () => liveRestaurants.filter((r) => r.foodType !== 'non_veg'),
+    () => filterRestaurantsByFoodPreference(liveRestaurants, 'veg'),
     [liveRestaurants]
   );
 
   const nonVegRestaurants = useMemo(
-    () => liveRestaurants.filter((r) => r.foodType === 'non_veg'),
+    () => filterRestaurantsByFoodPreference(liveRestaurants, 'non_veg'),
     [liveRestaurants]
   );
 
@@ -3223,7 +3260,11 @@ export function Storefront({
               restaurantCount={categoryRestaurants.length}
               onAction={() => {
                 if (categoryRestaurants[0]) {
-                  navigate({ v: 'shop', s: categoryRestaurants[0].id });
+                  navigate({
+                    v: 'shop',
+                    s: categoryRestaurants[0].id,
+                    ...(view.pref ? { pref: view.pref } : {}),
+                  });
                 }
               }}
             />
@@ -3292,7 +3333,11 @@ export function Storefront({
                 onSelectRestaurant={(restId) => {
                   const matchedAd = featuredRestaurantAds.find((a) => a.restaurantId === restId);
                   if (matchedAd) trackAdClick(matchedAd.adId);
-                  navigate({ v: 'shop', s: restId });
+                  navigate({
+                    v: 'shop',
+                    s: restId,
+                    ...(view.pref ? { pref: view.pref } : {}),
+                  });
                 }}
               />
             )}
@@ -3313,7 +3358,11 @@ export function Storefront({
                     onClick={() => {
                       const matchedAd = featuredRestaurantAds.find((a) => a.restaurantId === r.id);
                       if (matchedAd) trackAdClick(matchedAd.adId);
-                      navigate({ v: 'shop', s: r.id });
+                      navigate({
+                        v: 'shop',
+                        s: r.id,
+                        ...(view.pref ? { pref: view.pref } : {}),
+                      });
                     }}
                     className={`group bg-white dark:bg-[#131C2E] border rounded-[20px] p-5 text-left shadow-[0_8px_22px_rgba(9,37,88,0.06)] dark:shadow-none transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 ${
                       isSponsoredRest
@@ -3606,7 +3655,14 @@ export function Storefront({
             <div className="flex items-center gap-2 w-max py-1">
               <button
                 type="button"
-                onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
+                onClick={() =>
+                  navigate({
+                    v: 'shop',
+                    s: currentShop.id,
+                    c: 'ALL',
+                    ...(activeShopPref ? { pref: activeShopPref } : {}),
+                  })
+                }
                 className={`h-9 px-4 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   view.c === 'ALL'
                     ? 'bg-white dark:bg-[#131C2E] border-[1.5px] border-[#092558] dark:border-[#3B82F6] text-[#092558] dark:text-white shadow-sm'
@@ -3638,7 +3694,14 @@ export function Storefront({
                   <button
                     key={`pill_${cat}`}
                     type="button"
-                    onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                    onClick={() =>
+                      navigate({
+                        v: 'shop',
+                        s: currentShop.id,
+                        c: cat,
+                        ...(activeShopPref ? { pref: activeShopPref } : {}),
+                      })
+                    }
                     className={`h-9 px-4 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-white dark:bg-[#131C2E] border-[1.5px] border-[#092558] dark:border-[#3B82F6] text-[#092558] dark:text-white shadow-sm'
@@ -3909,7 +3972,14 @@ export function Storefront({
                         <button
                           key={cat}
                           type="button"
-                          onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                          onClick={() =>
+                            navigate({
+                              v: 'shop',
+                              s: currentShop.id,
+                              c: cat,
+                              ...(activeShopPref ? { pref: activeShopPref } : {}),
+                            })
+                          }
                           className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] overflow-hidden text-center shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none active:scale-[0.98] transition-all cursor-pointer flex flex-col p-2"
                         >
                           {catImage && !brokenImages[imgKey] ? (
@@ -3954,7 +4024,13 @@ export function Storefront({
                     {view.c && !searchQuery.trim() && (
                       <button
                         type="button"
-                        onClick={() => navigate({ v: 'shop', s: currentShop.id })}
+                        onClick={() =>
+                          navigate({
+                            v: 'shop',
+                            s: currentShop.id,
+                            ...(activeShopPref ? { pref: activeShopPref } : {}),
+                          })
+                        }
                         aria-label={t('chooseCat')}
                         className="px-3 py-1.5 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                       >
@@ -4247,7 +4323,14 @@ export function Storefront({
 
               <button
                 type="button"
-                onClick={() => navigate({ v: 'shop', s: currentShop.id, c: 'ALL' })}
+                onClick={() =>
+                  navigate({
+                    v: 'shop',
+                    s: currentShop.id,
+                    c: 'ALL',
+                    ...(activeShopPref ? { pref: activeShopPref } : {}),
+                  })
+                }
                 className="w-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] border border-transparent dark:border-[#D4A44A]/50 text-white rounded-[20px] p-4 text-center font-display font-bold text-base transition-colors cursor-pointer"
               >
                 <div>{currentShop.id === 'grocery' ? t('allProd') : t('fullMenu')}</div>
@@ -4270,7 +4353,14 @@ export function Storefront({
                     <button
                       key={cat}
                       type="button"
-                      onClick={() => navigate({ v: 'shop', s: currentShop.id, c: cat })}
+                      onClick={() =>
+                        navigate({
+                          v: 'shop',
+                          s: currentShop.id,
+                          c: cat,
+                          ...(activeShopPref ? { pref: activeShopPref } : {}),
+                        })
+                      }
                       className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#092558] dark:hover:border-[#3B82F6] rounded-[20px] p-2.5 overflow-hidden text-center transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col shadow-[0_4px_14px_rgba(9,37,88,0.05)] dark:shadow-none"
                     >
                       {catImage && !brokenImages[imgKey] ? (
@@ -4664,7 +4754,13 @@ export function Storefront({
         onChangeFilter={setMobileFilter}
         onSelectCategory={
           currentShop
-            ? (cat) => navigate({ v: 'shop', s: currentShop.id, c: cat })
+            ? (cat) =>
+                navigate({
+                  v: 'shop',
+                  s: currentShop.id,
+                  c: cat,
+                  ...(activeShopPref ? { pref: activeShopPref } : {}),
+                })
             : undefined
         }
         onClose={() => setShowMobileFilter(false)}

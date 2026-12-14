@@ -466,7 +466,7 @@ service cloud.firestore {
           'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
           'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
           'ownerCanChangeTimings', 'ownerCanForceOpen', 'ownerCanForceClose',
-          'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'enabled', 'deleted', 'isCustom', 'sortOrder', 'foodType',
           'ownerEmail', 'ownerUserId',
           'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
           'subscriptionAllowedSlots', 'freeTrialUsed', 'commissionRate',
@@ -494,6 +494,7 @@ service cloud.firestore {
         && (!('deleted' in data) || data.deleted is bool)
         && (!('isCustom' in data) || data.isCustom is bool)
         && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && (!('foodType' in data) || data.foodType in ['veg', 'non_veg'])
         && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160))
         && (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId.size() <= 128))
         && (!('subscriptionStatus' in data) || data.subscriptionStatus in ['active', 'expired', 'deactivated', 'cancelled', 'none'])
@@ -600,6 +601,7 @@ service cloud.firestore {
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
           'announcementEn', 'announcementHi',
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
+          'nonVegSectionEnabled',
           'updatedByUid', 'updatedAt'
         ])
         && data.settingId == 'nagrimart'
@@ -622,6 +624,7 @@ service cloud.firestore {
         && (!('cloudinaryCloudName' in data) || (data.cloudinaryCloudName is string && data.cloudinaryCloudName.size() <= 100 && data.cloudinaryCloudName.matches('^[a-zA-Z0-9_\\-]*$')))
         && (!('cloudinaryUploadPreset' in data) || (data.cloudinaryUploadPreset is string && data.cloudinaryUploadPreset.size() <= 100 && data.cloudinaryUploadPreset.matches('^[a-zA-Z0-9_.\\-]*$')))
         && (!('platformCommissionRate' in data) || (data.platformCommissionRate is number && data.platformCommissionRate >= 0 && data.platformCommissionRate <= 100))
+        && (!('nonVegSectionEnabled' in data) || data.nonVegSectionEnabled is bool)
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -1396,7 +1399,7 @@ service cloud.firestore {
             'phone', 'address', 'isOpen', 'openTime', 'closeTime', 'openMinutes',
             'closeMinutes', 'timezone', 'scheduleEnabled', 'manualOverride', 'scheduleUpdatedAt',
             'ownerCanChangeTimings', 'ownerCanForceOpen', 'ownerCanForceClose',
-            'enabled', 'deleted', 'isCustom', 'sortOrder',
+            'enabled', 'deleted', 'isCustom', 'sortOrder', 'foodType',
             'ownerEmail', 'ownerUserId',
             'subscriptionStatus', 'subscriptionExpiresAt', 'subscriptionPlanTier',
             'subscriptionAllowedSlots', 'freeTrialUsed', 'commissionRate',
@@ -1422,7 +1425,7 @@ service cloud.firestore {
           )
           || (
             isRestaurantPartner(incoming().restaurantId)
-            && incoming().restaurantId in ['fv', 'sw']
+            && incoming().restaurantId in ['fv', 'sw', 'hj', 'rb']
             && (!('isCustom' in incoming()) || incoming().isCustom == false)
             && (!('deleted' in incoming()) || incoming().deleted == false)
             && incoming().enabled == true
@@ -1434,6 +1437,8 @@ service cloud.firestore {
             && (
               (incoming().restaurantId == 'fv' && int(incoming().itemId) <= 152)
               || (incoming().restaurantId == 'sw' && int(incoming().itemId) <= 115)
+              || (incoming().restaurantId == 'hj' && int(incoming().itemId) <= 57)
+              || (incoming().restaurantId == 'rb' && int(incoming().itemId) <= 40)
             )
           )
         );
@@ -1525,6 +1530,7 @@ service cloud.firestore {
           'minOrderAmount', 'areaDeliveryCharges', 'whatsappNumber',
           'announcementEn', 'announcementHi',
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
+          'nonVegSectionEnabled',
           'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;

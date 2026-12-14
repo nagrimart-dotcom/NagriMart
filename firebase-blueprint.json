@@ -641,6 +641,11 @@
           "type": "integer",
           "description": "Optional display ordering index."
         },
+        "foodType": {
+          "type": "string",
+          "enum": ["veg", "non_veg"],
+          "description": "Restaurant dietary section placement (Pure Veg or Non-Veg Section)."
+        },
         "ownerEmail": {
           "type": "string",
           "maxLength": 160,
@@ -996,6 +1001,10 @@
         "platformCommissionRate": {
           "type": "number",
           "description": "Default platform commission percentage [0..100] applied to Smart Combo seller allocations."
+        },
+        "nonVegSectionEnabled": {
+          "type": "boolean",
+          "description": "Whether the Non-Veg restaurant section is active on the storefront."
         },
         "updatedByUid": {
           "type": "string",

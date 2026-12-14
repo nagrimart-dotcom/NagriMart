@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
-import { LiveRestaurant, useStoreConfig } from '../../contexts/StoreConfigContext';
+import { LiveRestaurant, RestaurantFoodType, useStoreConfig } from '../../contexts/StoreConfigContext';
 import { ContextualEditPopover } from './ContextualEditPopover';
 import { ImageUploadField } from './ImageUploadField';
 import { RestaurantTimingsSection } from './RestaurantTimingsSection';
@@ -38,6 +38,7 @@ interface RestaurantFormState {
   coverChanged: boolean;
   isOpen: boolean;
   enabled: boolean;
+  foodType: RestaurantFoodType;
   sortOrder: string;
   commissionRate: string;
 }
@@ -86,6 +87,7 @@ export function AdminRestaurantManager({
       coverChanged: true,
       isOpen: true,
       enabled: true,
+      foodType: 'veg',
       sortOrder: String(allRestaurants.length + 1),
       commissionRate: '',
     });
@@ -111,6 +113,7 @@ export function AdminRestaurantManager({
       coverChanged: false,
       isOpen: r.isOpen,
       enabled: r.enabled,
+      foodType: r.foodType || 'veg',
       sortOrder: String(r.sortOrder),
       commissionRate:
         r.commissionRate !== undefined ? String(r.commissionRate) : '',
@@ -147,6 +150,7 @@ export function AdminRestaurantManager({
         hasExplicitCoverUrl: formState.coverChanged,
         isOpen: formState.isOpen,
         enabled: formState.enabled,
+        foodType: formState.foodType,
         sortOrder: Number(formState.sortOrder) || 10,
         ...(parsedComm !== undefined ? { commissionRate: parsedComm } : {}),
       });
@@ -198,6 +202,7 @@ export function AdminRestaurantManager({
         address: r.address,
         isOpen: r.isOpen,
         enabled: !r.enabled,
+        foodType: r.foodType,
         sortOrder: r.sortOrder,
       });
     } catch (err) {
@@ -354,6 +359,31 @@ export function AdminRestaurantManager({
                   className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
                 />
               </div>
+
+              {isSuperAdmin && (
+                <div>
+                  <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                    {lang === 'hi' ? 'भोजन श्रेणी (Veg / Non-Veg)' : 'Restaurant Food Type'}
+                  </label>
+                  <select
+                    value={formState.foodType}
+                    onChange={(e) =>
+                      setFormState({
+                        ...formState,
+                        foodType: e.target.value === 'non_veg' ? 'non_veg' : 'veg',
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none focus:border-[#092558] dark:focus:border-[#D4A44A]"
+                  >
+                    <option value="veg">
+                      {lang === 'hi' ? 'शुद्ध शाकाहारी (Pure Veg)' : 'Pure Veg'}
+                    </option>
+                    <option value="non_veg">
+                      {lang === 'hi' ? 'नॉन-वेज (Non-Veg Section)' : 'Non-Veg Section'}
+                    </option>
+                  </select>
+                </div>
+              )}
 
               {isSuperAdmin && (
                 <div>

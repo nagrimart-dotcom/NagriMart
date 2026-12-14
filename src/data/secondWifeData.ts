@@ -173,6 +173,7 @@ const SW_CUSTOM_PHOTOS: Record<string, string> = {
   '75': '/assets/aistudio/1796904966816_4d0435d1.jpg',
   '77': '/assets/aistudio/1796904958449_e78b809d.jpg',
   '78': '/assets/aistudio/1796905022601_b2da5411.jpg',
+  '82': '/assets/aistudio/1796986376282_481e3466.jpg',
 };
 
 export const SW_PHOTOS: Record<string, string> = Object.fromEntries(

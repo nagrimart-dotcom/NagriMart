@@ -31,6 +31,8 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/nagriData';
 import { SW_CAT_IMG, SW_LOGO_URL, SW_MENU, SW_PHOTOS } from '../data/secondWifeData';
+import { HJ_CAT_IMG, HJ_COVER_URL, HJ_LOGO_URL, HJ_MENU, HJ_PHOTOS } from '../data/hotelJayrajData';
+import { RB_CAT_IMG, RB_COVER_URL, RB_LOGO_URL, RB_MENU, RB_PHOTOS } from '../data/rajaBiryaniData';
 import { BUILTIN_FOOD_VEG_BASELINE } from '../data/foodVegBaseline';
 import {
   classifyFoodsBatchWithAI,
@@ -484,7 +486,7 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
   platformCommissionRate: 10,
-  nonVegSectionEnabled: false,
+  nonVegSectionEnabled: true,
 };
 
 interface UpsertGroceryPayload {
@@ -706,6 +708,93 @@ interface StoreConfigContextValue {
   clearLegacyFoodDisplayPrices: () => Promise<number>;
 }
 
+const LEGACY_REPLACED_FOOD_IMAGES: Record<string, string[]> = {
+  hj_20: ['/src/assets/images/fv_dal_tadka_1796907014185.jpg'],
+  hj_23: ['/assets/nagri/fv_item_120.jpg'],
+  hj_34: ['/assets/nagri/fv_item_145.jpg'],
+  hj_37: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  hj_38: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  hj_39: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  hj_40: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  hj_41: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_42: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_43: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_44: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_45: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_46: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_49: [
+    '/src/assets/images/chicken_mutton_biryani_1797239789814.jpg',
+    '/src/assets/images/hj_egg_biryani_1797241680284.jpg',
+  ],
+  rb_14: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  rb_17: ['/assets/nagri/fv_item_145.jpg'],
+  rb_24: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  rb_25: [
+    '/src/assets/images/chicken_curry_butter_1797239787695.jpg',
+    '/src/assets/images/rb_chicken_leg_piece_1797241680080.jpg',
+  ],
+  rb_26: [
+    '/src/assets/images/chicken_curry_butter_1797239787695.jpg',
+    '/src/assets/images/rb_chicken_pakoda_1797241685470.jpg',
+  ],
+  rb_27: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  rb_28: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
+  rb_29: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  rb_30: [
+    '/src/assets/images/chicken_mutton_biryani_1797239789814.jpg',
+    '/src/assets/images/hj_egg_biryani_1797241680284.jpg',
+  ],
+  rb_31: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  rb_32: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  rb_35: ['/assets/aistudio/1796906075795_ca7f57d6.jpg'],
+  sw_82: ['/assets/sw/sw_item_82.jpg'],
+  fv_90: ['/assets/nagri/fv_item_90.jpg'],
+  fv_145: ['/assets/nagri/fv_item_145.jpg'],
+};
+
+const NEW_FOOD_IMAGES_BY_DOC_ID: Record<string, string> = {
+  hj_20: HJ_PHOTOS['20'] || '',
+  hj_23: HJ_PHOTOS['23'] || '',
+  hj_34: HJ_PHOTOS['34'] || '',
+  hj_37: HJ_PHOTOS['37'] || '',
+  hj_38: HJ_PHOTOS['38'] || '',
+  hj_39: HJ_PHOTOS['39'] || '',
+  hj_40: HJ_PHOTOS['40'] || '',
+  hj_41: HJ_PHOTOS['41'] || '',
+  hj_42: HJ_PHOTOS['42'] || '',
+  hj_43: HJ_PHOTOS['43'] || '',
+  hj_44: HJ_PHOTOS['44'] || '',
+  hj_45: HJ_PHOTOS['45'] || '',
+  hj_46: HJ_PHOTOS['46'] || '',
+  hj_49: HJ_PHOTOS['49'] || '',
+  rb_14: RB_PHOTOS['14'] || '',
+  rb_17: RB_PHOTOS['17'] || '',
+  rb_24: RB_PHOTOS['24'] || '',
+  rb_25: RB_PHOTOS['25'] || '',
+  rb_26: RB_PHOTOS['26'] || '',
+  rb_27: RB_PHOTOS['27'] || '',
+  rb_28: RB_PHOTOS['28'] || '',
+  rb_29: RB_PHOTOS['29'] || '',
+  rb_30: RB_PHOTOS['30'] || '',
+  rb_31: RB_PHOTOS['31'] || '',
+  rb_32: RB_PHOTOS['32'] || '',
+  rb_35: RB_PHOTOS['35'] || '',
+  sw_82: SW_PHOTOS['82'] || '',
+  fv_90: FV_PHOTOS['90'] || '',
+  fv_145: FV_PHOTOS['145'] || '',
+};
+
+const LEGACY_REPLACED_RESTAURANT_LOGOS: Record<string, string> = {
+  sw: '/assets/sw/sw_logo.jpg',
+  hj: '/src/assets/images/indian_veg_thali_1797239791440.jpg',
+  rb: '/src/assets/images/chicken_mutton_biryani_1797239789814.jpg',
+};
+
+const NEW_RESTAURANT_LOGOS_BY_ID: Record<string, string> = {
+  hj: HJ_LOGO_URL,
+  rb: RB_LOGO_URL,
+};
+
 const StoreConfigContext = createContext<StoreConfigContextValue | null>(null);
 
 export function StoreConfigProvider({ children }: { children: React.ReactNode }) {
@@ -729,6 +818,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [storeSettings, setStoreSettings] =
     useState<StoreSettingsState>(DEFAULT_STORE_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [restaurantsSynced, setRestaurantsSynced] = useState(false);
+  const [foodsSynced, setFoodsSynced] = useState(false);
+  const [settingsSynced, setSettingsSynced] = useState(false);
+  const [settingsHasNonVegFlag, setSettingsHasNonVegFlag] = useState<boolean>(true);
+  const hasAutoSyncedNonVegRef = useRef(false);
+  const hasReconciledLegacyFoodImagesRef = useRef(false);
   const [istMinuteKey, setIstMinuteKey] = useState<number>(() =>
     Math.floor((Date.now() + 19_800_000) / 60_000)
   );
@@ -941,9 +1036,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           }
         });
         setRestaurantDocs(next);
+        setRestaurantsSynced(true);
       },
       (err) => {
         console.error('Failed to sync restaurants:', err);
+        setRestaurantsSynced(true);
       }
     );
 
@@ -1008,9 +1105,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           }
         });
         setFoodDocs(next);
+        setFoodsSynced(true);
       },
       (err) => {
         console.error('Failed to sync restaurant foods:', err);
+        setFoodsSynced(true);
       }
     );
 
@@ -1052,9 +1151,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       (docSnap) => {
         if (!docSnap.exists()) {
           setStoreSettings(DEFAULT_STORE_SETTINGS);
+          setSettingsHasNonVegFlag(false);
+          setSettingsSynced(true);
           return;
         }
         const data = docSnap.data();
+        setSettingsHasNonVegFlag(typeof data.nonVegSectionEnabled === 'boolean');
+        setSettingsSynced(true);
         setStoreSettings({
           orderingEnabled:
             typeof data.orderingEnabled === 'boolean' ? data.orderingEnabled : true,
@@ -1115,11 +1218,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               ? data.platformCommissionRate
               : DEFAULT_STORE_SETTINGS.platformCommissionRate,
           nonVegSectionEnabled:
-            typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : false,
+            typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : true,
         });
       },
       (err) => {
         console.error('Failed to sync live store settings:', err);
+        setSettingsSynced(true);
       }
     );
 
@@ -1488,11 +1592,15 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       id: string;
       name: string;
       nameHi: string;
+      description?: string;
       logo: string;
+      coverImageUrl?: string;
+      phone?: string;
       menu: MenuItem[];
       photos: Record<string, string>;
       catImg: Record<string, string>;
       sortOrder: number;
+      foodType: RestaurantFoodType;
     }> = [
       {
         id: 'fv',
@@ -1503,6 +1611,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         photos: FV_PHOTOS,
         catImg: SHOPS.fv.catImg || {},
         sortOrder: 1,
+        foodType: 'veg',
       },
       {
         id: 'sw',
@@ -1513,6 +1622,34 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         photos: SW_PHOTOS,
         catImg: SW_CAT_IMG,
         sortOrder: 2,
+        foodType: 'veg',
+      },
+      {
+        id: 'hj',
+        name: SHOPS.hj.name,
+        nameHi: SHOP_HI.hj || SHOPS.hj.name,
+        description: 'Veg & Non-Veg Dining · Thali, Paneer, Chicken, Fish & Egg',
+        logo: HJ_LOGO_URL,
+        coverImageUrl: HJ_COVER_URL,
+        menu: HJ_MENU,
+        photos: HJ_PHOTOS,
+        catImg: HJ_CAT_IMG,
+        sortOrder: 3,
+        foodType: 'non_veg',
+      },
+      {
+        id: 'rb',
+        name: SHOPS.rb.name,
+        nameHi: SHOP_HI.rb || SHOPS.rb.name,
+        description: 'Speciality Dum Biryani, Mutton, Deshi Chicken, Fish & Egg',
+        logo: RB_LOGO_URL,
+        coverImageUrl: RB_COVER_URL,
+        phone: '8435664141',
+        menu: RB_MENU,
+        photos: RB_PHOTOS,
+        catImg: RB_CAT_IMG,
+        sortOrder: 4,
+        foodType: 'non_veg',
       },
     ];
 
@@ -1590,9 +1727,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             ? ov.displayPrice
             : undefined;
 
+        const legacyReplacedUrls = LEGACY_REPLACED_FOOD_IMAGES[foodDocId];
         const resolvedPhoto =
           ov && ov.imageUrl !== undefined
-            ? ov.imageUrl
+            ? legacyReplacedUrls && legacyReplacedUrls.includes(ov.imageUrl)
+              ? basePhotos[String(m.id)] || ov.imageUrl
+              : ov.imageUrl
             : basePhotos[String(m.id)] || '';
         if (resolvedPhoto) {
           photos[String(m.id)] = resolvedPhoto;
@@ -1616,7 +1756,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           c: catDoc?.name || rawCategory,
           n: ov?.name || m.n,
           nh: ov?.nameHi !== undefined ? ov.nameHi : defaultHindi,
-          description: ov?.description,
+          description: ov?.description !== undefined ? ov.description : m.description,
           u: ov?.unit !== undefined ? ov.unit : m.u,
           h: halfPrice,
           f: effectiveFull,
@@ -1771,13 +1911,15 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         id: base.id,
         name: ov?.name || base.name,
         nameHi: ov?.nameHi !== undefined ? ov.nameHi : base.nameHi,
-        description: ov?.description,
+        description: ov?.description !== undefined ? ov.description : base.description,
         logo:
-          ov && ov.logoUrl !== undefined && ov.logoUrl !== '/assets/sw/sw_logo.jpg'
+          ov &&
+          ov.logoUrl !== undefined &&
+          ov.logoUrl !== LEGACY_REPLACED_RESTAURANT_LOGOS[base.id]
             ? ov.logoUrl
             : base.logo,
-        coverImageUrl: ov?.coverImageUrl,
-        phone: ov?.phone,
+        coverImageUrl: ov?.coverImageUrl !== undefined ? ov.coverImageUrl : base.coverImageUrl,
+        phone: ov?.phone !== undefined ? ov.phone : base.phone,
         address: ov?.address,
         openTime: ov?.openTime || DEFAULT_RESTAURANT_OPEN_TIME,
         closeTime: ov?.closeTime || DEFAULT_RESTAURANT_CLOSE_TIME,
@@ -1787,7 +1929,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         enabled: ov ? ov.enabled : true,
         isCustom: false,
         sortOrder: ov?.sortOrder ?? base.sortOrder,
-        foodType: ov?.foodType || 'veg',
+        foodType: ov?.foodType || base.foodType,
         ownerEmail: ov?.ownerEmail,
         ownerUserId: ov?.ownerUserId,
         subscriptionStatus: ov?.subscriptionStatus,
@@ -2054,16 +2196,29 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     // Restaurant categories (per restaurant)
     for (const rest of baseRestaurantEntries) {
-      const baseCats =
+      const baseMenuForRest =
         rest.id === 'fv'
-          ? [...new Set(FV_MENU.map((m) => m.c))]
+          ? FV_MENU
           : rest.id === 'sw'
-          ? [...new Set(SW_MENU.map((m) => m.c))]
+          ? SW_MENU
+          : rest.id === 'hj'
+          ? HJ_MENU
+          : rest.id === 'rb'
+          ? RB_MENU
           : [];
+      const baseCats = [...new Set(baseMenuForRest.map((m) => m.c))];
       const itemCats = rest.built.allMenu.map((m) => m.rawCategory);
       const uniqueSourceCats = [...new Set([...baseCats, ...itemCats])];
       const baseCatImgs =
-        rest.id === 'fv' ? SHOPS.fv.catImg || {} : rest.id === 'sw' ? SW_CAT_IMG : {};
+        rest.id === 'fv'
+          ? SHOPS.fv.catImg || {}
+          : rest.id === 'sw'
+          ? SW_CAT_IMG
+          : rest.id === 'hj'
+          ? HJ_CAT_IMG
+          : rest.id === 'rb'
+          ? RB_CAT_IMG
+          : {};
 
       uniqueSourceCats.forEach((sourceName, idx) => {
         const catId = makeCategoryDocId('restaurant', rest.id, sourceName);
@@ -2541,7 +2696,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       deleted: false,
       isCustom: Boolean(payload.isCustom ?? isNew ?? existingOv?.isCustom),
       sortOrder: Math.max(0, Math.min(1000, Math.round(payload.sortOrder ?? existingOv?.sortOrder ?? 10))),
-      foodType: payload.foodType || existingOv?.foodType || 'veg',
+      foodType: payload.foodType || existingOv?.foodType || existingLive?.foodType || 'veg',
       ...(existingOv?.ownerEmail ? { ownerEmail: existingOv.ownerEmail } : {}),
       ...(existingOv?.ownerUserId ? { ownerUserId: existingOv.ownerUserId } : {}),
       ...(existingOv?.subscriptionStatus ? { subscriptionStatus: existingOv.subscriptionStatus } : {}),
@@ -2890,10 +3045,20 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
 
     const restMeta = restaurantDocs[cleanRestId];
+    const liveRestMeta = allRestaurants.find((r) => r.id === cleanRestId);
     const restDisplayName =
       restMeta?.name ||
-      (cleanRestId === 'fv' ? 'Foodyvilla' : cleanRestId === 'sw' ? 'Second Wife' : cleanRestId);
-    const restFoodType = restMeta?.foodType || 'veg';
+      liveRestMeta?.name ||
+      (cleanRestId === 'fv'
+        ? 'Foodyvilla'
+        : cleanRestId === 'sw'
+        ? 'Second Wife'
+        : cleanRestId === 'hj'
+        ? 'Hotel Jayraj'
+        : cleanRestId === 'rb'
+        ? 'Raja Biryani'
+        : cleanRestId);
+    const restFoodType = restMeta?.foodType || liveRestMeta?.foodType || 'veg';
     const baseline = BUILTIN_FOOD_VEG_BASELINE[cleanDocId];
     const cleanName = payload.name.trim().slice(0, 120) || 'Dish';
     const cleanDesc = (payload.description || '').trim().slice(0, 300);
@@ -2959,7 +3124,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
         // First-time edit on a built-in seed menu dish (never creates custom products or images)
         const seedItem = getFoodItemState(cleanRestId, cleanItemId);
-        if (!seedItem || seedItem.isCustom || !['fv', 'sw'].includes(cleanRestId)) {
+        if (!seedItem || seedItem.isCustom || !['fv', 'sw', 'hj', 'rb'].includes(cleanRestId)) {
           throw new Error('Unauthorized: Only Super Admin can add new products.');
         }
 
@@ -3147,7 +3312,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         if (!isSuperAdmin && !(isRestaurantAdmin && adminRestaurantId === item.restaurantId)) {
           requireSuperAdmin();
         }
-        if (!isSuperAdmin && (item.isCustom || !['fv', 'sw'].includes(item.restaurantId))) {
+        if (!isSuperAdmin && (item.isCustom || !['fv', 'sw', 'hj', 'rb'].includes(item.restaurantId))) {
           throw new Error('Unauthorized: Only Super Admin can initialize custom dish records.');
         }
         await setDoc(doc(db, 'restaurantFoods', cleanDocId), {
@@ -3509,6 +3674,11 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       )
     );
 
+    const nextNonVegEnabled =
+      payload.nonVegSectionEnabled !== undefined
+        ? Boolean(payload.nonVegSectionEnabled)
+        : storeSettings.nonVegSectionEnabled;
+
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
         settingId: 'nagrimart',
@@ -3526,6 +3696,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         cloudinaryCloudName: cleanCloudName,
         cloudinaryUploadPreset: cleanUploadPreset,
         platformCommissionRate: cleanPlatformCommission,
+        nonVegSectionEnabled: nextNonVegEnabled,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });
@@ -3533,6 +3704,242 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       handleFirestoreError(err, OperationType.WRITE, docPath);
     }
   };
+
+  // Idempotent Super Admin Firestore materialization for Hotel Jayraj & Raja Biryani
+  useEffect(() => {
+    if (
+      hasAutoSyncedNonVegRef.current ||
+      !user ||
+      !isSuperAdmin ||
+      !restaurantsSynced ||
+      !foodsSynced ||
+      !settingsSynced
+    ) {
+      return;
+    }
+
+    const needRestHj = !restaurantDocs['hj'];
+    const needRestRb = !restaurantDocs['rb'];
+    const missingHjFoods = HJ_MENU.filter((m) => !foodDocs[`hj_${m.id}`]);
+    const missingRbFoods = RB_MENU.filter((m) => !foodDocs[`rb_${m.id}`]);
+    const needSettingsFlag = !settingsHasNonVegFlag;
+
+    if (
+      !needRestHj &&
+      !needRestRb &&
+      missingHjFoods.length === 0 &&
+      missingRbFoods.length === 0 &&
+      !needSettingsFlag
+    ) {
+      hasAutoSyncedNonVegRef.current = true;
+      return;
+    }
+
+    hasAutoSyncedNonVegRef.current = true;
+    const currentUid = auth.currentUser?.uid || user.uid;
+    if (!currentUid) return;
+
+    const autoCheck = resolveRestaurantScheduleStatus({
+      openTime: DEFAULT_RESTAURANT_OPEN_TIME,
+      closeTime: DEFAULT_RESTAURANT_CLOSE_TIME,
+      manualOverride: 'auto',
+      nowMs: Date.now(),
+    });
+
+    const batch = writeBatch(db);
+
+    if (needRestHj) {
+      batch.set(doc(db, 'restaurants', 'hj'), {
+        restaurantId: 'hj',
+        name: SHOPS.hj.name.slice(0, 100),
+        nameHi: (SHOP_HI.hj || SHOPS.hj.name).slice(0, 100),
+        description: 'Veg & Non-Veg Dining · Thali, Paneer, Chicken, Fish & Egg',
+        logoUrl: HJ_LOGO_URL,
+        coverImageUrl: HJ_COVER_URL,
+        isOpen: autoCheck.isOpen,
+        openTime: DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: DEFAULT_RESTAURANT_CLOSE_TIME,
+        openMinutes: DEFAULT_RESTAURANT_OPEN_MINUTES,
+        closeMinutes: DEFAULT_RESTAURANT_CLOSE_MINUTES,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: true,
+        manualOverride: 'auto',
+        enabled: true,
+        deleted: false,
+        isCustom: false,
+        sortOrder: 3,
+        foodType: 'non_veg',
+        updatedByUid: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (needRestRb) {
+      batch.set(doc(db, 'restaurants', 'rb'), {
+        restaurantId: 'rb',
+        name: SHOPS.rb.name.slice(0, 100),
+        nameHi: (SHOP_HI.rb || SHOPS.rb.name).slice(0, 100),
+        description: 'Speciality Dum Biryani, Mutton, Deshi Chicken, Fish & Egg',
+        logoUrl: RB_LOGO_URL,
+        coverImageUrl: RB_COVER_URL,
+        phone: '8435664141',
+        isOpen: autoCheck.isOpen,
+        openTime: DEFAULT_RESTAURANT_OPEN_TIME,
+        closeTime: DEFAULT_RESTAURANT_CLOSE_TIME,
+        openMinutes: DEFAULT_RESTAURANT_OPEN_MINUTES,
+        closeMinutes: DEFAULT_RESTAURANT_CLOSE_MINUTES,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: true,
+        manualOverride: 'auto',
+        enabled: true,
+        deleted: false,
+        isCustom: false,
+        sortOrder: 4,
+        foodType: 'non_veg',
+        updatedByUid: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const queueFoodDocs = (
+      restId: 'hj' | 'rb',
+      items: MenuItem[],
+      photos: Record<string, string>
+    ) => {
+      for (const m of items) {
+        const foodDocId = `${restId}_${m.id}`;
+        const baseline = BUILTIN_FOOD_VEG_BASELINE[foodDocId];
+        const vegClassification = m.vegClassification || baseline?.classification || 'pending_review';
+        const vegClassificationReason = baseline?.reason;
+        const imgUrl = photos[String(m.id)];
+        batch.set(doc(db, 'restaurantFoods', foodDocId), {
+          foodDocId,
+          restaurantId: restId,
+          itemId: String(m.id),
+          name: m.n.slice(0, 120),
+          ...(m.nh ? { nameHi: m.nh.slice(0, 120) } : {}),
+          ...(m.description ? { description: m.description.slice(0, 300) } : {}),
+          category: m.c.slice(0, 80),
+          price: Number(m.f ?? 0),
+          ...(m.u ? { unit: m.u.slice(0, 40) } : {}),
+          ...(imgUrl ? { imageUrl: imgUrl.slice(0, 1000) } : {}),
+          available: true,
+          enabled: true,
+          deleted: false,
+          isCustom: false,
+          vegClassification,
+          vegClassificationSource: 'ai',
+          ...(vegClassificationReason
+            ? { vegClassificationReason: vegClassificationReason.slice(0, 240) }
+            : {}),
+          updatedByUid: currentUid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    };
+
+    if (missingHjFoods.length > 0) {
+      queueFoodDocs('hj', missingHjFoods, HJ_PHOTOS);
+    }
+    if (missingRbFoods.length > 0) {
+      queueFoodDocs('rb', missingRbFoods, RB_PHOTOS);
+    }
+
+    if (needSettingsFlag) {
+      batch.set(
+        doc(db, 'storeSettings', 'nagrimart'),
+        {
+          settingId: 'nagrimart',
+          orderingEnabled: storeSettings.orderingEnabled,
+          nonVegSectionEnabled: true,
+          updatedByUid: currentUid,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    void batch.commit().catch((err) => {
+      console.error('Failed to auto-sync Hotel Jayraj / Raja Biryani to Firestore:', err);
+    });
+  }, [
+    user,
+    isSuperAdmin,
+    restaurantsSynced,
+    foodsSynced,
+    settingsSynced,
+    settingsHasNonVegFlag,
+    restaurantDocs,
+    foodDocs,
+    storeSettings.orderingEnabled,
+  ]);
+
+  // Idempotent Super Admin Firestore update replacing stale seeded dish & restaurant logo photos
+  useEffect(() => {
+    if (
+      hasReconciledLegacyFoodImagesRef.current ||
+      !user ||
+      !isSuperAdmin ||
+      !foodsSynced ||
+      !restaurantsSynced
+    ) {
+      return;
+    }
+
+    const foodUpdates = Object.entries(LEGACY_REPLACED_FOOD_IMAGES)
+      .map(([foodDocId, legacyUrls]) => {
+        const docItem = foodDocs[foodDocId];
+        const nextUrl = NEW_FOOD_IMAGES_BY_DOC_ID[foodDocId];
+        if (
+          !docItem ||
+          !docItem.imageUrl ||
+          !nextUrl ||
+          !legacyUrls.includes(docItem.imageUrl) ||
+          docItem.imageUrl === nextUrl
+        ) {
+          return null;
+        }
+        return { foodDocId, nextUrl };
+      })
+      .filter((entry): entry is { foodDocId: string; nextUrl: string } => entry !== null);
+
+    const restUpdates = Object.entries(NEW_RESTAURANT_LOGOS_BY_ID)
+      .map(([restId, nextLogoUrl]) => {
+        const docItem = restaurantDocs[restId];
+        const legacyLogoUrl = LEGACY_REPLACED_RESTAURANT_LOGOS[restId];
+        if (!docItem || !nextLogoUrl) return null;
+        if (docItem.logoUrl && docItem.logoUrl !== legacyLogoUrl) return null;
+        if (docItem.logoUrl === nextLogoUrl) return null;
+        return { restId, nextLogoUrl };
+      })
+      .filter((entry): entry is { restId: string; nextLogoUrl: string } => entry !== null);
+
+    hasReconciledLegacyFoodImagesRef.current = true;
+    if (foodUpdates.length === 0 && restUpdates.length === 0) return;
+
+    const currentUid = auth.currentUser?.uid || user.uid;
+    if (!currentUid) return;
+
+    const batch = writeBatch(db);
+    for (const { foodDocId, nextUrl } of foodUpdates) {
+      batch.update(doc(db, 'restaurantFoods', foodDocId), {
+        imageUrl: nextUrl.slice(0, 1000),
+        updatedByUid: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    for (const { restId, nextLogoUrl } of restUpdates) {
+      batch.update(doc(db, 'restaurants', restId), {
+        logoUrl: nextLogoUrl.slice(0, 1000),
+        updatedByUid: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    void batch.commit().catch((err) => {
+      console.error('Failed to reconcile legacy dish or logo images in Firestore:', err);
+    });
+  }, [user, isSuperAdmin, foodsSynced, restaurantsSynced, foodDocs, restaurantDocs]);
 
   const updateOrderStatus = async (orderId: string, status: OrderLifecycleStatus) => {
     if (!user) throw new Error('Unauthorized: Sign-in required.');

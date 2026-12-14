@@ -428,7 +428,7 @@ export const MobileRestaurantGrid = React.memo(function MobileRestaurantGrid({
   return (
     <div className="md:hidden grid grid-cols-2 gap-3">
       {restaurants.map((r) => {
-        const imgSrc = r.coverImageUrl || r.logo;
+        const imgSrc = r.logo || r.coverImageUrl;
         const imgKey = `mrest_${r.id}`;
         const displayTitle = lang === 'hi' ? r.nameHi || r.name : r.name;
         const isSponsored = Boolean(sponsoredRestaurantIds?.has(r.id));
