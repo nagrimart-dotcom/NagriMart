@@ -29,6 +29,7 @@ import type {
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
 import type { EvaluatedSmartCombo } from '../../data/smartComboData';
+import { resolveRestaurantDisplayRegularPrice } from '../../utils/displayPrice';
 import { FoodDietBadgeOverlay } from '../FoodDietBadgeOverlay';
 import { SmartComboCard } from '../SmartComboCard';
 import groceryCartImg from '../../assets/images/card_grocery_cart_3d_1796461809310.jpg';
@@ -189,7 +190,32 @@ export const MobileProductCard = React.memo(function MobileProductCard({
 }: MobileProductCardProps) {
   const regularPrice = 'regularPrice' in item ? item.regularPrice : Number(item.f ?? 0);
   const discountPrice = 'discountPrice' in item ? item.discountPrice : undefined;
-  const hasDiscount = discountPrice !== undefined && discountPrice < regularPrice;
+  const hasManualDiscount = discountPrice !== undefined && discountPrice < regularPrice;
+  const sellingFull = hasManualDiscount ? discountPrice : item.f;
+  const globalRegularPrice =
+    shopId !== 'grocery' && 'globalRegularPrice' in item ? item.globalRegularPrice : undefined;
+  const globalHalfRegularPrice =
+    shopId !== 'grocery' && 'globalHalfRegularPrice' in item
+      ? item.globalHalfRegularPrice
+      : undefined;
+  const effectiveRegularPrice =
+    shopId !== 'grocery'
+      ? resolveRestaurantDisplayRegularPrice({
+          sellingPrice: sellingFull,
+          manualRegularPrice: regularPrice,
+          manualDiscountPrice: discountPrice,
+          globalRegularPrice,
+        })
+      : hasManualDiscount
+      ? regularPrice
+      : undefined;
+  const effectiveHalfRegularPrice =
+    shopId !== 'grocery' &&
+    item.h &&
+    typeof globalHalfRegularPrice === 'number' &&
+    globalHalfRegularPrice > item.h
+      ? globalHalfRegularPrice
+      : undefined;
   const vegClassification =
     shopId !== 'grocery' && 'vegClassification' in item ? item.vegClassification : undefined;
 
@@ -315,16 +341,42 @@ export const MobileProductCard = React.memo(function MobileProductCard({
         <div className="space-y-0.5 tabular-nums">
           <div className="flex items-baseline gap-1.5 flex-wrap">
             {item.h ? (
-              <span className="text-[13px] font-extrabold text-[#092558] dark:text-white">
-                ₹{item.h} / ₹{item.f ?? '--'}
-              </span>
-            ) : hasDiscount ? (
+              effectiveHalfRegularPrice || effectiveRegularPrice ? (
+                <div className="flex flex-col gap-0.5 text-[12px] leading-tight">
+                  <div className="flex items-baseline gap-1 flex-wrap">
+                    <span className="font-extrabold text-[#092558] dark:text-white">
+                      ₹{item.h}
+                    </span>
+                    {effectiveHalfRegularPrice && (
+                      <span className="text-[10.5px] line-through text-[#64748B] dark:text-slate-400">
+                        ₹{effectiveHalfRegularPrice}
+                      </span>
+                    )}
+                    <span className="text-[#64748B] dark:text-slate-400">/</span>
+                    <span className="font-extrabold text-[#092558] dark:text-white">
+                      ₹{sellingFull ?? '--'}
+                    </span>
+                    {effectiveRegularPrice && (
+                      <span className="text-[10.5px] line-through text-[#64748B] dark:text-slate-400">
+                        ₹{effectiveRegularPrice}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[13px] font-extrabold text-[#092558] dark:text-white">
+                  ₹{item.h} / ₹{item.f ?? '--'}
+                </span>
+              )
+            ) : effectiveRegularPrice !== undefined &&
+              sellingFull !== null &&
+              sellingFull !== undefined ? (
               <>
                 <span className="text-sm font-extrabold text-[#092558] dark:text-white">
-                  ₹{discountPrice}
+                  ₹{sellingFull}
                 </span>
                 <span className="text-[11px] line-through text-[#64748B] dark:text-slate-400">
-                  ₹{regularPrice}
+                  ₹{effectiveRegularPrice}
                 </span>
               </>
             ) : (

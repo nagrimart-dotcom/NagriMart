@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   PauseCircle,
+  Percent,
   PlayCircle,
   Plus,
   Search,
@@ -31,7 +32,10 @@ import type {
   ComboSellerAllocation,
   OrderComboSummary,
 } from '../../data/smartComboData';
-import { formatRupeeAmount } from '../../utils/displayPrice';
+import {
+  calculateGlobalRestaurantRegularPrice,
+  formatRupeeAmount,
+} from '../../utils/displayPrice';
 import { isCloudinaryConfigured } from '../../utils/imageUpload';
 import { AdminPagination } from './AdminPagination';
 import { ContextualEditPopover } from './ContextualEditPopover';
@@ -1719,3 +1723,327 @@ export function WebsiteSettingsPanel({
     </div>
   );
 }
+
+/* =========================================================
+   6. GLOBAL RESTAURANT DISCOUNT PRICING (SUPER ADMIN ONLY)
+   ========================================================= */
+const GLOBAL_DISCOUNT_PRESETS = [5, 10, 15, 20] as const;
+
+export function GlobalRestaurantDiscountPricingPanel({
+  lang,
+  isSuperAdmin,
+}: {
+  lang: LangCode;
+  isSuperAdmin: boolean;
+}) {
+  const { storeSettings, updateStoreSettings } = useStoreConfig();
+
+  const [enabled, setEnabled] = useState<boolean>(storeSettings.globalRestaurantDiscountEnabled);
+  const [percentStr, setPercentStr] = useState<string>(
+    String(storeSettings.globalRestaurantDiscountPercent ?? 10)
+  );
+  const [isCustomMode, setIsCustomMode] = useState<boolean>(
+    !GLOBAL_DISCOUNT_PRESETS.includes(
+      Number(storeSettings.globalRestaurantDiscountPercent) as (typeof GLOBAL_DISCOUNT_PRESETS)[number]
+    )
+  );
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    const syncedEnabled = Boolean(storeSettings.globalRestaurantDiscountEnabled);
+    const syncedPct = Number.isFinite(storeSettings.globalRestaurantDiscountPercent)
+      ? storeSettings.globalRestaurantDiscountPercent
+      : 10;
+    setEnabled(syncedEnabled);
+    setPercentStr(String(syncedPct));
+    setIsCustomMode(
+      !GLOBAL_DISCOUNT_PRESETS.includes(syncedPct as (typeof GLOBAL_DISCOUNT_PRESETS)[number])
+    );
+  }, [
+    storeSettings.globalRestaurantDiscountEnabled,
+    storeSettings.globalRestaurantDiscountPercent,
+  ]);
+
+  if (!isSuperAdmin) {
+    return null;
+  }
+
+  const parsedPercent = Number(percentStr);
+  const isValidPercent =
+    percentStr.trim() !== '' &&
+    Number.isFinite(parsedPercent) &&
+    parsedPercent > 0 &&
+    parsedPercent <= 200;
+  const effectivePreviewPercent = isValidPercent ? Math.round(parsedPercent * 100) / 100 : 0;
+
+  const sampleOriginal = 100;
+  const sampleRegular =
+    effectivePreviewPercent > 0
+      ? calculateGlobalRestaurantRegularPrice(sampleOriginal, true, effectivePreviewPercent) ??
+        sampleOriginal
+      : sampleOriginal;
+
+  const handleSelectPreset = (pct: number) => {
+    setIsCustomMode(false);
+    setPercentStr(String(pct));
+    setFeedback(null);
+  };
+
+  const handleSelectCustom = () => {
+    setIsCustomMode(true);
+    setFeedback(null);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+
+    if (!isValidPercent) {
+      setFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कृपया 0 से अधिक और 200 तक मान्य प्रतिशत दर्ज करें।'
+            : 'Please enter a valid percentage greater than 0 and up to 200%.',
+      });
+      return;
+    }
+
+    const cleanPercent = Math.round(parsedPercent * 100) / 100;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await updateStoreSettings({
+        globalRestaurantDiscountEnabled: enabled,
+        globalRestaurantDiscountPercent: cleanPercent,
+      });
+      setFeedback({
+        type: 'ok',
+        text: enabled
+          ? lang === 'hi'
+            ? `ग्लोबल रेस्टोरेंट डिस्काउंट प्राइसिंग सेव हो गई: चालू (${cleanPercent}% बढ़ोतरी) ✓`
+            : `Global Restaurant Discount Pricing saved: ON (${cleanPercent}% regular price markup) ✓`
+          : lang === 'hi'
+          ? 'ग्लोबल रेस्टोरेंट डिस्काउंट प्राइसिंग सेव हो गई: बंद (मूल कीमतें दिखेंगी) ✓'
+          : 'Global Restaurant Discount Pricing saved: OFF (customers see original prices only) ✓',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save global discount settings.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4 max-w-3xl">
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-5 space-y-5">
+        {/* Header + Global ON / OFF Switch */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#EAE4D8] dark:border-[#22304A]">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-[12px] bg-[#FAF6EF] dark:bg-[#182235] border border-[#FFD9AE] dark:border-[#63502A] text-[#FF8500] flex items-center justify-center shrink-0">
+              <Percent className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-extrabold text-lg text-[#092558] dark:text-white leading-tight">
+                Global Restaurant Discount Pricing
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-1 leading-relaxed">
+                {lang === 'hi'
+                  ? 'सभी रेस्टोरेंट व्यंजनों पर एक साथ क्रॉस-आउट नियमित मूल्य और वास्तविक बिक्री मूल्य दिखाएं (बिल और डिलीवरी चार्ज में कोई बदलाव नहीं होगा)।'
+                  : 'Automatically show a crossed-out Nagri Mart regular price above every restaurant dish while keeping all selling prices and checkout totals unchanged.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label="Enable Global Restaurant Discount Pricing"
+            onClick={() => {
+              setEnabled((prev) => !prev);
+              setFeedback(null);
+            }}
+            className={`px-4 py-2.5 rounded-full font-display font-extrabold text-xs inline-flex items-center gap-2.5 shrink-0 cursor-pointer transition-colors border ${
+              enabled
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 border-[#EAE4D8] dark:border-[#22304A]'
+            }`}
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                enabled ? 'bg-white' : 'bg-slate-400 dark:bg-slate-500'
+              }`}
+            />
+            <span>{enabled ? 'ON · Enabled' : 'OFF · Disabled'}</span>
+          </button>
+        </div>
+
+        {/* Regular Price Increase Percentage Controls */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+            Regular Price Increase Percentage
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {GLOBAL_DISCOUNT_PRESETS.map((pct) => {
+              const active = !isCustomMode && Number(percentStr) === pct;
+              return (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => handleSelectPreset(pct)}
+                  className={`px-4 py-2 rounded-full text-xs font-display font-bold cursor-pointer transition-colors border tabular-nums ${
+                    active
+                      ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A]'
+                      : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 border-[#EAE4D8] dark:border-[#22304A] hover:border-[#FF8500]'
+                  }`}
+                >
+                  {pct}%
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={handleSelectCustom}
+              className={`px-4 py-2 rounded-full text-xs font-display font-bold cursor-pointer transition-colors border ${
+                isCustomMode
+                  ? 'bg-[#0A2558] dark:bg-[#1B3261] text-white border-[#0A2558] dark:border-[#D4A44A]'
+                  : 'bg-[#FAF6EF] dark:bg-[#182235] text-[#092558] dark:text-slate-200 border-[#EAE4D8] dark:border-[#22304A] hover:border-[#FF8500]'
+              }`}
+            >
+              Custom
+            </button>
+          </div>
+
+          {isCustomMode && (
+            <div className="pt-1 max-w-xs">
+              <label className="block text-xs font-bold text-[#092558] dark:text-slate-200 mb-1">
+                Custom Percentage (%)
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  type="number"
+                  min={0.5}
+                  max={200}
+                  step="any"
+                  value={percentStr}
+                  onChange={(e) => {
+                    setPercentStr(e.target.value);
+                    setFeedback(null);
+                  }}
+                  placeholder="e.g. 12"
+                  className="w-full px-3.5 py-2 pr-9 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white outline-none focus:border-[#FF8500] tabular-nums"
+                />
+                <span className="absolute right-3 text-xs font-bold text-slate-500">%</span>
+              </div>
+            </div>
+          )}
+
+          <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+            {lang === 'hi'
+              ? 'नियमित कीमत हमेशा रेस्टोरेंट के मूल बिक्री मूल्य से गणना होकर अगले ₹10 तक ऊपर राउंड होती है।'
+              : 'Calculated from each restaurant dish’s original selling price and rounded UP to the next ₹10 for clean storefront display.'}
+          </p>
+        </div>
+
+        {/* Live Example Price Calculation Preview Box */}
+        <div className="rounded-[16px] bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#E2C896] dark:border-[#63502A] p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#092558] dark:text-[#FFBF24]">
+              Live Price Calculation Preview
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                enabled
+                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {enabled ? 'Customer Display: Discount ON' : 'Customer Display: OFF (Original Only)'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm tabular-nums">
+            <div className="flex items-center justify-between bg-white dark:bg-[#131C2E] rounded-xl px-3 py-2 border border-[#EAE4D8] dark:border-[#22304A]">
+              <span className="text-slate-600 dark:text-[#94A3B8]">Original Restaurant Price:</span>
+              <span className="font-bold text-[#092558] dark:text-white">₹{sampleOriginal}</span>
+            </div>
+            <div className="flex items-center justify-between bg-white dark:bg-[#131C2E] rounded-xl px-3 py-2 border border-[#EAE4D8] dark:border-[#22304A]">
+              <span className="text-slate-600 dark:text-[#94A3B8]">Selected Increase:</span>
+              <span className="font-bold text-[#FF8500]">{effectivePreviewPercent}%</span>
+            </div>
+            <div className="flex items-center justify-between bg-white dark:bg-[#131C2E] rounded-xl px-3 py-2 border border-[#EAE4D8] dark:border-[#22304A]">
+              <span className="text-slate-600 dark:text-[#94A3B8]">Nagri Mart Regular Price:</span>
+              <span className="font-bold text-[#092558] dark:text-white">
+                {enabled ? `₹${sampleRegular}` : `Hidden (₹${sampleOriginal} shown)`}
+              </span>
+            </div>
+            <div className="flex items-center justify-between bg-white dark:bg-[#131C2E] rounded-xl px-3 py-2 border border-[#EAE4D8] dark:border-[#22304A]">
+              <span className="text-slate-600 dark:text-[#94A3B8]">Nagri Mart Discounted Price:</span>
+              <span className="font-extrabold text-emerald-700 dark:text-emerald-400">
+                ₹{sampleOriginal}
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
+            <span>
+              Customer sees:{' '}
+              {enabled && sampleRegular > sampleOriginal ? (
+                <span className="inline-flex items-baseline gap-1.5 font-bold text-[#092558] dark:text-white">
+                  <span className="text-sm font-extrabold">₹{sampleOriginal}</span>
+                  <span className="line-through text-xs text-slate-400">₹{sampleRegular}</span>
+                </span>
+              ) : (
+                <span className="font-extrabold text-[#092558] dark:text-white">
+                  ₹{sampleOriginal}
+                </span>
+              )}
+            </span>
+            {effectivePreviewPercent > 0 && (
+              <span>
+                Sample rounding ({effectivePreviewPercent}%):{' '}
+                ₹50 → ₹{calculateGlobalRestaurantRegularPrice(50, true, effectivePreviewPercent) ?? 50} ·{' '}
+                ₹70 → ₹{calculateGlobalRestaurantRegularPrice(70, true, effectivePreviewPercent) ?? 70} ·{' '}
+                ₹90 → ₹{calculateGlobalRestaurantRegularPrice(90, true, effectivePreviewPercent) ?? 90}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {feedback && (
+          <p
+            className={`text-xs font-semibold px-3.5 py-2.5 rounded-xl border ${
+              feedback.type === 'ok'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
+            }`}
+          >
+            {feedback.text}
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-6 py-2.5 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:hover:bg-[#233E75] dark:border dark:border-[#D4A44A]/70 text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
+          >
+            {saving
+              ? lang === 'hi'
+                ? 'सेव हो रहा है...'
+                : 'Saving...'
+              : lang === 'hi'
+              ? 'बदलाव सेव करें'
+              : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+

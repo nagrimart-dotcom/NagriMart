@@ -1006,6 +1006,14 @@
           "type": "boolean",
           "description": "Whether the Non-Veg restaurant section is active on the storefront."
         },
+        "globalRestaurantDiscountEnabled": {
+          "type": "boolean",
+          "description": "Whether Nagri Mart Global Restaurant Discount Pricing is enabled across all restaurants."
+        },
+        "globalRestaurantDiscountPercent": {
+          "type": "number",
+          "description": "Global regular price increase percentage [0..200] applied above original restaurant selling prices when enabled."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,

@@ -42,3 +42,72 @@ export function getDisplayPriceMetrics(
     discountPercent: Math.max(1, discountPercent),
   };
 }
+
+/**
+ * Computes Nagri Mart's crossed-out regular price from an original restaurant selling price
+ * by applying the Super Admin global markup percentage and rounding UP to the next ₹10.
+ * Uses integer basis-point arithmetic to avoid IEEE-754 inaccuracies (e.g. 100 * 1.1 === 110).
+ * Always derives from the original restaurant selling price (never compounds).
+ */
+export function calculateGlobalRestaurantRegularPrice(
+  sellingPrice: number | null | undefined,
+  enabled: boolean,
+  percent: number
+): number | undefined {
+  if (
+    !enabled ||
+    typeof sellingPrice !== 'number' ||
+    !Number.isFinite(sellingPrice) ||
+    sellingPrice <= 0 ||
+    typeof percent !== 'number' ||
+    !Number.isFinite(percent) ||
+    percent <= 0
+  ) {
+    return undefined;
+  }
+
+  const exactIncreased = Math.round(sellingPrice * (100 + percent) * 100) / 10000;
+  const roundedUpToTen = Math.ceil(exactIncreased / 10) * 10;
+  return roundedUpToTen > sellingPrice ? roundedUpToTen : undefined;
+}
+
+/**
+ * Resolves the crossed-out regular price for a restaurant dish, combining any explicit
+ * manual regular price (when an item-level discount exists) with the active Global
+ * Restaurant Discount Pricing calculation without altering the active selling price.
+ */
+export function resolveRestaurantDisplayRegularPrice(params: {
+  sellingPrice: number | null | undefined;
+  manualRegularPrice?: number | null;
+  manualDiscountPrice?: number | null;
+  globalRegularPrice?: number | null;
+}): number | undefined {
+  const { sellingPrice, manualRegularPrice, manualDiscountPrice, globalRegularPrice } = params;
+  if (typeof sellingPrice !== 'number' || !Number.isFinite(sellingPrice) || sellingPrice <= 0) {
+    return undefined;
+  }
+
+  let effectiveRegular = sellingPrice;
+
+  if (
+    typeof manualDiscountPrice === 'number' &&
+    Number.isFinite(manualDiscountPrice) &&
+    typeof manualRegularPrice === 'number' &&
+    Number.isFinite(manualRegularPrice) &&
+    manualDiscountPrice < manualRegularPrice &&
+    manualRegularPrice > effectiveRegular
+  ) {
+    effectiveRegular = manualRegularPrice;
+  }
+
+  if (
+    typeof globalRegularPrice === 'number' &&
+    Number.isFinite(globalRegularPrice) &&
+    globalRegularPrice > effectiveRegular
+  ) {
+    effectiveRegular = globalRegularPrice;
+  }
+
+  return effectiveRegular > sellingPrice ? effectiveRegular : undefined;
+}
+

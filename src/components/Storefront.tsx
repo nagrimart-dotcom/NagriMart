@@ -87,6 +87,10 @@ import {
   filterMenuByFoodPreference,
   filterRestaurantsByFoodPreference,
 } from '../utils/foodPreferenceFilter';
+import {
+  calculateGlobalRestaurantRegularPrice,
+  resolveRestaurantDisplayRegularPrice,
+} from '../utils/displayPrice';
 import { NagriBrandLogo } from './NagriBrandLogo';
 import { HomeSection } from './HomeSection';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
@@ -946,10 +950,27 @@ export function Storefront({
         ) {
           originalPrice = liveState.regularPrice;
         }
-      } else if (!m.h || size === 'Full') {
-        if (foodState?.discountPrice !== undefined && foodState.regularPrice > price) {
-          originalPrice = foodState.regularPrice;
-        }
+      } else {
+        const manualRegular =
+          (!m.h || size === 'Full') &&
+          foodState?.discountPrice !== undefined &&
+          foodState.regularPrice > price
+            ? foodState.regularPrice
+            : undefined;
+        const globalRegular = storeSettings.globalRestaurantDiscountEnabled
+          ? calculateGlobalRestaurantRegularPrice(
+              price,
+              true,
+              storeSettings.globalRestaurantDiscountPercent
+            )
+          : undefined;
+        originalPrice =
+          resolveRestaurantDisplayRegularPrice({
+            sellingPrice: price,
+            manualRegularPrice: manualRegular ?? price,
+            manualDiscountPrice: manualRegular ? price : undefined,
+            globalRegularPrice: globalRegular,
+          }) ?? price;
       }
 
       return {
@@ -977,6 +998,8 @@ export function Storefront({
       liveShops,
       looseCartMeta,
       restaurantByIdMap,
+      storeSettings.globalRestaurantDiscountEnabled,
+      storeSettings.globalRestaurantDiscountPercent,
       t,
     ]
   );
@@ -4489,6 +4512,35 @@ export function Storefront({
                     'regularPrice' in m ? m.regularPrice : Number(m.f ?? 0);
                   const discountPrice =
                     'discountPrice' in m ? m.discountPrice : undefined;
+                  const hasManualDiscount =
+                    discountPrice !== undefined && discountPrice < regularPrice;
+                  const sellingFull = hasManualDiscount ? discountPrice : m.f;
+                  const globalRegularPrice =
+                    currentShop.id !== 'grocery' && 'globalRegularPrice' in m
+                      ? m.globalRegularPrice
+                      : undefined;
+                  const globalHalfRegularPrice =
+                    currentShop.id !== 'grocery' && 'globalHalfRegularPrice' in m
+                      ? m.globalHalfRegularPrice
+                      : undefined;
+                  const effectiveRegularPrice =
+                    currentShop.id !== 'grocery'
+                      ? resolveRestaurantDisplayRegularPrice({
+                          sellingPrice: sellingFull,
+                          manualRegularPrice: regularPrice,
+                          manualDiscountPrice: discountPrice,
+                          globalRegularPrice,
+                        })
+                      : hasManualDiscount
+                      ? regularPrice
+                      : undefined;
+                  const effectiveHalfRegularPrice =
+                    currentShop.id !== 'grocery' &&
+                    m.h &&
+                    typeof globalHalfRegularPrice === 'number' &&
+                    globalHalfRegularPrice > m.h
+                      ? globalHalfRegularPrice
+                      : undefined;
                   const description =
                     'description' in m ? m.description : undefined;
 
@@ -4571,15 +4623,46 @@ export function Storefront({
                         )}
                         <div className="text-sm font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex flex-wrap items-center gap-1.5">
                           {m.h ? (
-                            m.u ? <span>{m.u}</span> : null
+                            <>
+                              {m.u && <span>{m.u} ·</span>}
+                              {(effectiveHalfRegularPrice || effectiveRegularPrice) && (
+                                <span className="inline-flex items-center gap-1.5 flex-wrap text-xs">
+                                  <span>
+                                    <span className="font-bold text-[#092558] dark:text-white">
+                                      ₹{m.h}
+                                    </span>
+                                    {effectiveHalfRegularPrice && (
+                                      <span className="line-through text-[#94A3B8] ml-1">
+                                        ₹{effectiveHalfRegularPrice}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span>/</span>
+                                  <span>
+                                    <span className="font-bold text-[#092558] dark:text-white">
+                                      ₹{sellingFull ?? '--'}
+                                    </span>
+                                    {effectiveRegularPrice && (
+                                      <span className="line-through text-[#94A3B8] ml-1">
+                                        ₹{effectiveRegularPrice}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                              )}
+                            </>
                           ) : (
                             <>
                               {m.u && <span>{m.u} ·</span>}
-                              {discountPrice !== undefined && discountPrice < regularPrice ? (
+                              {effectiveRegularPrice !== undefined &&
+                              sellingFull !== null &&
+                              sellingFull !== undefined ? (
                                 <span className="inline-flex items-center gap-1.5">
-                                  <span className="text-[#092558] dark:text-white font-bold">₹{discountPrice}</span>
+                                  <span className="text-[#092558] dark:text-white font-bold">
+                                    ₹{sellingFull}
+                                  </span>
                                   <span className="line-through text-xs text-[#94A3B8]">
-                                    ₹{regularPrice}
+                                    ₹{effectiveRegularPrice}
                                   </span>
                                 </span>
                               ) : (
@@ -5483,18 +5566,80 @@ export function Storefront({
                 }
 
                 if (stdItem?.h) {
+                  const previewHalfReg =
+                    previewItem.shopId !== 'grocery' &&
+                    'globalHalfRegularPrice' in stdItem &&
+                    typeof stdItem.globalHalfRegularPrice === 'number' &&
+                    stdItem.globalHalfRegularPrice > stdItem.h
+                      ? stdItem.globalHalfRegularPrice
+                      : undefined;
+                  const previewFullSelling =
+                    discountPrice !== undefined && discountPrice < regularPrice
+                      ? discountPrice
+                      : stdItem.f;
+                  const previewFullReg =
+                    previewItem.shopId !== 'grocery'
+                      ? resolveRestaurantDisplayRegularPrice({
+                          sellingPrice: previewFullSelling,
+                          manualRegularPrice: regularPrice,
+                          manualDiscountPrice: discountPrice,
+                          globalRegularPrice:
+                            'globalRegularPrice' in stdItem
+                              ? stdItem.globalRegularPrice
+                              : undefined,
+                        })
+                      : undefined;
                   return (
-                    <span className="font-bold text-[#092558] dark:text-white">
-                      {`${t('half')} ₹${stdItem.h} · ${t('full')} ₹${stdItem.f}`}
+                    <span className="font-bold text-[#092558] dark:text-white inline-flex items-center gap-1.5 flex-wrap">
+                      <span>{`${t('half')} ₹${stdItem.h}`}</span>
+                      {previewHalfReg && (
+                        <span className="line-through font-normal text-xs text-[#94A3B8]">
+                          ₹{previewHalfReg}
+                        </span>
+                      )}
+                      <span>·</span>
+                      <span>{`${t('full')} ₹${previewFullSelling ?? '--'}`}</span>
+                      {previewFullReg && (
+                        <span className="line-through font-normal text-xs text-[#94A3B8]">
+                          ₹{previewFullReg}
+                        </span>
+                      )}
                     </span>
                   );
                 }
 
-                if (discountPrice !== undefined && discountPrice < regularPrice) {
+                const previewSingleSelling =
+                  discountPrice !== undefined && discountPrice < regularPrice
+                    ? discountPrice
+                    : stdItem?.f;
+                const previewSingleReg =
+                  previewItem.shopId !== 'grocery' && stdItem
+                    ? resolveRestaurantDisplayRegularPrice({
+                        sellingPrice: previewSingleSelling,
+                        manualRegularPrice: regularPrice,
+                        manualDiscountPrice: discountPrice,
+                        globalRegularPrice:
+                          'globalRegularPrice' in stdItem
+                            ? stdItem.globalRegularPrice
+                            : undefined,
+                      })
+                    : discountPrice !== undefined && discountPrice < regularPrice
+                    ? regularPrice
+                    : undefined;
+
+                if (
+                  previewSingleReg !== undefined &&
+                  previewSingleSelling !== null &&
+                  previewSingleSelling !== undefined
+                ) {
                   return (
                     <>
-                      <span className="font-bold text-[#092558] dark:text-white">₹{discountPrice}</span>
-                      <span className="line-through text-xs text-[#94A3B8]">₹{regularPrice}</span>
+                      <span className="font-bold text-[#092558] dark:text-white">
+                        ₹{previewSingleSelling}
+                      </span>
+                      <span className="line-through text-xs text-[#94A3B8]">
+                        ₹{previewSingleReg}
+                      </span>
                     </>
                   );
                 }

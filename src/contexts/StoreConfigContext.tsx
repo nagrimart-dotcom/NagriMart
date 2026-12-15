@@ -80,6 +80,7 @@ import {
   RestaurantScheduleResolution,
   validateRestaurantSchedule,
 } from '../utils/businessHours';
+import { calculateGlobalRestaurantRegularPrice } from '../utils/displayPrice';
 import { useAuth } from './AuthContext';
 
 export interface AreaDeliveryRule {
@@ -103,6 +104,8 @@ export interface StoreSettingsState {
   cloudinaryUploadPreset: string;
   platformCommissionRate: number;
   nonVegSectionEnabled: boolean;
+  globalRestaurantDiscountEnabled: boolean;
+  globalRestaurantDiscountPercent: number;
 }
 
 export interface GroceryProductDoc {
@@ -264,6 +267,8 @@ export interface LiveRestaurantFood extends Omit<MenuItem, 'id'> {
   discountPrice?: number;
   displayPrice?: number;
   rawDisplayPrice?: number;
+  globalRegularPrice?: number;
+  globalHalfRegularPrice?: number;
   imageUrl?: string;
   available: boolean;
   stockQty?: number;
@@ -487,6 +492,8 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   cloudinaryUploadPreset: '',
   platformCommissionRate: 10,
   nonVegSectionEnabled: true,
+  globalRestaurantDiscountEnabled: false,
+  globalRestaurantDiscountPercent: 10,
 };
 
 interface UpsertGroceryPayload {
@@ -720,13 +727,39 @@ const LEGACY_REPLACED_FOOD_IMAGES: Record<string, string[]> = {
   hj_42: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
   hj_43: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
   hj_44: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
-  hj_45: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
-  hj_46: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_45: [
+    '/src/assets/images/egg_curry_omelette_1797239791176.jpg',
+    '/src/assets/images/hj_egg_bhurji_1797241678660.jpg',
+  ],
+  hj_46: [
+    '/src/assets/images/egg_curry_omelette_1797239791176.jpg',
+    '/src/assets/images/hj_egg_bhurji_1797241678660.jpg',
+  ],
+  hj_47: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_48: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
   hj_49: [
     '/src/assets/images/chicken_mutton_biryani_1797239789814.jpg',
     '/src/assets/images/hj_egg_biryani_1797241680284.jpg',
   ],
-  rb_14: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  hj_50: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  hj_51: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  hj_52: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  hj_53: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  rb_1: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  rb_2: ['/src/assets/images/mutton_curry_masala_1797239789089.jpg'],
+  rb_3: ['/src/assets/images/mutton_curry_masala_1797239789089.jpg'],
+  rb_4: ['/src/assets/images/mutton_curry_masala_1797239789089.jpg'],
+  rb_5: ['/src/assets/images/mutton_curry_masala_1797239789089.jpg'],
+  rb_6: ['/src/assets/images/chicken_mutton_biryani_1797239789814.jpg'],
+  rb_10: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  rb_11: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  rb_12: ['/src/assets/images/fish_curry_roasted_1797239791054.jpg'],
+  rb_13: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
+  rb_14: [
+    '/src/assets/images/egg_curry_omelette_1797239791176.jpg',
+    '/src/assets/images/hj_egg_bhurji_1797241678660.jpg',
+  ],
+  rb_15: ['/src/assets/images/egg_curry_omelette_1797239791176.jpg'],
   rb_17: ['/assets/nagri/fv_item_145.jpg'],
   rb_24: ['/src/assets/images/chicken_curry_butter_1797239787695.jpg'],
   rb_25: [
@@ -766,8 +799,25 @@ const NEW_FOOD_IMAGES_BY_DOC_ID: Record<string, string> = {
   hj_44: HJ_PHOTOS['44'] || '',
   hj_45: HJ_PHOTOS['45'] || '',
   hj_46: HJ_PHOTOS['46'] || '',
+  hj_47: HJ_PHOTOS['47'] || '',
+  hj_48: HJ_PHOTOS['48'] || '',
   hj_49: HJ_PHOTOS['49'] || '',
+  hj_50: HJ_PHOTOS['50'] || '',
+  hj_51: HJ_PHOTOS['51'] || '',
+  hj_52: HJ_PHOTOS['52'] || '',
+  hj_53: HJ_PHOTOS['53'] || '',
+  rb_1: RB_PHOTOS['1'] || '',
+  rb_2: RB_PHOTOS['2'] || '',
+  rb_3: RB_PHOTOS['3'] || '',
+  rb_4: RB_PHOTOS['4'] || '',
+  rb_5: RB_PHOTOS['5'] || '',
+  rb_6: RB_PHOTOS['6'] || '',
+  rb_10: RB_PHOTOS['10'] || '',
+  rb_11: RB_PHOTOS['11'] || '',
+  rb_12: RB_PHOTOS['12'] || '',
+  rb_13: RB_PHOTOS['13'] || '',
   rb_14: RB_PHOTOS['14'] || '',
+  rb_15: RB_PHOTOS['15'] || '',
   rb_17: RB_PHOTOS['17'] || '',
   rb_24: RB_PHOTOS['24'] || '',
   rb_25: RB_PHOTOS['25'] || '',
@@ -1219,6 +1269,17 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               : DEFAULT_STORE_SETTINGS.platformCommissionRate,
           nonVegSectionEnabled:
             typeof data.nonVegSectionEnabled === 'boolean' ? data.nonVegSectionEnabled : true,
+          globalRestaurantDiscountEnabled:
+            typeof data.globalRestaurantDiscountEnabled === 'boolean'
+              ? data.globalRestaurantDiscountEnabled
+              : false,
+          globalRestaurantDiscountPercent:
+            typeof data.globalRestaurantDiscountPercent === 'number' &&
+            Number.isFinite(data.globalRestaurantDiscountPercent) &&
+            data.globalRestaurantDiscountPercent >= 0 &&
+            data.globalRestaurantDiscountPercent <= 200
+              ? Math.round(data.globalRestaurantDiscountPercent * 100) / 100
+              : DEFAULT_STORE_SETTINGS.globalRestaurantDiscountPercent,
         });
       },
       (err) => {
@@ -1764,6 +1825,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           discountPrice,
           displayPrice: undefined,
           rawDisplayPrice,
+          globalRegularPrice: calculateGlobalRestaurantRegularPrice(
+            effectiveFull,
+            storeSettings.globalRestaurantDiscountEnabled,
+            storeSettings.globalRestaurantDiscountPercent
+          ),
+          globalHalfRegularPrice: calculateGlobalRestaurantRegularPrice(
+            halfPrice,
+            storeSettings.globalRestaurantDiscountEnabled,
+            storeSettings.globalRestaurantDiscountPercent
+          ),
           imageUrl: resolvedPhoto || undefined,
           available: ov ? ov.available : true,
           stockQty: ov?.stockQty,
@@ -1805,6 +1876,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           photos[ov.itemId] = ov.imageUrl;
         }
 
+        const resolvedHalf = ov.halfPrice && ov.halfPrice > 0 ? ov.halfPrice : null;
+
         allMenu.push({
           id: ov.itemId,
           foodDocId: ov.foodDocId,
@@ -1815,12 +1888,22 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           nh: ov.nameHi,
           description: ov.description,
           u: ov.unit,
-          h: ov.halfPrice && ov.halfPrice > 0 ? ov.halfPrice : null,
+          h: resolvedHalf,
           f: effectiveFull,
           regularPrice,
           discountPrice,
           displayPrice: undefined,
           rawDisplayPrice,
+          globalRegularPrice: calculateGlobalRestaurantRegularPrice(
+            effectiveFull,
+            storeSettings.globalRestaurantDiscountEnabled,
+            storeSettings.globalRestaurantDiscountPercent
+          ),
+          globalHalfRegularPrice: calculateGlobalRestaurantRegularPrice(
+            resolvedHalf,
+            storeSettings.globalRestaurantDiscountEnabled,
+            storeSettings.globalRestaurantDiscountPercent
+          ),
           imageUrl: ov.imageUrl || undefined,
           available: ov.available,
           stockQty: ov.stockQty,
@@ -1978,7 +2061,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     entries.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     return entries;
-  }, [restaurantDocs, foodDocs, categoryDocs]);
+  }, [
+    restaurantDocs,
+    foodDocs,
+    categoryDocs,
+    storeSettings.globalRestaurantDiscountEnabled,
+    storeSettings.globalRestaurantDiscountPercent,
+  ]);
 
   // Apply 1-minute IST schedule resolution cheaply without rebuilding menus/photos
   const allRestaurants = useMemo<LiveRestaurant[]>(() => {
@@ -3679,6 +3768,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         ? Boolean(payload.nonVegSectionEnabled)
         : storeSettings.nonVegSectionEnabled;
 
+    const nextGlobalDiscountEnabled =
+      payload.globalRestaurantDiscountEnabled !== undefined
+        ? Boolean(payload.globalRestaurantDiscountEnabled)
+        : storeSettings.globalRestaurantDiscountEnabled;
+
+    const rawGlobalDiscountPercent = Number(
+      payload.globalRestaurantDiscountPercent ?? storeSettings.globalRestaurantDiscountPercent ?? 10
+    );
+    const cleanGlobalDiscountPercent = Number.isFinite(rawGlobalDiscountPercent)
+      ? Math.max(0, Math.min(200, Math.round(rawGlobalDiscountPercent * 100) / 100))
+      : storeSettings.globalRestaurantDiscountPercent;
+
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
         settingId: 'nagrimart',
@@ -3697,6 +3798,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         cloudinaryUploadPreset: cleanUploadPreset,
         platformCommissionRate: cleanPlatformCommission,
         nonVegSectionEnabled: nextNonVegEnabled,
+        globalRestaurantDiscountEnabled: nextGlobalDiscountEnabled,
+        globalRestaurantDiscountPercent: cleanGlobalDiscountPercent,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });

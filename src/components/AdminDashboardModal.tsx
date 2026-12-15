@@ -23,6 +23,7 @@ import {
   Lock,
   Megaphone,
   Package,
+  Percent,
   Scale,
   Settings,
   Shield,
@@ -56,6 +57,7 @@ import { AdminAdsManager } from './admin/AdminAdsManager';
 import {
   CategoriesPanel,
   DeliverySettingsPanel,
+  GlobalRestaurantDiscountPricingPanel,
   OrdersManagerPanel,
   StockControlPanel,
   WebsiteSettingsPanel,
@@ -100,6 +102,7 @@ type AdminTab =
   | 'categories'
   | 'stock'
   | 'delivery'
+  | 'global_discount'
   | 'orders'
   | 'settings';
 
@@ -554,6 +557,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       superAdminOnly: true,
     },
     {
+      id: 'global_discount',
+      labelEn: 'Discount Pricing',
+      labelHi: 'ग्लोबल डिस्काउंट',
+      icon: <Percent className="w-4 h-4 shrink-0" />,
+      superAdminOnly: true,
+    },
+    {
       id: 'orders',
       labelEn: 'Orders',
       labelHi: 'ऑर्डर',
@@ -777,6 +787,15 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
                         className="px-3.5 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F2EAE0] dark:hover:bg-[#1E2B45] text-[#092558] dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
                       >
                         {lang === 'hi' ? 'डिलीवरी चार्ज बदलें' : 'Edit Delivery Charges'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('global_discount')}
+                        className="px-3.5 py-2 rounded-full border border-[#FFD9AE] dark:border-[#63502A] bg-[#FAF6EF] dark:bg-[#1A1916] hover:bg-[#F2EAE0] dark:hover:bg-[#23201B] text-[#092558] dark:text-[#FFBF24] text-xs font-bold cursor-pointer transition-colors tabular-nums"
+                      >
+                        {storeSettings.globalRestaurantDiscountEnabled
+                          ? `Discount Pricing: ON (${storeSettings.globalRestaurantDiscountPercent}%)`
+                          : 'Discount Pricing: OFF'}
                       </button>
                       <button
                         type="button"
@@ -1180,6 +1199,16 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             {visitedTabs.has('delivery') && (
               <div className={activeTab === 'delivery' ? 'block' : 'hidden'}>
                 <DeliverySettingsPanel
+                  lang={lang}
+                  isSuperAdmin={isSuperAdmin}
+                />
+              </div>
+            )}
+
+            {/* 7B. GLOBAL RESTAURANT DISCOUNT PRICING */}
+            {visitedTabs.has('global_discount') && isSuperAdmin && (
+              <div className={activeTab === 'global_discount' ? 'block' : 'hidden'}>
+                <GlobalRestaurantDiscountPricingPanel
                   lang={lang}
                   isSuperAdmin={isSuperAdmin}
                 />

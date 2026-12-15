@@ -602,6 +602,7 @@ service cloud.firestore {
           'announcementEn', 'announcementHi',
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
           'nonVegSectionEnabled',
+          'globalRestaurantDiscountEnabled', 'globalRestaurantDiscountPercent',
           'updatedByUid', 'updatedAt'
         ])
         && data.settingId == 'nagrimart'
@@ -625,6 +626,8 @@ service cloud.firestore {
         && (!('cloudinaryUploadPreset' in data) || (data.cloudinaryUploadPreset is string && data.cloudinaryUploadPreset.size() <= 100 && data.cloudinaryUploadPreset.matches('^[a-zA-Z0-9_.\\-]*$')))
         && (!('platformCommissionRate' in data) || (data.platformCommissionRate is number && data.platformCommissionRate >= 0 && data.platformCommissionRate <= 100))
         && (!('nonVegSectionEnabled' in data) || data.nonVegSectionEnabled is bool)
+        && (!('globalRestaurantDiscountEnabled' in data) || data.globalRestaurantDiscountEnabled is bool)
+        && (!('globalRestaurantDiscountPercent' in data) || (data.globalRestaurantDiscountPercent is number && data.globalRestaurantDiscountPercent >= 0 && data.globalRestaurantDiscountPercent <= 200))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -1531,6 +1534,7 @@ service cloud.firestore {
           'announcementEn', 'announcementHi',
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
           'nonVegSectionEnabled',
+          'globalRestaurantDiscountEnabled', 'globalRestaurantDiscountPercent',
           'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;

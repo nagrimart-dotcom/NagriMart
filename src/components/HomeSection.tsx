@@ -4,6 +4,7 @@ import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
 import type { EvaluatedSmartCombo } from '../data/smartComboData';
+import { resolveRestaurantDisplayRegularPrice } from '../utils/displayPrice';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import { HeroFloatingCarousel } from './HeroFloatingCarousel';
 import { SmartComboCard } from './SmartComboCard';
@@ -374,6 +375,21 @@ export const HomeSection = React.memo(function HomeSection({
                 liveRest?.logo;
               const priceHalf = liveDish?.h ?? ad.itemHalfPrice;
               const priceFull = liveDish?.f ?? ad.itemPrice;
+              const fullRegularPrice = liveDish
+                ? resolveRestaurantDisplayRegularPrice({
+                    sellingPrice: priceFull,
+                    manualRegularPrice: liveDish.regularPrice,
+                    manualDiscountPrice: liveDish.discountPrice,
+                    globalRegularPrice: liveDish.globalRegularPrice,
+                  })
+                : undefined;
+              const halfRegularPrice =
+                liveDish &&
+                priceHalf &&
+                typeof liveDish.globalHalfRegularPrice === 'number' &&
+                liveDish.globalHalfRegularPrice > priceHalf
+                  ? liveDish.globalHalfRegularPrice
+                  : undefined;
               const itemKey = `${ad.restaurantId}|${ad.itemId || ''}`;
               const fullQty = ad.itemId ? cart[`${itemKey}|Full`] || 0 : 0;
               const halfQty = ad.itemId ? cart[`${itemKey}|Half`] || 0 : 0;
@@ -465,9 +481,32 @@ export const HomeSection = React.memo(function HomeSection({
                   <div className="p-3 pt-1 space-y-2">
                     <div className="space-y-0.5 tabular-nums">
                       <div className="flex items-baseline gap-1.5 flex-wrap text-xs sm:text-sm font-extrabold text-[#092558] dark:text-white">
-                        <span>
-                          {priceHalf ? `₹${priceHalf} / ₹${priceFull ?? '--'}` : `₹${priceFull ?? '--'}`}
-                        </span>
+                        {priceHalf ? (
+                          <>
+                            <span>₹{priceHalf}</span>
+                            {halfRegularPrice && (
+                              <span className="text-[11px] font-normal line-through text-[#64748B] dark:text-slate-400">
+                                ₹{halfRegularPrice}
+                              </span>
+                            )}
+                            <span className="text-[#64748B] dark:text-slate-400">/</span>
+                            <span>₹{priceFull ?? '--'}</span>
+                            {fullRegularPrice && (
+                              <span className="text-[11px] font-normal line-through text-[#64748B] dark:text-slate-400">
+                                ₹{fullRegularPrice}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span>₹{priceFull ?? '--'}</span>
+                            {fullRegularPrice && (
+                              <span className="text-[11px] font-normal line-through text-[#64748B] dark:text-slate-400">
+                                ₹{fullRegularPrice}
+                              </span>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
 

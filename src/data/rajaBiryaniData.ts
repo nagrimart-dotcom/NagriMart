@@ -69,24 +69,24 @@ export const RB_MENU: MenuItem[] = [
 
 export const RB_PHOTOS: Record<string, string> = {
   // Matan
-  "1": "/src/assets/images/chicken_mutton_biryani_1797239789814.jpg",
-  "2": "/src/assets/images/mutton_curry_masala_1797239789089.jpg",
-  "3": "/src/assets/images/mutton_curry_masala_1797239789089.jpg",
-  "4": "/src/assets/images/mutton_curry_masala_1797239789089.jpg",
-  "5": "/src/assets/images/mutton_curry_masala_1797239789089.jpg",
-  "6": "/src/assets/images/chicken_mutton_biryani_1797239789814.jpg",
+  "1": "/assets/aistudio/1797082333280_4003424b.jpg",
+  "2": "/assets/aistudio/1797082334538_8ffa891a.jpg",
+  "3": "/assets/aistudio/1797082336213_46b253c6.jpg",
+  "4": "/assets/aistudio/1797082337626_61b6b15d.jpg",
+  "5": "/assets/aistudio/1797082340020_31444e8b.jpg",
+  "6": "/assets/aistudio/1797082341500_8478b9a4.jpg",
   // Deshi Chikan
   "7": "/src/assets/images/chicken_mutton_biryani_1797239789814.jpg",
   "8": "/src/assets/images/chicken_curry_butter_1797239787695.jpg",
   "9": "/src/assets/images/chicken_curry_butter_1797239787695.jpg",
   // Fish
-  "10": "/src/assets/images/fish_curry_roasted_1797239791054.jpg",
-  "11": "/src/assets/images/fish_curry_roasted_1797239791054.jpg",
-  "12": "/src/assets/images/fish_curry_roasted_1797239791054.jpg",
+  "10": "/assets/aistudio/1797082531458_5376d539.jpg",
+  "11": "/assets/aistudio/1797082532857_966d2df9.jpg",
+  "12": "/assets/aistudio/1797082534485_90b8daf3.jpg",
   // Egg
-  "13": "/src/assets/images/egg_curry_omelette_1797239791176.jpg",
-  "14": "/src/assets/images/hj_egg_bhurji_1797241678660.jpg",
-  "15": "/src/assets/images/egg_curry_omelette_1797239791176.jpg",
+  "13": "/assets/aistudio/1797082570269_81d04467.jpg",
+  "14": "/assets/aistudio/1797082571709_a5849ecd.jpg",
+  "15": "/assets/aistudio/1797082573681_6c8f63ac.jpg",
   // Rice
   "16": "/assets/nagri/fv_item_144.jpg",
   "17": "/assets/aistudio/1796904113273_da2724a7.jpg",
