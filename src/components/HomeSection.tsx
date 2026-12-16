@@ -10,15 +10,18 @@ import { HeroFloatingCarousel } from './HeroFloatingCarousel';
 import { SmartComboCard } from './SmartComboCard';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
+import streetFoodPlatterImg from '../assets/images/card_street_food_3d_1797408876143.jpg';
 import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 interface HomeSectionProps {
   lang: LangCode;
   restaurantCount: number;
   groceryCount: number;
+  streetFoodCount: number;
   isSignedIn: boolean;
   onSelectRestaurants: () => void;
   onSelectGrocery: () => void;
+  onSelectStreetFood: () => void;
   onOpenHowToOrder: () => void;
   onOpenLogin: () => void;
   homepageBannerAds?: SponsoredAd[];
@@ -42,9 +45,11 @@ export const HomeSection = React.memo(function HomeSection({
   lang,
   restaurantCount,
   groceryCount,
+  streetFoodCount,
   isSignedIn,
   onSelectRestaurants,
   onSelectGrocery,
+  onSelectStreetFood,
   onOpenHowToOrder,
   onOpenLogin,
   homepageBannerAds = [],
@@ -91,6 +96,11 @@ export const HomeSection = React.memo(function HomeSection({
     lang === 'hi'
       ? `${groceryCount} दैनिक उत्पाद उपलब्ध`
       : `${groceryCount} grocery ${groceryCount === 1 ? 'product' : 'products'}`;
+
+  const streetFoodCountText =
+    lang === 'hi'
+      ? `${streetFoodCount} आइटम`
+      : `${streetFoodCount} ${streetFoodCount === 1 ? 'item' : 'items'}`;
 
   return (
     <div className="space-y-4 sm:space-y-6 lg:space-y-7">
@@ -167,8 +177,8 @@ export const HomeSection = React.memo(function HomeSection({
         </div>
       </section>
 
-      {/* CATEGORY CARDS: Restaurants & Grocery */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 nm-fade-up">
+      {/* CATEGORY CARDS: Restaurants, Street Food & Grocery */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 nm-fade-up">
         {/* Restaurants Category Card */}
         <button
           type="button"
@@ -203,6 +213,49 @@ export const HomeSection = React.memo(function HomeSection({
           <span
             aria-hidden="true"
             className="w-11 h-11 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-full bg-[#FF8500] group-hover:bg-[#e67700] text-white flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:translate-x-0.5"
+          >
+            <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
+          </span>
+        </button>
+
+        {/* Street Food Category Card */}
+        <button
+          type="button"
+          onClick={onSelectStreetFood}
+          className="group w-full bg-white dark:bg-[#131C2E] rounded-[22px] sm:rounded-[26px] border-2 border-[#F472B6]/85 dark:border-[#DB2777]/80 hover:border-[#EC4899] p-4 sm:p-6 lg:p-7 shadow-[0_10px_28px_rgba(236,72,153,0.10)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(236,72,153,0.18)] transition-all duration-200 hover:-translate-y-0.5 text-left flex items-center gap-4 sm:gap-6 cursor-pointer"
+        >
+          <div className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 rounded-2xl overflow-hidden bg-white dark:bg-[#0C1322] p-1 flex items-center justify-center">
+            <img
+              src={streetFoodPlatterImg}
+              alt={
+                lang === 'hi'
+                  ? 'पानी पूरी, मोमोज, समोसा और कचौरी की स्ट्रीट फूड थाली'
+                  : 'Indian street food platter with Pani Puri, Momos, Samosa, and Kachori'
+              }
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-200"
+            />
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-[28px] text-[#092558] dark:text-white tracking-tight">
+              {lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food'}
+            </h2>
+            <p className="text-sm sm:text-base text-[#64748B] dark:text-slate-300 mt-1 leading-snug">
+              {lang === 'hi'
+                ? 'मोमोज, पानी पूरी, समोसा और अन्य स्वादिष्ट स्नैक्स।'
+                : 'Tasty snacks like Momos, Pani Puri, Samosa & more.'}
+            </p>
+            <div className="text-sm sm:text-[15px] font-bold text-[#EC4899] dark:text-[#F472B6] mt-2 tabular-nums">
+              {streetFoodCountText}
+            </div>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="w-11 h-11 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-full bg-[#EC4899] group-hover:bg-[#DB2777] text-white flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:translate-x-0.5"
           >
             <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </span>

@@ -483,6 +483,7 @@ export async function cancelCustomerOrder(uid: string, orderId: string): Promise
                 d &&
                 (d.collection === 'groceryProducts' ||
                   d.collection === 'looseGroceryProducts' ||
+                  d.collection === 'streetFoodProducts' ||
                   d.collection === 'restaurantFoods') &&
                 typeof d.docId === 'string' &&
                 d.docId.length > 0 &&

@@ -8,6 +8,7 @@ interface SiteFooterProps {
   onGoHome: () => void;
   onGoRestaurants: () => void;
   onGoGrocery: () => void;
+  onGoStreetFood?: () => void;
   onOpenHowToOrder: () => void;
 }
 
@@ -27,6 +28,7 @@ export function SiteFooter({
   onGoHome,
   onGoRestaurants,
   onGoGrocery,
+  onGoStreetFood,
   onOpenHowToOrder,
 }: SiteFooterProps) {
   const { storeSettings } = useStoreConfig();
@@ -96,6 +98,17 @@ export function SiteFooter({
                   {lang === 'hi' ? 'रेस्टोरेंट' : 'Restaurants'}
                 </button>
               </li>
+              {onGoStreetFood && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onGoStreetFood}
+                    className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
+                  >
+                    {lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food'}
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"

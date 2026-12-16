@@ -60,19 +60,26 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
   lang,
   storeSettings,
   restaurantCount,
+  streetFoodCount = 0,
   onAction,
 }: {
-  variant: 'grocery' | 'restaurant';
+  variant: 'grocery' | 'restaurant' | 'street_food';
   lang: LangCode;
   storeSettings: StoreSettingsState;
   restaurantCount: number;
+  streetFoodCount?: number;
   onAction: () => void;
 }) {
   const isGrocery = variant === 'grocery';
+  const isStreetFood = variant === 'street_food';
   const headline = isGrocery
     ? lang === 'hi'
       ? 'ताज़ा विकल्प, बेहतर जीवन।'
       : 'Fresh Choices, Better Life.'
+    : isStreetFood
+    ? lang === 'hi'
+      ? 'ताज़ा स्ट्रीट फूड, गरमा-गरम डिलीवरी।'
+      : 'Fresh Street Snacks, Delivered Hot.'
     : lang === 'hi'
     ? 'स्वादिष्ट खाना, ताज़ा डिलीवरी।'
     : 'Delicious Food, Delivered Fresh.';
@@ -85,6 +92,10 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
       : lang === 'hi'
       ? 'रोज़मर्रा का ताज़ा किराना और घर का सामान सीधे आपके दरवाज़े पर।'
       : 'Daily essentials & farm-fresh groceries delivered straight to your door.'
+    : isStreetFood
+    ? lang === 'hi'
+      ? `मोमोज, पानी पूरी, समोसा और चाट${streetFoodCount > 0 ? ` · ${streetFoodCount} स्वादिष्ट आइटम` : ''}`
+      : `Momos, Pani Puri, Samosa & Chaat${streetFoodCount > 0 ? ` · ${streetFoodCount} snacks live` : ''}`
     : storeSettings.announcementEn || storeSettings.announcementHi
     ? lang === 'hi'
       ? storeSettings.announcementHi || storeSettings.announcementEn
@@ -97,25 +108,45 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
     ? lang === 'hi'
       ? 'अभी खरीदें'
       : 'Shop Now'
+    : isStreetFood
+    ? lang === 'hi'
+      ? 'स्नैक्स देखें'
+      : 'Browse Snacks'
     : lang === 'hi'
     ? 'मेनू देखें'
     : 'Explore Menu';
 
   return (
     <section
-      className="relative overflow-hidden rounded-[20px] bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#E2C896] dark:border-[#63502A] p-3.5 sm:p-4 shadow-xs transition-colors"
+      className={`relative overflow-hidden rounded-[20px] p-3.5 sm:p-4 shadow-xs transition-colors border ${
+        isStreetFood
+          ? 'bg-[#FDF2F8] dark:bg-[#1E1424] border-[#F9A8D4] dark:border-[#831843]'
+          : 'bg-[#F7E8CC] dark:bg-[#1A1916] border-[#E2C896] dark:border-[#63502A]'
+      }`}
       aria-label={headline}
     >
       <div className="relative z-10 flex items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 flex-1 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#092558]/10 dark:bg-[#D4A44A]/15 text-[#B45309] dark:text-[#D4A44A] flex items-center justify-center shrink-0 mt-0.5">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+              isStreetFood
+                ? 'bg-[#EC4899]/15 text-[#DB2777] dark:text-[#F472B6]'
+                : 'bg-[#092558]/10 dark:bg-[#D4A44A]/15 text-[#B45309] dark:text-[#D4A44A]'
+            }`}
+          >
             <Tag className="w-4 h-4" />
           </div>
           <div className="min-w-0 space-y-0.5">
             <h2 className="font-display font-extrabold text-sm sm:text-base leading-snug text-[#092558] dark:text-white">
               {headline}
             </h2>
-            <p className="text-[11px] sm:text-xs leading-relaxed text-[#5C4018] dark:text-[#D4A44A] line-clamp-2">
+            <p
+              className={`text-[11px] sm:text-xs leading-relaxed line-clamp-2 ${
+                isStreetFood
+                  ? 'text-[#9D174D] dark:text-[#F9A8D4]'
+                  : 'text-[#5C4018] dark:text-[#D4A44A]'
+              }`}
+            >
               {subcopy}
             </p>
           </div>
@@ -124,7 +155,11 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/40 active:scale-95 text-white font-display font-bold text-xs transition-all cursor-pointer shadow-xs shrink-0"
+          className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full active:scale-95 text-white font-display font-bold text-xs transition-all cursor-pointer shadow-xs shrink-0 ${
+            isStreetFood
+              ? 'bg-[#EC4899] hover:bg-[#DB2777]'
+              : 'bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/40'
+          }`}
         >
           <span>{ctaLabel}</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -188,18 +223,19 @@ export const MobileProductCard = React.memo(function MobileProductCard({
   onAdd,
   onChangeQty,
 }: MobileProductCardProps) {
+  const isRetailCatalog = shopId === 'grocery' || shopId === 'street_food';
   const regularPrice = 'regularPrice' in item ? item.regularPrice : Number(item.f ?? 0);
   const discountPrice = 'discountPrice' in item ? item.discountPrice : undefined;
   const hasManualDiscount = discountPrice !== undefined && discountPrice < regularPrice;
   const sellingFull = hasManualDiscount ? discountPrice : item.f;
   const globalRegularPrice =
-    shopId !== 'grocery' && 'globalRegularPrice' in item ? item.globalRegularPrice : undefined;
+    !isRetailCatalog && 'globalRegularPrice' in item ? item.globalRegularPrice : undefined;
   const globalHalfRegularPrice =
-    shopId !== 'grocery' && 'globalHalfRegularPrice' in item
+    !isRetailCatalog && 'globalHalfRegularPrice' in item
       ? item.globalHalfRegularPrice
       : undefined;
   const effectiveRegularPrice =
-    shopId !== 'grocery'
+    !isRetailCatalog
       ? resolveRestaurantDisplayRegularPrice({
           sellingPrice: sellingFull,
           manualRegularPrice: regularPrice,
@@ -210,14 +246,20 @@ export const MobileProductCard = React.memo(function MobileProductCard({
       ? regularPrice
       : undefined;
   const effectiveHalfRegularPrice =
-    shopId !== 'grocery' &&
+    !isRetailCatalog &&
     item.h &&
     typeof globalHalfRegularPrice === 'number' &&
     globalHalfRegularPrice > item.h
       ? globalHalfRegularPrice
       : undefined;
   const vegClassification =
-    shopId !== 'grocery' && 'vegClassification' in item ? item.vegClassification : undefined;
+    !isRetailCatalog && 'vegClassification' in item ? item.vegClassification : undefined;
+  const vendorLabel =
+    shopId === 'street_food' && 'vendorName' in item && typeof item.vendorName === 'string' && item.vendorName
+      ? lang === 'hi' && 'vendorNameHi' in item && typeof item.vendorNameHi === 'string' && item.vendorNameHi
+        ? item.vendorNameHi
+        : item.vendorName
+      : undefined;
 
   return (
     <article
@@ -253,12 +295,16 @@ export const MobileProductCard = React.memo(function MobileProductCard({
                 <div className="w-full h-full rounded-[10px] bg-gradient-to-br from-[#FAF6EF] to-[#F3E8D4] dark:from-[#131C2E] dark:to-[#182235] flex flex-col items-center justify-center text-[#092558]/50 dark:text-slate-400 gap-1">
                   {shopId === 'grocery' ? (
                     <ShoppingBag className="w-6 h-6 text-[#FF8500]" />
+                  ) : shopId === 'street_food' ? (
+                    <Utensils className="w-6 h-6 text-[#EC4899]" />
                   ) : (
                     <Utensils className="w-6 h-6 text-[#FF8500]" />
                   )}
-                  <span className="text-[10px] font-bold text-[#64748B] dark:text-slate-400">
-                    {lang === 'hi' ? 'फोटो जोड़ें' : 'Tap for photo'}
-                  </span>
+                  {shopId !== 'street_food' && (
+                    <span className="text-[10px] font-bold text-[#64748B] dark:text-slate-400">
+                      {lang === 'hi' ? 'फोटो जोड़ें' : 'Tap for photo'}
+                    </span>
+                  )}
                 </div>
               )}
             </button>
@@ -301,7 +347,7 @@ export const MobileProductCard = React.memo(function MobileProductCard({
               />
             </button>
 
-            {shopId !== 'grocery' && (
+            {!isRetailCatalog && (
               <FoodDietBadgeOverlay
                 classification={vegClassification}
                 size="md"
@@ -328,9 +374,9 @@ export const MobileProductCard = React.memo(function MobileProductCard({
           <h3 className="font-display font-bold text-[13.5px] leading-snug text-[#092558] dark:text-white line-clamp-2 min-h-[36px]">
             {displayName}
           </h3>
-          {(item.u || stockNote) && (
+          {(item.u || vendorLabel || stockNote) && (
             <div className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-              {[item.u, stockNote].filter(Boolean).join(' · ')}
+              {[item.u, vendorLabel, stockNote].filter(Boolean).join(' · ')}
             </div>
           )}
         </div>

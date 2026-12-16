@@ -2368,7 +2368,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
     const revenueByAd: Record<string, { count: number; revenue: number }> = {};
 
     items.forEach((line) => {
-      if (line.shopId === 'grocery') return;
+      if (line.shopId === 'grocery' || line.shopId === 'street_food') return;
       const matchedAd = liveSponsoredAds.find((ad) => {
         if (ad.restaurantId !== line.shopId) return false;
         if (ad.itemId && String(ad.itemId) === String(line.itemId)) return true;
@@ -2550,7 +2550,7 @@ export function MarketingProvider({ children }: { children: React.ReactNode }) {
         if (entry.lineTotal <= 0) return false;
         if (offer.scope === 'all_orders') return true;
         if (offer.scope === 'grocery_only') return entry.shopId === 'grocery';
-        if (offer.scope === 'all_restaurants') return entry.shopId !== 'grocery';
+        if (offer.scope === 'all_restaurants') return entry.shopId !== 'grocery' && entry.shopId !== 'street_food';
         if (offer.scope === 'selected_restaurants') {
           return offer.applicableRestaurantIds.includes(entry.shopId);
         }

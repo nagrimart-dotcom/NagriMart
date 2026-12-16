@@ -459,6 +459,83 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStreetFoodProduct(data, productId) {
+      return data.keys().hasAll([
+          'productId', 'name', 'category', 'price',
+          'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'name', 'nameHi', 'description', 'category', 'unit',
+          'price', 'discountPrice', 'imageUrl', 'available', 'stockQty',
+          'stockNote', 'vendorId', 'vendorName', 'vendorNameHi',
+          'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.productId is string
+        && data.productId == productId
+        && data.productId.size() <= 64
+        && isValidId(data.productId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.available is bool
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && (!('stockNote' in data) || (data.stockNote is string && data.stockNote.size() <= 120))
+        && (!('vendorId' in data) || (data.vendorId is string && (data.vendorId == '' || (data.vendorId.size() <= 64 && isValidId(data.vendorId)))))
+        && (!('vendorName' in data) || (data.vendorName is string && data.vendorName.size() <= 100))
+        && (!('vendorNameHi' in data) || (data.vendorNameHi is string && data.vendorNameHi.size() <= 100))
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStreetFoodVendor(data, vendorId) {
+      return data.keys().hasAll([
+          'vendorId', 'name', 'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'vendorId', 'name', 'nameHi', 'description', 'address', 'logoUrl',
+          'available', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.vendorId is string
+        && data.vendorId == vendorId
+        && data.vendorId.size() <= 64
+        && isValidId(data.vendorId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000))
+        && data.available is bool
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
     function isValidRestaurant(data, restaurantId) {
       return data.keys().hasAll(['restaurantId', 'name', 'isOpen', 'enabled', 'updatedByUid', 'updatedAt'])
         && data.keys().hasOnly([
@@ -1376,6 +1453,54 @@ service cloud.firestore {
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'category', 'unit', 'price',
             'discountPrice', 'imageUrl', 'available', 'stockQty', 'stockNote',
+            'enabled', 'deleted', 'isCustom', 'sortOrder', 'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
+          ]))
+          || isCustomerOrderStockAdjustment()
+        );
+      allow delete: if isValidId(productId) && isSuperAdmin();
+    }
+
+    match /streetFoodVendors/{vendorId} {
+      allow get, list: if true;
+      allow create: if isValidId(vendorId)
+        && isSuperAdmin()
+        && isValidStreetFoodVendor(incoming(), vendorId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vendorId)
+        && isValidStreetFoodVendor(incoming(), vendorId)
+        && incoming().vendorId == existing().vendorId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameHi', 'description', 'address', 'logoUrl',
+            'available', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+            'updatedByUid', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'available', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(vendorId) && isSuperAdmin();
+    }
+
+    match /streetFoodProducts/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId)
+        && isSuperAdmin()
+        && isValidStreetFoodProduct(incoming(), productId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidStreetFoodProduct(incoming(), productId)
+        && incoming().productId == existing().productId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameHi', 'description', 'category', 'unit', 'price',
+            'discountPrice', 'imageUrl', 'available', 'stockQty', 'stockNote',
+            'vendorId', 'vendorName', 'vendorNameHi',
             'enabled', 'deleted', 'isCustom', 'sortOrder', 'updatedByUid', 'updatedAt'
           ]))
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([

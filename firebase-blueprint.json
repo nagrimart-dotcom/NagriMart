@@ -1138,6 +1138,205 @@
         "updatedAt"
       ]
     },
+    "StreetFoodProduct": {
+      "title": "StreetFoodProduct",
+      "description": "Street Food catalog product managed by Super Admin (with optional multi-vendor attribution metadata).",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Street food product ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional product name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional short description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Street food snack category (e.g., Momos, Pani Puri, Samosa & Kachori)."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional serving unit or plate size (e.g. 1 Plate (6 pcs))."
+        },
+        "price": {
+          "type": "number",
+          "description": "Regular price in INR."
+        },
+        "discountPrice": {
+          "type": "number",
+          "description": "Optional discounted selling price in INR."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Firebase Storage or local image URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether product is currently in stock."
+        },
+        "stockQty": {
+          "type": "integer",
+          "description": "Optional stock count."
+        },
+        "stockNote": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional short freshness or stock note."
+        },
+        "vendorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional street food stall/vendor identifier for future multi-vendor expansion."
+        },
+        "vendorName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional street food stall/vendor display name in English."
+        },
+        "vendorNameHi": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional street food stall/vendor display name in Hindi."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether visible to customers."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin/super-admin who updated this doc."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "productId",
+        "name",
+        "category",
+        "price",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "StreetFoodVendor": {
+      "title": "StreetFoodVendor",
+      "description": "Independent local Street Food vendor/shop inside Nagri Mart Street Food section (strictly separate from Restaurants).",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Street Food vendor ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Vendor/shop name in English (e.g., Pizza Corner)."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional vendor/shop name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional short vendor description."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional stall/shop location."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional vendor logo/photo URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the vendor is currently open for Street Food orders."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the vendor is visible on the storefront."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin / menu importer."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin/super-admin who updated this doc."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "vendorId",
+        "name",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
     "AdPricingPlan": {
       "title": "AdPricingPlan",
       "description": "Dynamic advertising and subscription plan managed by Super Admin.",
@@ -1568,6 +1767,14 @@
     "/looseGroceryProducts/{productId}": {
       "schema": { "$ref": "#/entities/LooseGroceryProduct" },
       "description": "Public real-time loose grocery & daily essentials catalog with Super-Admin-only price and unit mutations."
+    },
+    "/streetFoodVendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/StreetFoodVendor" },
+      "description": "Public real-time independent Street Food vendors (such as Pizza Corner, Momos Corner) managed by Super Admin, separate from Restaurants."
+    },
+    "/streetFoodProducts/{productId}": {
+      "schema": { "$ref": "#/entities/StreetFoodProduct" },
+      "description": "Public real-time Street Food catalog products managed by Super Admin (with optional multi-vendor attribution fields)."
     },
     "/restaurants/{restaurantId}": {
       "schema": { "$ref": "#/entities/Restaurant" },

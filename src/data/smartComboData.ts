@@ -110,7 +110,11 @@ export interface OrderComboSummary {
 }
 
 export interface OrderStockDeduction {
-  collection: 'groceryProducts' | 'looseGroceryProducts' | 'restaurantFoods';
+  collection:
+    | 'groceryProducts'
+    | 'looseGroceryProducts'
+    | 'streetFoodProducts'
+    | 'restaurantFoods';
   docId: string;
   qty: number;
   shopId: string;

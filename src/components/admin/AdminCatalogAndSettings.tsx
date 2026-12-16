@@ -525,7 +525,7 @@ export function CategoriesPanel({
    ========================================================= */
 interface StockControlRowItem {
   key: string;
-  kind: 'grocery' | 'loose' | 'food';
+  kind: 'grocery' | 'loose' | 'street_food' | 'food';
   shopName: string;
   restaurantId?: string;
   itemId: string;
@@ -634,13 +634,15 @@ export function StockControlPanel({
   const {
     allGroceryItems,
     allLooseGroceryItems,
+    allStreetFoodItems,
     allRestaurants,
     updateGroceryProduct,
     toggleLooseGroceryStock,
+    toggleStreetFoodStock,
     toggleFoodStock,
   } = useStoreConfig();
 
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'grocery' | 'loose_grocery' | string>('all');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'grocery' | 'loose_grocery' | 'street_food' | string>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'low'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -689,6 +691,23 @@ export function StockControlPanel({
       });
     }
 
+    if (scopeFilter === 'all' || scopeFilter === 'street_food') {
+      allStreetFoodItems.forEach((sf) => {
+        rows.push({
+          key: `sf_${sf.id}`,
+          kind: 'street_food',
+          shopName: lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food',
+          itemId: String(sf.id),
+          name: lang === 'hi' ? sf.nh || sf.n : sf.n,
+          category: sf.c,
+          available: sf.available,
+          stockQty: sf.stockQty,
+          price: sf.f ?? sf.regularPrice,
+          stockNote: sf.stockNote,
+        });
+      });
+    }
+
     allRestaurants.forEach((r) => {
       if (scopeFilter !== 'all' && scopeFilter !== r.id) return;
       r.allMenu.forEach((f) => {
@@ -714,7 +733,7 @@ export function StockControlPanel({
       if (!q) return true;
       return `${row.name} ${row.category} ${row.shopName}`.toLowerCase().includes(q);
     });
-  }, [allGroceryItems, allLooseGroceryItems, allRestaurants, scopeFilter, stockFilter, searchQuery, lang]);
+  }, [allGroceryItems, allLooseGroceryItems, allStreetFoodItems, allRestaurants, scopeFilter, stockFilter, searchQuery, lang]);
 
   const totalPages = Math.max(1, Math.ceil(unifiedRows.length / STOCK_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -743,6 +762,13 @@ export function StockControlPanel({
             stockNote: row.stockNote,
             stockQty: Number.isFinite(parsedQty) ? parsedQty : undefined,
           });
+        } else if (row.kind === 'street_food') {
+          await toggleStreetFoodStock(
+            row.itemId,
+            !row.available,
+            Number.isFinite(parsedQty) ? parsedQty : undefined,
+            row.stockNote
+          );
         } else if (row.restaurantId) {
           await toggleFoodStock(
             row.restaurantId,
@@ -757,7 +783,7 @@ export function StockControlPanel({
         setBusyKey(null);
       }
     },
-    [toggleLooseGroceryStock, updateGroceryProduct, toggleFoodStock]
+    [toggleLooseGroceryStock, updateGroceryProduct, toggleStreetFoodStock, toggleFoodStock]
   );
 
   const handleSaveQty = useCallback(
@@ -782,6 +808,13 @@ export function StockControlPanel({
             stockNote: row.stockNote,
             stockQty: qty,
           });
+        } else if (row.kind === 'street_food') {
+          await toggleStreetFoodStock(
+            row.itemId,
+            qty > 0 ? row.available : false,
+            qty,
+            row.stockNote
+          );
         } else if (row.restaurantId) {
           await toggleFoodStock(
             row.restaurantId,
@@ -797,7 +830,7 @@ export function StockControlPanel({
         setBusyKey(null);
       }
     },
-    [toggleLooseGroceryStock, updateGroceryProduct, toggleFoodStock]
+    [toggleLooseGroceryStock, updateGroceryProduct, toggleStreetFoodStock, toggleFoodStock]
   );
 
   return (
@@ -820,9 +853,10 @@ export function StockControlPanel({
               onChange={(e) => setScopeFilter(e.target.value)}
               className="w-full px-3 py-2 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm text-[#092558] dark:text-white outline-none"
             >
-              <option value="all">{lang === 'hi' ? 'सभी स्टोर आइटम' : 'All Grocery & Restaurants'}</option>
+              <option value="all">{lang === 'hi' ? 'सभी स्टोर आइटम' : 'All Grocery, Street Food & Restaurants'}</option>
               <option value="loose_grocery">{lang === 'hi' ? 'केवल खुला किराना' : 'Loose Grocery & Essentials'}</option>
               <option value="grocery">{lang === 'hi' ? 'केवल पैकेज्ड किराना' : 'Packaged Grocery Only'}</option>
+              <option value="street_food">{lang === 'hi' ? 'केवल स्ट्रीट फूड' : 'Street Food Only'}</option>
               {allRestaurants.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
