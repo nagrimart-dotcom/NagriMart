@@ -2720,8 +2720,8 @@ export function Storefront({
         : 'Search offers...'
       : view.v === 'categories'
       ? lang === 'hi'
-        ? 'कैटेगरी, स्नैक्स या रेस्टोरेंट डिश खोजें...'
-        : 'Search categories, snacks or dishes...'
+        ? 'किराना कैटेगरी खोजें...'
+        : 'Search grocery categories...'
       : view.v === 'wishlist'
       ? lang === 'hi'
         ? 'विशलिस्ट खोजें...'
@@ -2784,8 +2784,8 @@ export function Storefront({
                   <span className="block text-[11px] font-medium text-white/75 dark:text-[#D4A44A] truncate leading-tight">
                     {view.v === 'categories'
                       ? lang === 'hi'
-                        ? 'हमारी विस्तृत रेंज देखें'
-                        : 'Browse from our wide range.'
+                        ? 'किराना और दैनिक सामान'
+                        : 'Grocery & Daily Essentials'
                       : lang === 'hi'
                       ? 'ताज़ा और तेज़ डिलीवरी'
                       : 'Fresh & Fast Delivery'}
@@ -2947,19 +2947,21 @@ export function Storefront({
                   <X className="w-4 h-4" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setShowMobileFilter(true)}
-                aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
-                className={`h-8 px-3.5 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                  hasActiveMobileFilter
-                    ? 'bg-[#FFBF24] text-[#092558]'
-                    : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270]'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
-              </button>
+              {view.v !== 'categories' && (
+                <button
+                  type="button"
+                  onClick={() => setShowMobileFilter(true)}
+                  aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                  className={`h-8 px-3.5 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    hasActiveMobileFilter
+                      ? 'bg-[#FFBF24] text-[#092558]'
+                      : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -3277,19 +3279,21 @@ export function Storefront({
                       <X className="w-4 h-4" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setShowMobileFilter(true)}
-                    aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
-                    className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                      hasActiveMobileFilter
-                        ? 'bg-[#FFBF24] text-[#092558]'
-                        : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
-                  </button>
+                  {view.v !== 'categories' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileFilter(true)}
+                      aria-label={lang === 'hi' ? 'फ़िल्टर खोलें' : 'Open filters'}
+                      className={`h-8 px-4 rounded-full font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                        hasActiveMobileFilter
+                          ? 'bg-[#FFBF24] text-[#092558]'
+                          : 'bg-[#0A2558] dark:bg-[#1B3261] text-white dark:border dark:border-[#2C4270] hover:bg-[#133575]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>{lang === 'hi' ? 'फ़िल्टर' : 'Filter'}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -3870,23 +3874,12 @@ export function Storefront({
             lang={lang}
             groceryCategories={groceryCategories}
             looseCategories={looseGroceryCategories}
-            streetFoodCategories={streetFoodCategories}
-            streetFoodCatalog={streetFoodCatalog}
-            streetFoodVendors={streetFoodVendors}
-            restaurants={visibleRestaurants}
-            nonVegSectionEnabled={isNonVegSectionActive}
             catalogLoading={catalogLoading}
             brokenImages={brokenImages}
-            localPhotos={localPhotos}
             searchQuery={searchQuery}
-            mobileFilter={mobileFilter}
-            getFoodItemState={getFoodItemState}
             onSearchChange={setSearchQuery}
             onImageError={handleImageError}
             onSelectCategory={handleSelectCategory}
-            onOpenProductPreview={(shopId, item, photo) =>
-              setPreviewItem({ shopId, item, photo: photo || '' })
-            }
           />
         )}
 
