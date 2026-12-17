@@ -145,6 +145,45 @@ service cloud.firestore {
         && (!('scheduleUpdatedAt' in data) || data.scheduleUpdatedAt is timestamp);
     }
 
+    function isValidVendorDaySchedule(entry) {
+      return entry is map
+        && entry.keys().hasAll(['enabled', 'openTime', 'closeTime'])
+        && entry.keys().hasOnly(['enabled', 'openTime', 'closeTime'])
+        && entry.enabled is bool
+        && entry.openTime is string
+        && entry.openTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && entry.closeTime is string
+        && entry.closeTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && (!entry.enabled || entry.openTime != entry.closeTime);
+    }
+
+    function isValidVendorWeeklySchedule(weekly) {
+      return weekly is map
+        && weekly.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+        && (!('mon' in weekly) || isValidVendorDaySchedule(weekly.mon))
+        && (!('tue' in weekly) || isValidVendorDaySchedule(weekly.tue))
+        && (!('wed' in weekly) || isValidVendorDaySchedule(weekly.wed))
+        && (!('thu' in weekly) || isValidVendorDaySchedule(weekly.thu))
+        && (!('fri' in weekly) || isValidVendorDaySchedule(weekly.fri))
+        && (!('sat' in weekly) || isValidVendorDaySchedule(weekly.sat))
+        && (!('sun' in weekly) || isValidVendorDaySchedule(weekly.sun));
+    }
+
+    function isValidVendorScheduleFields(data) {
+      return (!('openTime' in data) || (data.openTime is string && data.openTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('closeTime' in data) || (data.closeTime is string && data.closeTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('openMinutes' in data) || (data.openMinutes is int && data.openMinutes >= 0 && data.openMinutes <= 1439))
+        && (!('closeMinutes' in data) || (data.closeMinutes is int && data.closeMinutes >= 0 && data.closeMinutes <= 1439))
+        && (!('openMinutes' in data) || !('closeMinutes' in data) || data.openMinutes != data.closeMinutes)
+        && ('openMinutes' in data) == ('closeMinutes' in data)
+        && ('openTime' in data) == ('closeTime' in data)
+        && (!('timezone' in data) || (data.timezone is string && data.timezone == 'Asia/Kolkata'))
+        && (!('scheduleEnabled' in data) || data.scheduleEnabled is bool)
+        && (!('manualOverride' in data) || data.manualOverride in ['auto', 'open', 'closed'])
+        && (!('weeklySchedule' in data) || isValidVendorWeeklySchedule(data.weeklySchedule))
+        && (!('scheduleUpdatedAt' in data) || data.scheduleUpdatedAt is timestamp);
+    }
+
     function restaurantDocData(restId) {
       return get(/databases/$(database)/documents/restaurants/$(restId)).data;
     }
@@ -465,7 +504,7 @@ service cloud.firestore {
           'available', 'enabled', 'updatedByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'productId', 'name', 'nameHi', 'description', 'category', 'unit',
+          'productId', 'masterProductId', 'name', 'nameHi', 'description', 'category', 'unit',
           'price', 'discountPrice', 'imageUrl', 'available', 'stockQty',
           'stockNote', 'vendorId', 'vendorName', 'vendorNameHi',
           'enabled', 'deleted', 'isCustom', 'sortOrder',
@@ -475,6 +514,7 @@ service cloud.firestore {
         && data.productId == productId
         && data.productId.size() <= 64
         && isValidId(data.productId)
+        && (!('masterProductId' in data) || (data.masterProductId is string && (data.masterProductId == '' || (data.masterProductId.size() <= 64 && isValidId(data.masterProductId)))))
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 120
@@ -505,13 +545,49 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStreetFoodMasterProduct(data, masterProductId) {
+      return data.keys().hasAll([
+          'masterProductId', 'name', 'category', 'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'masterProductId', 'name', 'nameHi', 'description', 'category', 'unit',
+          'imageUrl', 'available', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.masterProductId is string
+        && data.masterProductId == masterProductId
+        && data.masterProductId.size() <= 64
+        && isValidId(data.masterProductId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.available is bool
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStreetFoodVendor(data, vendorId) {
       return data.keys().hasAll([
           'vendorId', 'name', 'available', 'enabled', 'updatedByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'vendorId', 'name', 'nameHi', 'description', 'address', 'logoUrl',
-          'available', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'available', 'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
+          'timezone', 'scheduleEnabled', 'manualOverride', 'weeklySchedule', 'scheduleUpdatedAt',
+          'enabled', 'deleted', 'isCustom', 'sortOrder',
           'updatedByUid', 'updatedAt'
         ])
         && data.vendorId is string
@@ -526,6 +602,7 @@ service cloud.firestore {
         && (!('address' in data) || (data.address is string && data.address.size() <= 200))
         && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000))
         && data.available is bool
+        && isValidVendorScheduleFields(data)
         && data.enabled is bool
         && (!('deleted' in data) || data.deleted is bool)
         && (!('isCustom' in data) || data.isCustom is bool)
@@ -651,7 +728,7 @@ service cloud.firestore {
         && data.categoryId == categoryId
         && data.categoryId.size() <= 80
         && isValidId(data.categoryId)
-        && data.scope in ['grocery', 'restaurant']
+        && data.scope in ['grocery', 'restaurant', 'street_food']
         && (!('restaurantId' in data) || (data.restaurantId is string && data.restaurantId.size() <= 64 && isValidId(data.restaurantId)))
         && data.sourceName is string
         && data.sourceName.size() >= 1
@@ -1476,14 +1553,35 @@ service cloud.firestore {
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'nameHi', 'description', 'address', 'logoUrl',
-            'available', 'enabled', 'deleted', 'isCustom', 'sortOrder',
+            'available', 'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
+            'timezone', 'scheduleEnabled', 'manualOverride', 'weeklySchedule', 'scheduleUpdatedAt',
+            'enabled', 'deleted', 'isCustom', 'sortOrder',
             'updatedByUid', 'updatedAt'
           ]))
           || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'available', 'updatedByUid', 'updatedAt'
+            'available', 'manualOverride', 'updatedByUid', 'updatedAt'
           ]))
         );
       allow delete: if isValidId(vendorId) && isSuperAdmin();
+    }
+
+    match /streetFoodMasterProducts/{masterProductId} {
+      allow get, list: if true;
+      allow create: if isValidId(masterProductId)
+        && isSuperAdmin()
+        && isValidStreetFoodMasterProduct(incoming(), masterProductId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(masterProductId)
+        && isSuperAdmin()
+        && isValidStreetFoodMasterProduct(incoming(), masterProductId)
+        && incoming().masterProductId == existing().masterProductId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'nameHi', 'description', 'category', 'unit',
+          'imageUrl', 'available', 'enabled', 'deleted', 'isCustom',
+          'sortOrder', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isValidId(masterProductId) && isSuperAdmin();
     }
 
     match /streetFoodProducts/{productId} {
@@ -1498,7 +1596,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'nameHi', 'description', 'category', 'unit', 'price',
+            'masterProductId', 'name', 'nameHi', 'description', 'category', 'unit', 'price',
             'discountPrice', 'imageUrl', 'available', 'stockQty', 'stockNote',
             'vendorId', 'vendorName', 'vendorNameHi',
             'enabled', 'deleted', 'isCustom', 'sortOrder', 'updatedByUid', 'updatedAt'

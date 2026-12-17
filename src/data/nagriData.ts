@@ -102,6 +102,8 @@ export const EMOJI: Record<string, string> = {
   "Rolls & Snacks": "🌯",
   "Vada Pav & Burgers": "🍔",
   "Burger": "🍔",
+  "Fried Snacks": "🥟",
+  "Steamed Snacks": "🥟",
   "Charges": "📦",
   "Sweet Treats": "🍮"
 };
@@ -509,6 +511,8 @@ export const CAT_HI: Record<string, string> = {
   "Rolls & Snacks": "रोल्स और स्नैक्स",
   "Vada Pav & Burgers": "वड़ा पाव और बर्गर",
   "Burger": "बर्गर",
+  "Fried Snacks": "तले हुए स्नैक्स",
+  "Steamed Snacks": "स्टीम्ड स्नैक्स",
   "Charges": "पैकिंग व अन्य शुल्क",
   "Sweet Treats": "मीठे व्यंजन"
 };

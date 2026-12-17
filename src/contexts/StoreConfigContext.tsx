@@ -71,19 +71,27 @@ import {
   DEFAULT_RESTAURANT_CLOSE_TIME,
   DEFAULT_RESTAURANT_OPEN_MINUTES,
   DEFAULT_RESTAURANT_OPEN_TIME,
+  DEFAULT_VENDOR_CLOSE_TIME,
+  DEFAULT_VENDOR_OPEN_TIME,
   IST_TIMEZONE,
   ManualOverrideMode,
   normalizeHHMM,
   normalizeManualOverride,
   parseTimeToMinutes,
   resolveRestaurantScheduleStatus,
+  resolveVendorScheduleStatus,
   RestaurantScheduleResolution,
+  sanitizeWeeklyVendorSchedule,
   validateRestaurantSchedule,
+  validateVendorSchedule,
+  WeeklyVendorSchedule,
 } from '../utils/businessHours';
 import { calculateGlobalRestaurantRegularPrice } from '../utils/displayPrice';
 import {
+  INITIAL_STREET_FOOD_MASTER_PRODUCTS,
   INITIAL_STREET_FOOD_PRODUCTS,
   INITIAL_STREET_FOOD_VENDORS,
+  STREET_FOOD_CATEGORIES,
 } from '../data/streetFoodCatalogData';
 import { normalizeMenuProductName, slugifyVendorId } from '../utils/streetFoodMenuImport';
 import {
@@ -196,8 +204,42 @@ export interface LooseGroceryItem {
   sortOrder: number;
 }
 
+export interface StreetFoodMasterProductDoc {
+  masterProductId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  imageUrl?: string;
+  available: boolean;
+  enabled: boolean;
+  deleted?: boolean;
+  isCustom?: boolean;
+  sortOrder?: number;
+}
+
+export interface LiveStreetFoodMasterProduct {
+  masterProductId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  imageUrl?: string;
+  available: boolean;
+  enabled: boolean;
+  deleted: boolean;
+  isCustom: boolean;
+  sortOrder: number;
+  assignedVendorCount: number;
+  assignedVendorIds: string[];
+  assignedVendorNames: string[];
+}
+
 export interface StreetFoodProductDoc {
   productId: string;
+  masterProductId?: string;
   name: string;
   nameHi?: string;
   description?: string;
@@ -220,6 +262,8 @@ export interface StreetFoodProductDoc {
 
 export interface StreetFoodCatalogItem extends GroceryCatalogItem {
   id: string;
+  masterProductId?: string;
+  isMasterUnassigned?: boolean;
   vendorId?: string;
   vendorName?: string;
   vendorNameHi?: string;
@@ -234,6 +278,15 @@ export interface StreetFoodVendorDoc {
   address?: string;
   logoUrl?: string;
   available: boolean;
+  openTime?: string;
+  closeTime?: string;
+  openMinutes?: number;
+  closeMinutes?: number;
+  timezone?: string;
+  scheduleEnabled?: boolean;
+  manualOverride?: ManualOverrideMode;
+  weeklySchedule?: WeeklyVendorSchedule;
+  scheduleUpdatedAtMs?: number;
   enabled: boolean;
   deleted?: boolean;
   isCustom?: boolean;
@@ -248,6 +301,15 @@ export interface LiveStreetFoodVendor {
   address?: string;
   logoUrl?: string;
   available: boolean;
+  openTime: string;
+  closeTime: string;
+  openMinutes: number;
+  closeMinutes: number;
+  timezone: string;
+  scheduleEnabled: boolean;
+  manualOverride: ManualOverrideMode;
+  weeklySchedule?: WeeklyVendorSchedule;
+  scheduleStatus: RestaurantScheduleResolution;
   enabled: boolean;
   deleted: boolean;
   isCustom: boolean;
@@ -391,7 +453,7 @@ export interface LiveRestaurant {
 
 export interface CategoryDoc {
   categoryId: string;
-  scope: 'grocery' | 'restaurant';
+  scope: 'grocery' | 'restaurant' | 'street_food';
   restaurantId?: string;
   sourceName: string;
   name: string;
@@ -404,7 +466,7 @@ export interface CategoryDoc {
 
 export interface LiveCategoryItem {
   categoryId: string;
-  scope: 'grocery' | 'restaurant';
+  scope: 'grocery' | 'restaurant' | 'street_food';
   restaurantId?: string;
   sourceName: string;
   name: string;
@@ -435,7 +497,7 @@ export type OrderLifecycleStatus =
   | 'cancelled';
 
 export function makeCategoryDocId(
-  scope: 'grocery' | 'restaurant',
+  scope: 'grocery' | 'restaurant' | 'street_food',
   restaurantId: string | undefined,
   sourceName: string
 ): string {
@@ -447,6 +509,8 @@ export function makeCategoryDocId(
   const raw =
     scope === 'grocery'
       ? `grocery__${slug}`
+      : scope === 'street_food'
+      ? `sf__${slug}`
       : `rest_${(restaurantId || 'all').replace(/[^a-zA-Z0-9_-]/g, '_')}__${slug}`;
   return raw.slice(0, 80);
 }
@@ -606,6 +670,7 @@ interface UpsertLooseGroceryPayload {
 
 interface UpsertStreetFoodPayload {
   productId?: string;
+  masterProductId?: string;
   name: string;
   nameHi?: string;
   description?: string;
@@ -623,6 +688,42 @@ interface UpsertStreetFoodPayload {
   vendorNameHi?: string;
   enabled: boolean;
   sortOrder?: number;
+}
+
+export interface UpsertStreetFoodMasterPayload {
+  masterProductId?: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  imageUrl?: string;
+  hasExplicitImageUrl?: boolean;
+  available: boolean;
+  enabled: boolean;
+  sortOrder?: number;
+}
+
+export interface AssignMasterProductEntry {
+  masterProductId: string;
+  price: number;
+  discountPrice?: number;
+  stockQty?: number;
+  available: boolean;
+}
+
+export interface AssignMasterProductsToVendorPayload {
+  vendorId: string;
+  entries: AssignMasterProductEntry[];
+}
+
+export interface SaveStreetFoodVendorSchedulePayload {
+  vendorId: string;
+  openTime: string;
+  closeTime: string;
+  scheduleEnabled: boolean;
+  weeklySchedule?: WeeklyVendorSchedule;
+  manualOverride?: ManualOverrideMode;
 }
 
 export interface UpsertStreetFoodVendorPayload {
@@ -719,7 +820,7 @@ interface UpsertRestaurantFoodPayload {
 
 interface UpsertCategoryPayload {
   categoryId?: string;
-  scope: 'grocery' | 'restaurant';
+  scope: 'grocery' | 'restaurant' | 'street_food';
   restaurantId?: string;
   sourceName: string;
   name: string;
@@ -755,6 +856,8 @@ interface StoreConfigContextValue {
   looseGroceryCatalog: LooseGroceryItem[];
   looseGroceryOverrides: Record<string, LooseGroceryProductDoc>;
   looseGroceryCategories: LooseCategorySummary[];
+  allStreetFoodMasterProducts: LiveStreetFoodMasterProduct[];
+  streetFoodMasterProducts: LiveStreetFoodMasterProduct[];
   allStreetFoodItems: StreetFoodCatalogItem[];
   streetFoodCatalog: StreetFoodCatalogItem[];
   streetFoodOverrides: Record<string, StreetFoodProductDoc>;
@@ -764,6 +867,7 @@ interface StoreConfigContextValue {
   liveRestaurants: LiveRestaurant[];
   allCategories: LiveCategoryItem[];
   groceryCategories: LiveCategoryItem[];
+  streetFoodCategories: LiveCategoryItem[];
   allFoodAddons: LiveFoodAddon[];
   restaurantAddonStates: Record<string, RestaurantAddonStateDoc>;
   storeSettings: StoreSettingsState;
@@ -810,7 +914,13 @@ interface StoreConfigContextValue {
   ) => Promise<void>;
   deleteLooseGroceryProduct: (productId: string, isCustom: boolean) => Promise<void>;
   resetLooseGroceryProduct: (productId: string) => Promise<void>;
-  // Street Food CRUD & Vendor Import
+  // Street Food CRUD, Master Catalogue, Vendor Assignment, & Scheduling
+  upsertStreetFoodMasterProduct: (payload: UpsertStreetFoodMasterPayload) => Promise<string>;
+  deleteStreetFoodMasterProduct: (masterProductId: string) => Promise<void>;
+  assignMasterProductsToVendor: (
+    payload: AssignMasterProductsToVendorPayload
+  ) => Promise<number>;
+  unassignStreetFoodVendorProduct: (productId: string) => Promise<void>;
   upsertStreetFoodProduct: (payload: UpsertStreetFoodPayload) => Promise<string>;
   toggleStreetFoodStock: (
     productId: string,
@@ -820,6 +930,13 @@ interface StoreConfigContextValue {
   ) => Promise<void>;
   deleteStreetFoodProduct: (productId: string) => Promise<void>;
   upsertStreetFoodVendor: (payload: UpsertStreetFoodVendorPayload) => Promise<string>;
+  saveStreetFoodVendorSchedule: (
+    payload: SaveStreetFoodVendorSchedulePayload
+  ) => Promise<RestaurantScheduleResolution>;
+  setStreetFoodVendorManualOverride: (
+    vendorId: string,
+    mode: ManualOverrideMode
+  ) => Promise<void>;
   deleteStreetFoodVendor: (vendorId: string) => Promise<void>;
   importStreetFoodMenuBatch: (
     payload: ImportStreetFoodMenuBatchPayload
@@ -1016,6 +1133,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   } = useAuth();
   const [groceryDocs, setGroceryDocs] = useState<Record<string, GroceryProductDoc>>({});
   const [looseGroceryDocs, setLooseGroceryDocs] = useState<Record<string, LooseGroceryProductDoc>>({});
+  const [streetFoodMasterDocs, setStreetFoodMasterDocs] = useState<
+    Record<string, StreetFoodMasterProductDoc>
+  >({});
   const [streetFoodDocs, setStreetFoodDocs] = useState<Record<string, StreetFoodProductDoc>>({});
   const [streetFoodVendorDocs, setStreetFoodVendorDocs] = useState<
     Record<string, StreetFoodVendorDoc>
@@ -1153,6 +1273,41 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       }
     );
 
+    const unsubStreetFoodMasters = onSnapshot(
+      query(collection(db, 'streetFoodMasterProducts'), limit(300)),
+      (snapshot) => {
+        const next: Record<string, StreetFoodMasterProductDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            typeof d.name === 'string' &&
+            typeof d.category === 'string' &&
+            typeof d.available === 'boolean' &&
+            typeof d.enabled === 'boolean'
+          ) {
+            next[docSnap.id] = {
+              masterProductId: docSnap.id,
+              name: d.name,
+              nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
+              description: typeof d.description === 'string' ? d.description : undefined,
+              category: d.category,
+              unit: typeof d.unit === 'string' ? d.unit : undefined,
+              imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
+              available: d.available,
+              enabled: d.enabled,
+              deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
+              isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+            };
+          }
+        });
+        setStreetFoodMasterDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync street food master catalogue:', err);
+      }
+    );
+
     const unsubStreetFood = onSnapshot(
       query(collection(db, 'streetFoodProducts'), limit(600)),
       (snapshot) => {
@@ -1170,6 +1325,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ) {
             next[docSnap.id] = {
               productId: docSnap.id,
+              masterProductId:
+                typeof d.masterProductId === 'string' && d.masterProductId.trim()
+                  ? d.masterProductId.trim()
+                  : undefined,
               name: d.name,
               nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
               description: typeof d.description === 'string' ? d.description : undefined,
@@ -1216,6 +1375,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             typeof d.available === 'boolean' &&
             typeof d.enabled === 'boolean'
           ) {
+            const openTime =
+              typeof d.openTime === 'string'
+                ? normalizeHHMM(d.openTime, DEFAULT_VENDOR_OPEN_TIME)
+                : undefined;
+            const closeTime =
+              typeof d.closeTime === 'string'
+                ? normalizeHHMM(d.closeTime, DEFAULT_VENDOR_CLOSE_TIME)
+                : undefined;
+            const scheduleUpdatedAtMs =
+              d.scheduleUpdatedAt && typeof d.scheduleUpdatedAt.toMillis === 'function'
+                ? d.scheduleUpdatedAt.toMillis()
+                : undefined;
             next[docSnap.id] = {
               vendorId: docSnap.id,
               name: d.name,
@@ -1229,6 +1400,31 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
               logoUrl:
                 typeof d.logoUrl === 'string' && d.logoUrl.trim() ? d.logoUrl.trim() : undefined,
               available: d.available,
+              openTime,
+              closeTime,
+              openMinutes:
+                typeof d.openMinutes === 'number' && Number.isFinite(d.openMinutes)
+                  ? d.openMinutes
+                  : undefined,
+              closeMinutes:
+                typeof d.closeMinutes === 'number' && Number.isFinite(d.closeMinutes)
+                  ? d.closeMinutes
+                  : undefined,
+              timezone: typeof d.timezone === 'string' ? d.timezone : IST_TIMEZONE,
+              scheduleEnabled:
+                typeof d.scheduleEnabled === 'boolean' ? d.scheduleEnabled : true,
+              manualOverride:
+                d.manualOverride === 'auto' ||
+                d.manualOverride === 'open' ||
+                d.manualOverride === 'closed'
+                  ? d.manualOverride
+                  : undefined,
+              weeklySchedule: sanitizeWeeklyVendorSchedule(
+                d.weeklySchedule,
+                openTime || DEFAULT_VENDOR_OPEN_TIME,
+                closeTime || DEFAULT_VENDOR_CLOSE_TIME
+              ),
+              scheduleUpdatedAtMs,
               enabled: d.enabled,
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
@@ -1422,7 +1618,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
           if (
-            (d.scope === 'grocery' || d.scope === 'restaurant') &&
+            (d.scope === 'grocery' || d.scope === 'restaurant' || d.scope === 'street_food') &&
             typeof d.sourceName === 'string' &&
             typeof d.name === 'string' &&
             typeof d.enabled === 'boolean'
@@ -1624,6 +1820,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return () => {
       unsubProducts();
       unsubLooseProducts();
+      unsubStreetFoodMasters();
       unsubStreetFood();
       unsubStreetFoodVendors();
       unsubRestaurants();
@@ -1916,9 +2113,81 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return out;
   }, [foodDocs]);
 
-  // Live Street Food Catalog (seeded vendors like Pizza Corner + Super Admin Firestore items)
+  // Street Food category overrides lookup
+  const streetFoodCatLookup = useMemo(() => {
+    const map = new Map<string, CategoryDoc>();
+    Object.values(categoryDocs).forEach((cat) => {
+      if (cat.scope === 'street_food') {
+        map.set(cat.sourceName.toLowerCase(), cat);
+      }
+    });
+    return map;
+  }, [categoryDocs]);
+
+  // Central Street Food Master Product Catalogue base map (seeded + Super Admin Firestore master docs)
+  const streetFoodMasterBaseMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        masterProductId: string;
+        name: string;
+        nameHi?: string;
+        description?: string;
+        category: string;
+        unit?: string;
+        imageUrl?: string;
+        available: boolean;
+        enabled: boolean;
+        deleted: boolean;
+        isCustom: boolean;
+        sortOrder: number;
+      }
+    >();
+
+    for (const seed of INITIAL_STREET_FOOD_MASTER_PRODUCTS) {
+      const ov = streetFoodMasterDocs[seed.masterProductId];
+      if (ov?.deleted) continue;
+      map.set(seed.masterProductId, {
+        masterProductId: seed.masterProductId,
+        name: ov?.name || seed.name,
+        nameHi: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
+        description: ov?.description !== undefined ? ov.description : seed.description,
+        category: (ov?.category || seed.category).trim() || 'Pani Puri',
+        unit: (ov?.unit !== undefined ? ov.unit : seed.unit) || undefined,
+        imageUrl: (ov && ov.imageUrl !== undefined ? ov.imageUrl : seed.imageUrl) || undefined,
+        available: ov ? ov.available : seed.available,
+        enabled: ov ? ov.enabled : seed.enabled,
+        deleted: false,
+        isCustom: false,
+        sortOrder: ov?.sortOrder ?? seed.sortOrder,
+      });
+    }
+
+    for (const ov of Object.values(streetFoodMasterDocs)) {
+      if (map.has(ov.masterProductId) || ov.deleted) continue;
+      map.set(ov.masterProductId, {
+        masterProductId: ov.masterProductId,
+        name: ov.name,
+        nameHi: ov.nameHi,
+        description: ov.description,
+        category: ov.category.trim() || 'Pani Puri',
+        unit: ov.unit || undefined,
+        imageUrl: ov.imageUrl || undefined,
+        available: ov.available,
+        enabled: ov.enabled,
+        deleted: false,
+        isCustom: true,
+        sortOrder: ov.sortOrder ?? 50,
+      });
+    }
+
+    return map;
+  }, [streetFoodMasterDocs]);
+
+  // Live Street Food Catalog (vendor items + master-linked assignments + unassigned Out-of-Stock master items)
   const allStreetFoodItems = useMemo<StreetFoodCatalogItem[]>(() => {
     const seenIds = new Set<string>();
+    const assignedMasterIds = new Set<string>();
     const items: StreetFoodCatalogItem[] = [];
 
     for (const seed of INITIAL_STREET_FOOD_PRODUCTS) {
@@ -1926,9 +2195,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       const ov = streetFoodDocs[seed.productId];
       if (ov?.deleted) continue;
 
+      const resolvedMasterId = ov?.masterProductId !== undefined ? ov.masterProductId : seed.masterProductId;
+      const masterRecord = resolvedMasterId ? streetFoodMasterBaseMap.get(resolvedMasterId) : undefined;
+      if (resolvedMasterId && (!masterRecord || masterRecord.deleted)) continue;
+
       const resolvedVendorId = ov?.vendorId !== undefined ? ov.vendorId : seed.vendorId;
-      const category = (ov?.category || seed.category).trim() || 'Snacks';
-      const itemName = ov?.name || seed.name;
+      const rawCategory = (masterRecord?.category || ov?.category || seed.category).trim() || 'Snacks';
+      const catOv = streetFoodCatLookup.get(rawCategory.toLowerCase());
+      if (catOv?.deleted) continue;
+      const category = catOv?.name || rawCategory;
+      const itemName = masterRecord?.name || ov?.name || seed.name;
       if (
         isRemovedPizzaCornerParcelCharge({
           productId: seed.productId,
@@ -1957,29 +2233,43 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       const vendorOv = resolvedVendorId ? streetFoodVendorDocs[resolvedVendorId] : undefined;
       if (vendorOv?.deleted) continue;
       const imageUrl =
-        ov &&
+        masterRecord?.imageUrl ||
+        (ov &&
         ov.imageUrl !== undefined &&
         !(seed.previousImageUrl !== undefined && ov.imageUrl === seed.previousImageUrl)
           ? ov.imageUrl
           : seed.imageUrl ||
             findMatchingRestaurantDishImage(itemName, category, liveRestaurantImageCandidates)
-              ?.imageUrl;
+              ?.imageUrl);
+
+      const isEnabled =
+        (ov ? ov.enabled : seed.enabled) &&
+        (vendorOv ? vendorOv.enabled : true) &&
+        (masterRecord ? masterRecord.enabled : true) &&
+        (catOv ? catOv.enabled : true);
+
+      if (resolvedMasterId && isEnabled) {
+        assignedMasterIds.add(resolvedMasterId);
+      }
 
       items.push({
         id: seed.productId,
-        rawCategory: category,
+        masterProductId: resolvedMasterId || undefined,
+        isMasterUnassigned: false,
+        rawCategory,
         c: category,
         n: itemName,
-        nh: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
-        description: ov?.description !== undefined ? ov.description : seed.description,
-        u: (ov?.unit !== undefined ? ov.unit : seed.unit) || undefined,
+        nh: masterRecord?.nameHi ?? (ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi),
+        description:
+          masterRecord?.description ?? (ov?.description !== undefined ? ov.description : seed.description),
+        u: (masterRecord?.unit ?? (ov?.unit !== undefined ? ov.unit : seed.unit)) || undefined,
         h: null,
         f: effectivePrice,
         regularPrice,
         discountPrice,
         imageUrl: imageUrl || undefined,
         available: ov ? ov.available : seed.available,
-        stockQty: ov?.stockQty,
+        stockQty: ov?.stockQty ?? seed.stockQty,
         stockNote: ov?.stockNote,
         vendorId: resolvedVendorId || undefined,
         vendorName:
@@ -1988,7 +2278,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           vendorOv?.nameHi ||
           (ov?.vendorNameHi !== undefined ? ov.vendorNameHi : seed.vendorNameHi) ||
           undefined,
-        enabled: (ov ? ov.enabled : seed.enabled) && (vendorOv ? vendorOv.enabled : true),
+        enabled: isEnabled,
         deleted: false,
         isCustom: false,
         originalPrice: seed.price,
@@ -2001,14 +2291,24 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       if (seenIds.has(d.productId) || d.deleted) continue;
       const vendorOv = d.vendorId ? streetFoodVendorDocs[d.vendorId] : undefined;
       if (vendorOv?.deleted) continue;
-      const category = d.category.trim() || 'Snacks';
+
+      const resolvedMasterId = d.masterProductId;
+      const masterRecord = resolvedMasterId ? streetFoodMasterBaseMap.get(resolvedMasterId) : undefined;
+      if (resolvedMasterId && (!masterRecord || masterRecord.deleted)) continue;
+
+      const rawCategory = (masterRecord?.category || d.category).trim() || 'Snacks';
+      const catOv = streetFoodCatLookup.get(rawCategory.toLowerCase());
+      if (catOv?.deleted) continue;
+      const category = catOv?.name || rawCategory;
+      const itemName = masterRecord?.name || d.name;
+
       if (
         isRemovedPizzaCornerParcelCharge({
           productId: d.productId,
           vendorId: d.vendorId,
           vendorName: vendorOv?.name || d.vendorName,
           category,
-          name: d.name,
+          name: itemName,
         })
       ) {
         continue;
@@ -2018,7 +2318,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ? INITIAL_STREET_FOOD_PRODUCTS.find(
               (s) =>
                 s.vendorId === d.vendorId &&
-                normalizeMenuProductName(s.name) === normalizeMenuProductName(d.name)
+                normalizeMenuProductName(s.name) === normalizeMenuProductName(itemName)
             )
           : undefined;
       const regularPrice =
@@ -2038,21 +2338,34 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
           ? seedByName?.imageUrl
           : undefined;
       const resolvedImageUrl =
-        d.imageUrl !== undefined &&
+        masterRecord?.imageUrl ||
+        (d.imageUrl !== undefined &&
         !(seedByName?.previousImageUrl !== undefined && d.imageUrl === seedByName.previousImageUrl)
           ? d.imageUrl
           : seedByNameImage ||
-            findMatchingRestaurantDishImage(d.name, category, liveRestaurantImageCandidates)
-              ?.imageUrl;
+            findMatchingRestaurantDishImage(itemName, category, liveRestaurantImageCandidates)
+              ?.imageUrl);
+
+      const isEnabled =
+        d.enabled &&
+        (vendorOv ? vendorOv.enabled : true) &&
+        (masterRecord ? masterRecord.enabled : true) &&
+        (catOv ? catOv.enabled : true);
+
+      if (resolvedMasterId && isEnabled) {
+        assignedMasterIds.add(resolvedMasterId);
+      }
 
       items.push({
         id: d.productId,
-        rawCategory: category,
+        masterProductId: resolvedMasterId || undefined,
+        isMasterUnassigned: false,
+        rawCategory,
         c: category,
-        n: d.name,
-        nh: d.nameHi,
-        description: d.description,
-        u: d.unit || undefined,
+        n: itemName,
+        nh: masterRecord?.nameHi ?? d.nameHi,
+        description: masterRecord?.description ?? d.description,
+        u: (masterRecord?.unit ?? d.unit) || undefined,
         h: null,
         f: effectivePrice,
         regularPrice,
@@ -2064,7 +2377,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         vendorId: d.vendorId,
         vendorName: vendorOv?.name || d.vendorName,
         vendorNameHi: vendorOv?.nameHi || d.vendorNameHi,
-        enabled: d.enabled && (vendorOv ? vendorOv.enabled : true),
+        enabled: isEnabled,
         deleted: false,
         isCustom: true,
         originalPrice: regularPrice,
@@ -2073,13 +2386,92 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       });
     }
 
+    // Append unassigned master products so customers see them inside their category marked Out of Stock (unorderable)
+    for (const master of streetFoodMasterBaseMap.values()) {
+      if (master.deleted || !master.enabled) continue;
+      if (assignedMasterIds.has(master.masterProductId)) continue;
+      const catOv = streetFoodCatLookup.get(master.category.toLowerCase());
+      if (catOv?.deleted || (catOv && !catOv.enabled)) continue;
+      const category = catOv?.name || master.category;
+
+      items.push({
+        id: master.masterProductId,
+        masterProductId: master.masterProductId,
+        isMasterUnassigned: true,
+        rawCategory: master.category,
+        c: category,
+        n: master.name,
+        nh: master.nameHi,
+        description: master.description,
+        u: master.unit,
+        h: null,
+        f: null,
+        regularPrice: 0,
+        imageUrl: master.imageUrl || undefined,
+        available: false,
+        stockQty: 0,
+        vendorId: undefined,
+        vendorName: undefined,
+        vendorNameHi: undefined,
+        enabled: true,
+        deleted: false,
+        isCustom: master.isCustom,
+        originalPrice: null,
+        hasOverride: false,
+        sortOrder: 500 + master.sortOrder,
+      });
+    }
+
     items.sort((a, b) => a.sortOrder - b.sortOrder || a.n.localeCompare(b.n));
     return items;
-  }, [streetFoodDocs, streetFoodVendorDocs, liveRestaurantImageCandidates]);
+  }, [
+    streetFoodMasterBaseMap,
+    streetFoodDocs,
+    streetFoodVendorDocs,
+    streetFoodCatLookup,
+    liveRestaurantImageCandidates,
+  ]);
 
   const streetFoodCatalog = useMemo<StreetFoodCatalogItem[]>(() => {
     return allStreetFoodItems.filter((item) => item.enabled);
   }, [allStreetFoodItems]);
+
+  const allStreetFoodMasterProducts = useMemo<LiveStreetFoodMasterProduct[]>(() => {
+    const assignmentsByMaster = new Map<
+      string,
+      { vendorIds: string[]; vendorNames: string[] }
+    >();
+    for (const item of allStreetFoodItems) {
+      if (!item.masterProductId || item.isMasterUnassigned || !item.enabled) continue;
+      const vid = item.vendorId || '';
+      const vname = item.vendorName || vid;
+      const entry = assignmentsByMaster.get(item.masterProductId) || {
+        vendorIds: [],
+        vendorNames: [],
+      };
+      if (vid && !entry.vendorIds.includes(vid)) {
+        entry.vendorIds.push(vid);
+        entry.vendorNames.push(vname);
+      }
+      assignmentsByMaster.set(item.masterProductId, entry);
+    }
+
+    return Array.from(streetFoodMasterBaseMap.values())
+      .map((m) => {
+        const assigned = assignmentsByMaster.get(m.masterProductId);
+        return {
+          ...m,
+          assignedVendorCount: assigned ? assigned.vendorIds.length : 0,
+          assignedVendorIds: assigned ? assigned.vendorIds : [],
+          assignedVendorNames: assigned ? assigned.vendorNames : [],
+        };
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  }, [streetFoodMasterBaseMap, allStreetFoodItems]);
+
+  const streetFoodMasterProducts = useMemo<LiveStreetFoodMasterProduct[]>(() => {
+    return allStreetFoodMasterProducts.filter((m) => m.enabled && !m.deleted);
+  }, [allStreetFoodMasterProducts]);
 
   const allStreetFoodVendors = useMemo<LiveStreetFoodVendor[]>(() => {
     const seenIds = new Set<string>();
@@ -2089,6 +2481,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     >();
 
     for (const item of allStreetFoodItems) {
+      if (item.isMasterUnassigned) continue;
       const vid =
         item.vendorId || (item.vendorName ? slugifyVendorId(item.vendorName) : '');
       if (!vid) continue;
@@ -2107,78 +2500,135 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       vendorStats.set(vid, entry);
     }
 
+    const buildVendorEntry = (params: {
+      vendorId: string;
+      name: string;
+      nameHi?: string;
+      description?: string;
+      address?: string;
+      logoUrl?: string;
+      rawAvailable: boolean;
+      openTime?: string;
+      closeTime?: string;
+      scheduleEnabled?: boolean;
+      manualOverride?: ManualOverrideMode;
+      weeklySchedule?: WeeklyVendorSchedule;
+      enabled: boolean;
+      isCustom: boolean;
+      sortOrder: number;
+    }): LiveStreetFoodVendor => {
+      const effectiveManualOverride: ManualOverrideMode =
+        params.manualOverride ?? (params.rawAvailable === false ? 'closed' : 'auto');
+      const scheduleStatus = resolveVendorScheduleStatus({
+        openTime: params.openTime || DEFAULT_VENDOR_OPEN_TIME,
+        closeTime: params.closeTime || DEFAULT_VENDOR_CLOSE_TIME,
+        scheduleEnabled: params.scheduleEnabled ?? true,
+        manualOverride: effectiveManualOverride,
+        weeklySchedule: params.weeklySchedule,
+        nowMs: istNowMs,
+      });
+      const stats = vendorStats.get(params.vendorId);
+      return {
+        vendorId: params.vendorId,
+        name: params.name,
+        nameHi: params.nameHi,
+        description: params.description,
+        address: params.address,
+        logoUrl: params.logoUrl,
+        available: scheduleStatus.isOpen,
+        openTime: normalizeHHMM(params.openTime, DEFAULT_VENDOR_OPEN_TIME),
+        closeTime: normalizeHHMM(params.closeTime, DEFAULT_VENDOR_CLOSE_TIME),
+        openMinutes: scheduleStatus.openMinutes,
+        closeMinutes: scheduleStatus.closeMinutes,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: params.scheduleEnabled ?? true,
+        manualOverride: effectiveManualOverride,
+        weeklySchedule: params.weeklySchedule,
+        scheduleStatus,
+        enabled: params.enabled,
+        deleted: false,
+        isCustom: params.isCustom,
+        sortOrder: params.sortOrder,
+        itemCount: stats?.itemCount || 0,
+        availableItemCount: stats?.availableItemCount || 0,
+        categories: stats?.categories || [],
+      };
+    };
+
     const list: LiveStreetFoodVendor[] = [];
 
     for (const seed of INITIAL_STREET_FOOD_VENDORS) {
       seenIds.add(seed.vendorId);
       const ov = streetFoodVendorDocs[seed.vendorId];
       if (ov?.deleted) continue;
-      const stats = vendorStats.get(seed.vendorId);
-      list.push({
-        vendorId: seed.vendorId,
-        name: ov?.name || seed.name,
-        nameHi: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
-        description: ov?.description !== undefined ? ov.description : seed.description,
-        address: ov?.address !== undefined ? ov.address : seed.address,
-        logoUrl: (ov && ov.logoUrl !== undefined ? ov.logoUrl : seed.logoUrl) || undefined,
-        available: ov ? ov.available : seed.available,
-        enabled: ov ? ov.enabled : seed.enabled,
-        deleted: false,
-        isCustom: false,
-        sortOrder: ov?.sortOrder ?? seed.sortOrder,
-        itemCount: stats?.itemCount || 0,
-        availableItemCount: stats?.availableItemCount || 0,
-        categories: stats?.categories || [],
-      });
+      list.push(
+        buildVendorEntry({
+          vendorId: seed.vendorId,
+          name: ov?.name || seed.name,
+          nameHi: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
+          description: ov?.description !== undefined ? ov.description : seed.description,
+          address: ov?.address !== undefined ? ov.address : seed.address,
+          logoUrl: (ov && ov.logoUrl !== undefined ? ov.logoUrl : seed.logoUrl) || undefined,
+          rawAvailable: ov ? ov.available : seed.available,
+          openTime: ov?.openTime || seed.openTime,
+          closeTime: ov?.closeTime || seed.closeTime,
+          scheduleEnabled: ov?.scheduleEnabled ?? seed.scheduleEnabled ?? true,
+          manualOverride: ov?.manualOverride ?? seed.manualOverride,
+          weeklySchedule: ov?.weeklySchedule ?? seed.weeklySchedule,
+          enabled: ov ? ov.enabled : seed.enabled,
+          isCustom: false,
+          sortOrder: ov?.sortOrder ?? seed.sortOrder,
+        })
+      );
     }
 
     for (const docV of Object.values(streetFoodVendorDocs)) {
       if (seenIds.has(docV.vendorId) || docV.deleted) continue;
       seenIds.add(docV.vendorId);
-      const stats = vendorStats.get(docV.vendorId);
-      list.push({
-        vendorId: docV.vendorId,
-        name: docV.name,
-        nameHi: docV.nameHi,
-        description: docV.description,
-        address: docV.address,
-        logoUrl: docV.logoUrl || undefined,
-        available: docV.available,
-        enabled: docV.enabled,
-        deleted: false,
-        isCustom: true,
-        sortOrder: docV.sortOrder ?? 50,
-        itemCount: stats?.itemCount || 0,
-        availableItemCount: stats?.availableItemCount || 0,
-        categories: stats?.categories || [],
-      });
+      list.push(
+        buildVendorEntry({
+          vendorId: docV.vendorId,
+          name: docV.name,
+          nameHi: docV.nameHi,
+          description: docV.description,
+          address: docV.address,
+          logoUrl: docV.logoUrl || undefined,
+          rawAvailable: docV.available,
+          openTime: docV.openTime,
+          closeTime: docV.closeTime,
+          scheduleEnabled: docV.scheduleEnabled ?? true,
+          manualOverride: docV.manualOverride,
+          weeklySchedule: docV.weeklySchedule,
+          enabled: docV.enabled,
+          isCustom: true,
+          sortOrder: docV.sortOrder ?? 50,
+        })
+      );
     }
 
     // Derive vendors for any standalone streetFoodProducts carrying vendorId/vendorName without a vendor doc
     for (const item of allStreetFoodItems) {
+      if (item.isMasterUnassigned) continue;
       const vid =
         item.vendorId || (item.vendorName ? slugifyVendorId(item.vendorName) : '');
       if (!vid || seenIds.has(vid)) continue;
       seenIds.add(vid);
-      const stats = vendorStats.get(vid);
-      list.push({
-        vendorId: vid,
-        name: item.vendorName || vid,
-        nameHi: item.vendorNameHi,
-        available: true,
-        enabled: true,
-        deleted: false,
-        isCustom: true,
-        sortOrder: 80,
-        itemCount: stats?.itemCount || 0,
-        availableItemCount: stats?.availableItemCount || 0,
-        categories: stats?.categories || [],
-      });
+      list.push(
+        buildVendorEntry({
+          vendorId: vid,
+          name: item.vendorName || vid,
+          nameHi: item.vendorNameHi,
+          rawAvailable: true,
+          enabled: true,
+          isCustom: true,
+          sortOrder: 80,
+        })
+      );
     }
 
     list.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     return list;
-  }, [allStreetFoodItems, streetFoodVendorDocs]);
+  }, [allStreetFoodItems, streetFoodVendorDocs, istNowMs]);
 
   const streetFoodVendors = useMemo<LiveStreetFoodVendor[]>(() => {
     return allStreetFoodVendors.filter((v) => v.enabled && !v.deleted);
@@ -2900,6 +3350,46 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       });
     }
 
+    // Street Food categories (always includes core 4 categories + vendor menu categories)
+    const sfCounts = new Map<string, number>();
+    const sfFallbackImg = new Map<string, string>();
+    for (const s of allStreetFoodItems) {
+      if (!s.enabled) continue;
+      sfCounts.set(s.rawCategory, (sfCounts.get(s.rawCategory) || 0) + 1);
+      if (s.imageUrl && !sfFallbackImg.has(s.rawCategory)) {
+        sfFallbackImg.set(s.rawCategory, s.imageUrl);
+      }
+    }
+    const baseSfCats = [
+      ...new Set([
+        ...STREET_FOOD_CATEGORIES.map((c) => c.sourceName),
+        ...allStreetFoodItems.map((x) => x.rawCategory),
+      ]),
+    ];
+    baseSfCats.forEach((sourceName, idx) => {
+      const catId = makeCategoryDocId('street_food', undefined, sourceName);
+      const ov = categoryDocs[catId];
+      if (ov?.deleted) return;
+      const seedCat = STREET_FOOD_CATEGORIES.find(
+        (c) => c.sourceName.toLowerCase() === sourceName.toLowerCase()
+      );
+      const defaultImg = seedCat?.imageUrl || sfFallbackImg.get(sourceName);
+      const resolvedImg = ov && ov.imageUrl !== undefined ? ov.imageUrl : defaultImg;
+      map.set(catId, {
+        categoryId: catId,
+        scope: 'street_food',
+        sourceName,
+        name: ov?.name || seedCat?.name || sourceName,
+        nameHi: ov?.nameHi !== undefined ? ov.nameHi : seedCat?.nameHi || CAT_HI[sourceName],
+        imageUrl: resolvedImg || undefined,
+        enabled: ov ? ov.enabled : true,
+        deleted: false,
+        sortOrder: ov?.sortOrder ?? seedCat?.sortOrder ?? idx + 10,
+        isCustom: !seedCat,
+        itemCount: sfCounts.get(sourceName) || 0,
+      });
+    });
+
     // Any standalone custom categories from Firestore not yet covered
     Object.values(categoryDocs).forEach((ov) => {
       if (ov.deleted || map.has(ov.categoryId)) return;
@@ -2922,10 +3412,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     return Array.from(map.values()).sort(
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
     );
-  }, [allGroceryItems, baseRestaurantEntries, categoryDocs]);
+  }, [allGroceryItems, allStreetFoodItems, baseRestaurantEntries, categoryDocs]);
 
   const groceryCategories = useMemo<LiveCategoryItem[]>(() => {
     return allCategories.filter((c) => c.scope === 'grocery' && c.enabled && !c.deleted);
+  }, [allCategories]);
+
+  const streetFoodCategories = useMemo<LiveCategoryItem[]>(() => {
+    return allCategories.filter((c) => c.scope === 'street_food' && c.enabled && !c.deleted);
   }, [allCategories]);
 
   // Helper assertions
@@ -3251,6 +3745,209 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  // Master Product Catalogue CRUD (Super Admin only)
+  const upsertStreetFoodMasterProduct = async (
+    payload: UpsertStreetFoodMasterPayload
+  ): Promise<string> => {
+    requireSuperAdmin();
+    const rawName = payload.name.trim().slice(0, 120);
+    if (!rawName) {
+      throw new Error('Master product name is required.');
+    }
+    const cleanId = payload.masterProductId
+      ? sanitizeFirestoreId(payload.masterProductId, 64)
+      : sanitizeFirestoreId(`sf_master_${slugifyVendorId(rawName)}_${Date.now().toString(36)}`, 64);
+    const docPath = `streetFoodMasterProducts/${cleanId}`;
+    const existing = streetFoodMasterDocs[cleanId];
+    const seed = INITIAL_STREET_FOOD_MASTER_PRODUCTS.find((x) => x.masterProductId === cleanId);
+
+    const record: Record<string, unknown> = {
+      masterProductId: cleanId,
+      name: rawName,
+      nameHi: (payload.nameHi || '').trim().slice(0, 120),
+      description: (payload.description || '').trim().slice(0, 300),
+      category: payload.category.trim().slice(0, 80) || 'Pani Puri',
+      unit: (payload.unit || '').trim().slice(0, 40),
+      available: Boolean(payload.available),
+      enabled: Boolean(payload.enabled),
+      deleted: false,
+      isCustom: seed ? false : true,
+      sortOrder: Math.max(
+        0,
+        Math.min(1000, Math.round(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? 50))
+      ),
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (payload.hasExplicitImageUrl) {
+      record.imageUrl = (payload.imageUrl || '').trim().slice(0, 1000);
+    } else if (existing?.imageUrl !== undefined) {
+      record.imageUrl = existing.imageUrl;
+    } else if (seed?.imageUrl) {
+      record.imageUrl = seed.imageUrl;
+    }
+
+    try {
+      await setDoc(doc(db, 'streetFoodMasterProducts', cleanId), record);
+      return cleanId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const deleteStreetFoodMasterProduct = async (masterProductId: string) => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(masterProductId, 64);
+    const docPath = `streetFoodMasterProducts/${cleanId}`;
+    const seed = INITIAL_STREET_FOOD_MASTER_PRODUCTS.find((x) => x.masterProductId === cleanId);
+    const existing = streetFoodMasterDocs[cleanId];
+    try {
+      if (seed && !existing?.isCustom) {
+        await setDoc(doc(db, 'streetFoodMasterProducts', cleanId), {
+          masterProductId: cleanId,
+          name: existing?.name || seed.name,
+          nameHi: existing?.nameHi || seed.nameHi || '',
+          category: existing?.category || seed.category,
+          available: false,
+          enabled: false,
+          deleted: true,
+          isCustom: false,
+          sortOrder: existing?.sortOrder ?? seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(doc(db, 'streetFoodMasterProducts', cleanId));
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  const assignMasterProductsToVendor = async (
+    payload: AssignMasterProductsToVendorPayload
+  ): Promise<number> => {
+    requireSuperAdmin();
+    const cleanVendorId = sanitizeFirestoreId(payload.vendorId, 64);
+    const vendor = streetFoodVendorsByIdMap.get(cleanVendorId);
+    if (!vendor) {
+      throw new Error('Selected Street Food vendor not found.');
+    }
+    if (!payload.entries || payload.entries.length === 0) {
+      return 0;
+    }
+
+    const batch = writeBatch(db);
+    let writeCount = 0;
+
+    for (const entry of payload.entries) {
+      const cleanMasterId = sanitizeFirestoreId(entry.masterProductId, 64);
+      const master = streetFoodMasterBaseMap.get(cleanMasterId);
+      if (!master || master.deleted) continue;
+
+      const cleanPrice = Math.max(
+        0,
+        Math.min(100000, Math.round(Number(entry.price) * 100) / 100)
+      );
+      if (!Number.isFinite(cleanPrice) || cleanPrice < 0) continue;
+
+      const cleanDiscount =
+        entry.discountPrice !== undefined &&
+        Number.isFinite(entry.discountPrice) &&
+        entry.discountPrice > 0 &&
+        entry.discountPrice < cleanPrice
+          ? Math.round(Number(entry.discountPrice) * 100) / 100
+          : 0;
+
+      const existingAssignment = allStreetFoodItems.find(
+        (it) => !it.isMasterUnassigned && it.vendorId === cleanVendorId && it.masterProductId === cleanMasterId
+      );
+      const assignDocId = existingAssignment
+        ? sanitizeFirestoreId(String(existingAssignment.id), 64)
+        : sanitizeFirestoreId(
+            `sf_assign_${cleanVendorId.slice(0, 22)}_${cleanMasterId.slice(0, 28)}`,
+            64
+          );
+
+      const record: Record<string, unknown> = {
+        productId: assignDocId,
+        masterProductId: cleanMasterId,
+        name: master.name.slice(0, 120),
+        nameHi: (master.nameHi || '').slice(0, 120),
+        description: (master.description || '').slice(0, 300),
+        category: master.category.slice(0, 80),
+        unit: (master.unit || '').slice(0, 40),
+        price: cleanPrice,
+        discountPrice: cleanDiscount,
+        stockNote: '',
+        vendorId: cleanVendorId,
+        vendorName: vendor.name.slice(0, 100),
+        vendorNameHi: (vendor.nameHi || '').slice(0, 100),
+        available: Boolean(entry.available),
+        enabled: true,
+        deleted: false,
+        isCustom: true,
+        sortOrder: existingAssignment?.sortOrder ?? Math.min(1000, 100 + master.sortOrder),
+        updatedByUid: user!.uid,
+        updatedAt: serverTimestamp(),
+      };
+      if (entry.stockQty !== undefined && Number.isFinite(entry.stockQty)) {
+        record.stockQty = Math.max(0, Math.min(100000, Math.round(entry.stockQty)));
+      }
+      if (master.imageUrl) {
+        record.imageUrl = master.imageUrl.slice(0, 1000);
+      }
+
+      batch.set(doc(db, 'streetFoodProducts', assignDocId), record);
+      writeCount += 1;
+    }
+
+    if (writeCount === 0) return 0;
+
+    try {
+      await batch.commit();
+      return writeCount;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `streetFoodVendors/${cleanVendorId}`);
+    }
+  };
+
+  // Unassigns product ONLY from that vendor without deleting the central Master Product Catalogue item
+  const unassignStreetFoodVendorProduct = async (productId: string) => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const seed = INITIAL_STREET_FOOD_PRODUCTS.find((x) => x.productId === cleanId);
+    const existing = streetFoodDocs[cleanId];
+    const docPath = `streetFoodProducts/${cleanId}`;
+    try {
+      if (seed && !existing?.isCustom) {
+        await setDoc(doc(db, 'streetFoodProducts', cleanId), {
+          productId: cleanId,
+          ...(seed.masterProductId ? { masterProductId: seed.masterProductId } : {}),
+          name: existing?.name || seed.name,
+          nameHi: existing?.nameHi || seed.nameHi || '',
+          category: existing?.category || seed.category,
+          price: existing?.price ?? seed.price,
+          vendorId: existing?.vendorId || seed.vendorId,
+          vendorName: existing?.vendorName || seed.vendorName,
+          vendorNameHi: existing?.vendorNameHi || seed.vendorNameHi || '',
+          available: false,
+          enabled: false,
+          deleted: true,
+          isCustom: false,
+          sortOrder: existing?.sortOrder ?? seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(doc(db, 'streetFoodProducts', cleanId));
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
   // Street Food CRUD & Vendor Batch Import (Super Admin for create/price/import/delete; Admin allowed stock toggle)
   const upsertStreetFoodProduct = async (payload: UpsertStreetFoodPayload): Promise<string> => {
     requireSuperAdmin();
@@ -3260,6 +3957,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const docPath = `streetFoodProducts/${cleanId}`;
     const existing = streetFoodDocs[cleanId];
     const seed = INITIAL_STREET_FOOD_PRODUCTS.find((x) => x.productId === cleanId);
+    const resolvedMasterId =
+      payload.masterProductId ?? existing?.masterProductId ?? seed?.masterProductId ?? '';
     const cleanPrice = Math.max(
       0,
       Math.min(100000, Math.round(Number(payload.price) * 100) / 100)
@@ -3285,6 +3984,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
 
     const record: Record<string, unknown> = {
       productId: cleanId,
+      ...(resolvedMasterId ? { masterProductId: sanitizeFirestoreId(resolvedMasterId, 64) } : {}),
       name: payload.name.trim().slice(0, 120) || 'Street Food Item',
       nameHi: (payload.nameHi || '').trim().slice(0, 120),
       description: (payload.description || '').trim().slice(0, 300),
@@ -3362,6 +4062,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       } else if (seed && isSuperAdmin) {
         await setDoc(doc(db, 'streetFoodProducts', cleanId), {
           productId: cleanId,
+          ...(seed.masterProductId ? { masterProductId: seed.masterProductId } : {}),
           name: seed.name,
           nameHi: seed.nameHi || '',
           description: seed.description || '',
@@ -3399,6 +4100,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       if (seed && !existing?.isCustom) {
         await setDoc(doc(db, 'streetFoodProducts', cleanId), {
           productId: cleanId,
+          ...(seed.masterProductId ? { masterProductId: seed.masterProductId } : {}),
           name: existing?.name || seed.name,
           nameHi: existing?.nameHi || seed.nameHi || '',
           category: existing?.category || seed.category,
@@ -3437,6 +4139,30 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const docPath = `streetFoodVendors/${cleanId}`;
     const existing = streetFoodVendorDocs[cleanId];
     const seed = INITIAL_STREET_FOOD_VENDORS.find((x) => x.vendorId === cleanId);
+    const liveVendor = streetFoodVendorsByIdMap.get(cleanId);
+
+    const openTime = existing?.openTime || seed?.openTime || DEFAULT_VENDOR_OPEN_TIME;
+    const closeTime = existing?.closeTime || seed?.closeTime || DEFAULT_VENDOR_CLOSE_TIME;
+    const openMinutes =
+      existing?.openMinutes ?? parseTimeToMinutes(openTime, parseTimeToMinutes(DEFAULT_VENDOR_OPEN_TIME, 600));
+    const closeMinutes =
+      existing?.closeMinutes ?? parseTimeToMinutes(closeTime, parseTimeToMinutes(DEFAULT_VENDOR_CLOSE_TIME, 1320));
+    const scheduleEnabled = existing?.scheduleEnabled ?? seed?.scheduleEnabled ?? true;
+    const weeklySchedule = existing?.weeklySchedule ?? seed?.weeklySchedule;
+    const nextManualOverride: ManualOverrideMode = payload.available
+      ? existing?.manualOverride === 'closed'
+        ? 'auto'
+        : existing?.manualOverride || 'auto'
+      : 'closed';
+
+    const resolvedSchedule = resolveVendorScheduleStatus({
+      openTime,
+      closeTime,
+      scheduleEnabled,
+      manualOverride: nextManualOverride,
+      weeklySchedule,
+      nowMs: Date.now(),
+    });
 
     const record: Record<string, unknown> = {
       vendorId: cleanId,
@@ -3446,13 +4172,21 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         .trim()
         .slice(0, 300),
       address: (payload.address ?? existing?.address ?? seed?.address ?? '').trim().slice(0, 200),
-      available: Boolean(payload.available),
+      available: resolvedSchedule.isOpen,
+      openTime,
+      closeTime,
+      openMinutes,
+      closeMinutes,
+      timezone: IST_TIMEZONE,
+      scheduleEnabled,
+      manualOverride: nextManualOverride,
+      ...(weeklySchedule ? { weeklySchedule } : {}),
       enabled: Boolean(payload.enabled),
       deleted: false,
       isCustom: seed ? false : true,
       sortOrder: Math.max(
         0,
-        Math.min(1000, Math.round(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? 50))
+        Math.min(1000, Math.round(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? liveVendor?.sortOrder ?? 50))
       ),
       updatedByUid: user!.uid,
       updatedAt: serverTimestamp(),
@@ -3469,6 +4203,155 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     try {
       await setDoc(doc(db, 'streetFoodVendors', cleanId), record);
       return cleanId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const saveStreetFoodVendorSchedule = async (
+    payload: SaveStreetFoodVendorSchedulePayload
+  ): Promise<RestaurantScheduleResolution> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(payload.vendorId, 64);
+    const liveVendor = streetFoodVendorsByIdMap.get(cleanId);
+    const existing = streetFoodVendorDocs[cleanId];
+    const seed = INITIAL_STREET_FOOD_VENDORS.find((x) => x.vendorId === cleanId);
+    const docPath = `streetFoodVendors/${cleanId}`;
+
+    const cleanWeekly = payload.weeklySchedule
+      ? sanitizeWeeklyVendorSchedule(payload.weeklySchedule, payload.openTime, payload.closeTime)
+      : existing?.weeklySchedule;
+
+    const validation = validateVendorSchedule(
+      payload.openTime,
+      payload.closeTime,
+      cleanWeekly
+    );
+    if (!validation.valid) {
+      throw new Error(validation.errorEn || 'Invalid vendor schedule.');
+    }
+
+    const nextOverride = payload.manualOverride
+      ? normalizeManualOverride(payload.manualOverride)
+      : normalizeManualOverride(existing?.manualOverride ?? liveVendor?.manualOverride ?? 'auto');
+
+    const resolved = resolveVendorScheduleStatus({
+      openTime: validation.openTime,
+      closeTime: validation.closeTime,
+      scheduleEnabled: payload.scheduleEnabled,
+      manualOverride: nextOverride,
+      weeklySchedule: cleanWeekly,
+      nowMs: Date.now(),
+    });
+
+    try {
+      if (existing) {
+        await updateDoc(doc(db, 'streetFoodVendors', cleanId), {
+          openTime: validation.openTime,
+          closeTime: validation.closeTime,
+          openMinutes: validation.openMinutes,
+          closeMinutes: validation.closeMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: Boolean(payload.scheduleEnabled),
+          manualOverride: nextOverride,
+          ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
+          available: resolved.isOpen,
+          scheduleUpdatedAt: serverTimestamp(),
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'streetFoodVendors', cleanId), {
+          vendorId: cleanId,
+          name: (liveVendor?.name || seed?.name || cleanId).slice(0, 100),
+          nameHi: (liveVendor?.nameHi || seed?.nameHi || '').slice(0, 100),
+          description: (liveVendor?.description || seed?.description || '').slice(0, 300),
+          address: (liveVendor?.address || seed?.address || '').slice(0, 200),
+          ...(liveVendor?.logoUrl || seed?.logoUrl
+            ? { logoUrl: liveVendor?.logoUrl || seed?.logoUrl }
+            : {}),
+          available: resolved.isOpen,
+          openTime: validation.openTime,
+          closeTime: validation.closeTime,
+          openMinutes: validation.openMinutes,
+          closeMinutes: validation.closeMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: Boolean(payload.scheduleEnabled),
+          manualOverride: nextOverride,
+          ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
+          scheduleUpdatedAt: serverTimestamp(),
+          enabled: liveVendor?.enabled ?? seed?.enabled ?? true,
+          deleted: false,
+          isCustom: seed ? false : true,
+          sortOrder: liveVendor?.sortOrder ?? seed?.sortOrder ?? 50,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return resolved;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const setStreetFoodVendorManualOverride = async (
+    vendorId: string,
+    mode: ManualOverrideMode
+  ) => {
+    requireAdmin();
+    const cleanId = sanitizeFirestoreId(vendorId, 64);
+    const cleanMode = normalizeManualOverride(mode);
+    const existing = streetFoodVendorDocs[cleanId];
+    const seed = INITIAL_STREET_FOOD_VENDORS.find((x) => x.vendorId === cleanId);
+    const liveVendor = streetFoodVendorsByIdMap.get(cleanId);
+    const docPath = `streetFoodVendors/${cleanId}`;
+
+    const resolved = resolveVendorScheduleStatus({
+      openTime: existing?.openTime || liveVendor?.openTime || seed?.openTime,
+      closeTime: existing?.closeTime || liveVendor?.closeTime || seed?.closeTime,
+      scheduleEnabled: existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? true,
+      manualOverride: cleanMode,
+      weeklySchedule: existing?.weeklySchedule ?? liveVendor?.weeklySchedule,
+      nowMs: Date.now(),
+    });
+
+    try {
+      if (existing) {
+        await updateDoc(doc(db, 'streetFoodVendors', cleanId), {
+          manualOverride: cleanMode,
+          available: resolved.isOpen,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (isSuperAdmin) {
+        await setDoc(doc(db, 'streetFoodVendors', cleanId), {
+          vendorId: cleanId,
+          name: (liveVendor?.name || seed?.name || cleanId).slice(0, 100),
+          nameHi: (liveVendor?.nameHi || seed?.nameHi || '').slice(0, 100),
+          description: (liveVendor?.description || seed?.description || '').slice(0, 300),
+          address: (liveVendor?.address || seed?.address || '').slice(0, 200),
+          ...(liveVendor?.logoUrl || seed?.logoUrl
+            ? { logoUrl: liveVendor?.logoUrl || seed?.logoUrl }
+            : {}),
+          available: resolved.isOpen,
+          openTime: liveVendor?.openTime || seed?.openTime || DEFAULT_VENDOR_OPEN_TIME,
+          closeTime: liveVendor?.closeTime || seed?.closeTime || DEFAULT_VENDOR_CLOSE_TIME,
+          openMinutes: liveVendor?.openMinutes ?? 600,
+          closeMinutes: liveVendor?.closeMinutes ?? 1320,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: liveVendor?.scheduleEnabled ?? true,
+          manualOverride: cleanMode,
+          ...(liveVendor?.weeklySchedule ? { weeklySchedule: liveVendor.weeklySchedule } : {}),
+          enabled: liveVendor?.enabled ?? seed?.enabled ?? true,
+          deleted: false,
+          isCustom: seed ? false : true,
+          sortOrder: liveVendor?.sortOrder ?? seed?.sortOrder ?? 50,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        throw new Error('Vendor schedule document not initialized yet.');
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, docPath);
     }
@@ -5380,10 +6263,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     toggleLooseGroceryStock,
     deleteLooseGroceryProduct,
     resetLooseGroceryProduct,
+    upsertStreetFoodMasterProduct,
+    deleteStreetFoodMasterProduct,
+    assignMasterProductsToVendor,
+    unassignStreetFoodVendorProduct,
     upsertStreetFoodProduct,
     toggleStreetFoodStock,
     deleteStreetFoodProduct,
     upsertStreetFoodVendor,
+    saveStreetFoodVendorSchedule,
+    setStreetFoodVendorManualOverride,
     deleteStreetFoodVendor,
     importStreetFoodMenuBatch,
     upsertRestaurant,
@@ -5414,10 +6303,16 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     toggleLooseGroceryStock,
     deleteLooseGroceryProduct,
     resetLooseGroceryProduct,
+    upsertStreetFoodMasterProduct,
+    deleteStreetFoodMasterProduct,
+    assignMasterProductsToVendor,
+    unassignStreetFoodVendorProduct,
     upsertStreetFoodProduct,
     toggleStreetFoodStock,
     deleteStreetFoodProduct,
     upsertStreetFoodVendor,
+    saveStreetFoodVendorSchedule,
+    setStreetFoodVendorManualOverride,
     deleteStreetFoodVendor,
     importStreetFoodMenuBatch,
     upsertRestaurant,
@@ -5458,6 +6353,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.deleteLooseGroceryProduct(...args)) as StoreConfigContextValue['deleteLooseGroceryProduct'],
       resetLooseGroceryProduct: ((...args) =>
         actionsRef.current.resetLooseGroceryProduct(...args)) as StoreConfigContextValue['resetLooseGroceryProduct'],
+      upsertStreetFoodMasterProduct: ((...args) =>
+        actionsRef.current.upsertStreetFoodMasterProduct(...args)) as StoreConfigContextValue['upsertStreetFoodMasterProduct'],
+      deleteStreetFoodMasterProduct: ((...args) =>
+        actionsRef.current.deleteStreetFoodMasterProduct(...args)) as StoreConfigContextValue['deleteStreetFoodMasterProduct'],
+      assignMasterProductsToVendor: ((...args) =>
+        actionsRef.current.assignMasterProductsToVendor(...args)) as StoreConfigContextValue['assignMasterProductsToVendor'],
+      unassignStreetFoodVendorProduct: ((...args) =>
+        actionsRef.current.unassignStreetFoodVendorProduct(...args)) as StoreConfigContextValue['unassignStreetFoodVendorProduct'],
       upsertStreetFoodProduct: ((...args) =>
         actionsRef.current.upsertStreetFoodProduct(...args)) as StoreConfigContextValue['upsertStreetFoodProduct'],
       toggleStreetFoodStock: ((...args) =>
@@ -5466,6 +6369,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.deleteStreetFoodProduct(...args)) as StoreConfigContextValue['deleteStreetFoodProduct'],
       upsertStreetFoodVendor: ((...args) =>
         actionsRef.current.upsertStreetFoodVendor(...args)) as StoreConfigContextValue['upsertStreetFoodVendor'],
+      saveStreetFoodVendorSchedule: ((...args) =>
+        actionsRef.current.saveStreetFoodVendorSchedule(...args)) as StoreConfigContextValue['saveStreetFoodVendorSchedule'],
+      setStreetFoodVendorManualOverride: ((...args) =>
+        actionsRef.current.setStreetFoodVendorManualOverride(...args)) as StoreConfigContextValue['setStreetFoodVendorManualOverride'],
       deleteStreetFoodVendor: ((...args) =>
         actionsRef.current.deleteStreetFoodVendor(...args)) as StoreConfigContextValue['deleteStreetFoodVendor'],
       importStreetFoodMenuBatch: ((...args) =>
@@ -5519,6 +6426,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       looseGroceryCatalog,
       looseGroceryOverrides: looseGroceryDocs,
       looseGroceryCategories,
+      allStreetFoodMasterProducts,
+      streetFoodMasterProducts,
       allStreetFoodItems,
       streetFoodCatalog,
       streetFoodOverrides: streetFoodDocs,
@@ -5528,6 +6437,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       liveRestaurants,
       allCategories,
       groceryCategories,
+      streetFoodCategories,
       allFoodAddons,
       restaurantAddonStates: restaurantAddonStateDocs,
       storeSettings,
@@ -5549,6 +6459,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       looseGroceryCatalog,
       looseGroceryDocs,
       looseGroceryCategories,
+      allStreetFoodMasterProducts,
+      streetFoodMasterProducts,
       allStreetFoodItems,
       streetFoodCatalog,
       streetFoodDocs,
@@ -5558,6 +6470,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       liveRestaurants,
       allCategories,
       groceryCategories,
+      streetFoodCategories,
       allFoodAddons,
       restaurantAddonStateDocs,
       storeSettings,

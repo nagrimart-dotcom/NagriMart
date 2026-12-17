@@ -46,7 +46,7 @@ import { ImageUploadField } from './ImageUploadField';
    ========================================================= */
 interface CategoryFormState {
   categoryId?: string;
-  scope: 'grocery' | 'restaurant';
+  scope: 'grocery' | 'restaurant' | 'street_food';
   restaurantId?: string;
   sourceName: string;
   name: string;
@@ -70,7 +70,7 @@ export function CategoriesPanel({
 }) {
   const { allCategories, allRestaurants, upsertCategory, deleteCategory } = useStoreConfig();
   const canManage = isSuperAdmin;
-  const [scopeTab, setScopeTab] = useState<'grocery' | 'restaurant'>(
+  const [scopeTab, setScopeTab] = useState<'grocery' | 'restaurant' | 'street_food'>(
     lockedRestaurantId ? 'restaurant' : 'grocery'
   );
   const [restFilter, setRestFilter] = useState<string>(
@@ -262,6 +262,17 @@ export function CategoriesPanel({
             >
               {lang === 'hi' ? 'रेस्टोरेंट कैटेगरी' : 'Restaurant Categories'}
             </button>
+            <button
+              type="button"
+              onClick={() => setScopeTab('street_food')}
+              className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+                scopeTab === 'street_food'
+                  ? 'bg-[#EC4899] text-white border-[#EC4899]'
+                  : 'bg-white dark:bg-[#131C2E] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:bg-[#FDF2F8] dark:hover:bg-[#2A1527]'
+              }`}
+            >
+              {lang === 'hi' ? 'स्ट्रीट फूड कैटेगरी' : 'Street Food Categories'}
+            </button>
 
             {scopeTab === 'restaurant' && (
               <select
@@ -444,7 +455,9 @@ export function CategoriesPanel({
                         className="w-full h-full object-contain rounded-lg"
                       />
                     ) : (
-                      <span className="text-lg">{cat.scope === 'grocery' ? '🛒' : '🍴'}</span>
+                      <span className="text-lg">
+                        {cat.scope === 'grocery' ? '🛒' : cat.scope === 'street_food' ? '🧆' : '🍴'}
+                      </span>
                     )}
                   </div>
                   <div className="min-w-0">
@@ -693,10 +706,13 @@ export function StockControlPanel({
 
     if (scopeFilter === 'all' || scopeFilter === 'street_food') {
       allStreetFoodItems.forEach((sf) => {
+        if (sf.isMasterUnassigned) return;
         rows.push({
           key: `sf_${sf.id}`,
           kind: 'street_food',
-          shopName: lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food',
+          shopName: sf.vendorName
+            ? `${lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food'} · ${lang === 'hi' && sf.vendorNameHi ? sf.vendorNameHi : sf.vendorName}`
+            : lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food',
           itemId: String(sf.id),
           name: lang === 'hi' ? sf.nh || sf.n : sf.n,
           category: sf.c,

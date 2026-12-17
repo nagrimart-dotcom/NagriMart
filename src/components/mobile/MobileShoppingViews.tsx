@@ -26,6 +26,7 @@ import type {
   LiveRestaurantFood,
   LooseCategorySummary,
   StoreSettingsState,
+  StreetFoodCatalogItem,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI, MenuItem } from '../../data/nagriData';
 import type { EvaluatedSmartCombo } from '../../data/smartComboData';
@@ -175,7 +176,7 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
 interface MobileProductCardProps {
   lang: LangCode;
   shopId: string;
-  item: GroceryCatalogItem | LiveRestaurantFood | MenuItem;
+  item: GroceryCatalogItem | StreetFoodCatalogItem | LiveRestaurantFood | MenuItem;
   displayName: string;
   photo?: string;
   isBrokenImage: boolean;
@@ -260,6 +261,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
         ? item.vendorNameHi
         : item.vendorName
       : undefined;
+  const isUnassignedMaster =
+    shopId === 'street_food' &&
+    'isMasterUnassigned' in item &&
+    Boolean(item.isMasterUnassigned);
 
   return (
     <article
@@ -357,8 +362,16 @@ export const MobileProductCard = React.memo(function MobileProductCard({
 
             {!isAvailable && (
               <div className="absolute inset-x-0 bottom-0 bg-red-700/90 text-white text-[10px] font-bold text-center py-0.5 px-1">
-                {isShopClosed
+                {isUnassignedMaster
                   ? lang === 'hi'
+                    ? 'स्टॉक खत्म'
+                    : 'Out of Stock'
+                  : isShopClosed
+                  ? shopId === 'street_food'
+                    ? lang === 'hi'
+                      ? 'दुकान बंद'
+                      : 'Closed'
+                    : lang === 'hi'
                     ? 'रेस्टोरेंट बंद'
                     : 'Closed'
                   : lang === 'hi'
@@ -374,9 +387,13 @@ export const MobileProductCard = React.memo(function MobileProductCard({
           <h3 className="font-display font-bold text-[13.5px] leading-snug text-[#092558] dark:text-white line-clamp-2 min-h-[36px]">
             {displayName}
           </h3>
-          {(item.u || vendorLabel || stockNote) && (
+          {(item.u || vendorLabel || stockNote || isUnassignedMaster) && (
             <div className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-              {[item.u, vendorLabel, stockNote].filter(Boolean).join(' · ')}
+              {isUnassignedMaster
+                ? lang === 'hi'
+                  ? 'अभी कोई विक्रेता उपलब्ध नहीं'
+                  : 'No vendor available yet'
+                : [item.u, vendorLabel, stockNote].filter(Boolean).join(' · ')}
             </div>
           )}
         </div>
@@ -425,6 +442,10 @@ export const MobileProductCard = React.memo(function MobileProductCard({
                   ₹{effectiveRegularPrice}
                 </span>
               </>
+            ) : isUnassignedMaster ? (
+              <span className="text-xs font-extrabold text-red-600 dark:text-red-400">
+                {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
+              </span>
             ) : (
               <span className="text-sm font-extrabold text-[#092558] dark:text-white">
                 {item.f !== null && item.f !== undefined ? `₹${item.f}` : priceTbdLabel}
@@ -435,8 +456,16 @@ export const MobileProductCard = React.memo(function MobileProductCard({
 
         {!isAvailable ? (
           <div className="w-full py-2 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[11px] font-bold text-center">
-            {isShopClosed
+            {isUnassignedMaster
               ? lang === 'hi'
+                ? 'स्टॉक खत्म · कोई विक्रेता नहीं'
+                : 'Out of Stock · No Vendor'
+              : isShopClosed
+              ? shopId === 'street_food'
+                ? lang === 'hi'
+                  ? 'दुकान बंद है'
+                  : 'Vendor Closed'
+                : lang === 'hi'
                 ? 'रेस्टोरेंट बंद है'
                 : 'Restaurant Closed'
               : lang === 'hi'
@@ -655,6 +684,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
   lang,
   groceryCategories,
   looseCategories = [],
+  streetFoodCategories = [],
   restaurantCategories,
   restaurants,
   brokenImages,
@@ -665,6 +695,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
   lang: LangCode;
   groceryCategories: LiveCategoryItem[];
   looseCategories?: LooseCategorySummary[];
+  streetFoodCategories?: LiveCategoryItem[];
   restaurantCategories: LiveCategoryItem[];
   restaurants: LiveRestaurant[];
   brokenImages: Record<string, boolean>;
@@ -672,7 +703,7 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
   onImageError: (key: string) => void;
   onSelectCategory: (shopId: string, categoryName: string) => void;
 }) {
-  const [scopeTab, setScopeTab] = React.useState<'grocery' | 'restaurant'>('grocery');
+  const [scopeTab, setScopeTab] = React.useState<'grocery' | 'street_food' | 'restaurant'>('grocery');
   const [selectedRestId, setSelectedRestId] = React.useState<string>(restaurants[0]?.id || 'fv');
   const effectiveRestId = restaurants.some((r) => r.id === selectedRestId)
     ? selectedRestId
@@ -687,6 +718,17 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
         return `${c.name} ${c.nameHi || ''}`.toLowerCase().includes(q);
       }),
     [looseCategories, q]
+  );
+
+  const activeStreetFoodCats = React.useMemo(
+    () =>
+      streetFoodCategories.filter((c) => {
+        if (!c.enabled || c.deleted) return false;
+        if (!q) return true;
+        const hi = c.nameHi || CAT_HI[c.name] || '';
+        return `${c.name} ${hi}`.toLowerCase().includes(q);
+      }),
+    [streetFoodCategories, q]
   );
 
   const activeRestCats = React.useMemo(
@@ -719,11 +761,11 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
           {lang === 'hi' ? 'सभी कैटेगरी देखें' : 'Browse Categories'}
         </h1>
 
-        <div className="inline-flex p-1 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] self-start">
+        <div className="inline-flex flex-wrap p-1 rounded-full bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] self-start gap-1">
           <button
             type="button"
             onClick={() => setScopeTab('grocery')}
-            className={`px-4 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
               scopeTab === 'grocery'
                 ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
                 : 'text-[#64748B] dark:text-slate-400 hover:text-[#092558] dark:hover:text-white'
@@ -733,8 +775,19 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
           </button>
           <button
             type="button"
+            onClick={() => setScopeTab('street_food')}
+            className={`px-3.5 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
+              scopeTab === 'street_food'
+                ? 'bg-[#EC4899] text-white'
+                : 'text-[#64748B] dark:text-slate-400 hover:text-[#DB2777] dark:hover:text-[#F472B6]'
+            }`}
+          >
+            {lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food'} ({activeStreetFoodCats.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setScopeTab('restaurant')}
-            className={`px-4 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-2 rounded-full text-xs font-display font-bold transition-colors cursor-pointer ${
               scopeTab === 'restaurant'
                 ? 'bg-[#092558] dark:bg-[#1B3261] text-white'
                 : 'text-[#64748B] dark:text-slate-400 hover:text-[#092558] dark:hover:text-white'
@@ -764,7 +817,53 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
         </div>
       )}
 
-      {scopeTab === 'grocery' ? (
+      {scopeTab === 'street_food' ? (
+        activeStreetFoodCats.length === 0 ? (
+          <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
+            {lang === 'hi'
+              ? 'कोई स्ट्रीट फूड कैटेगरी नहीं मिली।'
+              : 'No matching street food categories found.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {activeStreetFoodCats.map((cat) => {
+              const label = lang === 'hi' ? cat.nameHi || CAT_HI[cat.name] || cat.name : cat.name;
+              const imgKey = `catpage_sf_${cat.categoryId}`;
+              return (
+                <button
+                  key={cat.categoryId}
+                  type="button"
+                  onClick={() => onSelectCategory('street_food', cat.name)}
+                  className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#F9A8D4]/80 dark:border-[#9D174D]/60 hover:border-[#EC4899] overflow-hidden text-center shadow-sm transition-all cursor-pointer flex flex-col"
+                >
+                  {cat.imageUrl && !brokenImages[imgKey] ? (
+                    <img
+                      src={cat.imageUrl}
+                      alt={label}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() => onImageError(imgKey)}
+                      className="w-full aspect-[4/3] object-cover bg-[#FAF6EF] dark:bg-[#0C1322]"
+                    />
+                  ) : (
+                    <div className="w-full aspect-[4/3] bg-[#FDF2F8] dark:bg-[#2A1527] flex items-center justify-center text-3xl">
+                      {EMOJI[cat.name] || '🧆'}
+                    </div>
+                  )}
+                  <div className="p-3">
+                    <div className="font-display font-bold text-sm text-[#092558] dark:text-white leading-snug line-clamp-2">
+                      {label}
+                    </div>
+                    <div className="text-xs text-[#DB2777] dark:text-[#F472B6] mt-1 tabular-nums">
+                      {cat.itemCount} {lang === 'hi' ? 'आइटम' : 'items'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : scopeTab === 'grocery' ? (
         <div className="space-y-5">
           {activeLooseCats.length > 0 && (
             <div className="space-y-2.5">

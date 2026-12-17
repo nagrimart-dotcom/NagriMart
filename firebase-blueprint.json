@@ -861,8 +861,8 @@
         },
         "scope": {
           "type": "string",
-          "enum": ["grocery", "restaurant"],
-          "description": "Whether this category belongs to grocery or a restaurant."
+          "enum": ["grocery", "restaurant", "street_food"],
+          "description": "Whether this category belongs to grocery, restaurant, or street food."
         },
         "restaurantId": {
           "type": "string",
@@ -1207,7 +1207,13 @@
           "type": "string",
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]*$",
-          "description": "Optional street food stall/vendor identifier for future multi-vendor expansion."
+          "description": "Optional street food stall/vendor identifier for multi-vendor expansion."
+        },
+        "masterProductId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional reference to a central StreetFoodMasterProduct ID when assigned from Master Product Catalogue."
         },
         "vendorName": {
           "type": "string",
@@ -1300,6 +1306,47 @@
           "type": "boolean",
           "description": "Whether the vendor is currently open for Street Food orders."
         },
+        "openTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Daily opening time in IST (24h HH:mm, e.g. 10:00)."
+        },
+        "closeTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Daily closing time in IST (24h HH:mm, e.g. 22:00 or 01:00 overnight)."
+        },
+        "openMinutes": {
+          "type": "integer",
+          "description": "Opening time in minutes since midnight IST [0..1439]."
+        },
+        "closeMinutes": {
+          "type": "integer",
+          "description": "Closing time in minutes since midnight IST [0..1439] (can be less than openMinutes for past-midnight closing)."
+        },
+        "timezone": {
+          "type": "string",
+          "enum": ["Asia/Kolkata"],
+          "description": "Timezone used for vendor operating schedule enforcement."
+        },
+        "scheduleEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic operating hours enforcement is enabled for this vendor."
+        },
+        "manualOverride": {
+          "type": "string",
+          "enum": ["auto", "open", "closed"],
+          "description": "Vendor operating mode: auto follows schedule, open forces open, closed forces closed."
+        },
+        "weeklySchedule": {
+          "type": "object",
+          "description": "Optional Monday-Sunday per-day schedule overrides ({ enabled, openTime, closeTime })."
+        },
+        "scheduleUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vendor operating schedule was updated."
+        },
         "enabled": {
           "type": "boolean",
           "description": "Whether the vendor is visible on the storefront."
@@ -1331,6 +1378,92 @@
       "required": [
         "vendorId",
         "name",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "StreetFoodMasterProduct": {
+      "title": "StreetFoodMasterProduct",
+      "description": "Central Super Admin Master Product Catalogue entry shared across Street Food categories and assignable to multiple vendors.",
+      "type": "object",
+      "properties": {
+        "masterProductId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Master product ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Master product name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional master product name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short product description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Street Food category name (e.g., Pani Puri, Chaat, Fried Snacks, Steamed Snacks)."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional default serving unit (e.g., 1 Plate)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Product image URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Global/initial availability status (defaults to false / Out of Stock until assigned to an available vendor)."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether visible on storefront categories."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of Super Admin who updated this master product."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "masterProductId",
+        "name",
+        "category",
         "available",
         "enabled",
         "updatedByUid",
@@ -1770,11 +1903,15 @@
     },
     "/streetFoodVendors/{vendorId}": {
       "schema": { "$ref": "#/entities/StreetFoodVendor" },
-      "description": "Public real-time independent Street Food vendors (such as Pizza Corner, Momos Corner) managed by Super Admin, separate from Restaurants."
+      "description": "Public real-time independent Street Food vendors (such as Pizza Corner, Anand Chat) with individual IST schedules managed by Super Admin, separate from Restaurants."
+    },
+    "/streetFoodMasterProducts/{masterProductId}": {
+      "schema": { "$ref": "#/entities/StreetFoodMasterProduct" },
+      "description": "Public real-time central Street Food Master Product Catalogue managed by Super Admin."
     },
     "/streetFoodProducts/{productId}": {
       "schema": { "$ref": "#/entities/StreetFoodProduct" },
-      "description": "Public real-time Street Food catalog products managed by Super Admin (with optional multi-vendor attribution fields)."
+      "description": "Public real-time Street Food vendor product listings managed by Super Admin (optionally linked via masterProductId)."
     },
     "/restaurants/{restaurantId}": {
       "schema": { "$ref": "#/entities/Restaurant" },
@@ -1786,7 +1923,7 @@
     },
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/CategoryConfig" },
-      "description": "Public real-time grocery and restaurant category settings and images managed exclusively by Super Admin."
+      "description": "Public real-time grocery, restaurant, and street food category settings and images managed exclusively by Super Admin."
     },
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },

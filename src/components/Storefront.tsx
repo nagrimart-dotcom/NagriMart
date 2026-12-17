@@ -70,6 +70,7 @@ import {
 } from '../data/foodAddonsData';
 import {
   resolveRestaurantScheduleStatus,
+  resolveVendorScheduleStatus,
   RestaurantScheduleResolution,
 } from '../utils/businessHours';
 import {
@@ -105,7 +106,6 @@ import { SiteFooter } from './SiteFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { PWAInstallMenuButton } from './PWAInstallPrompt';
 import {
-  CategoriesPageView,
   makeWishlistKey,
   MobileBottomNav,
   MobileFilterSheet,
@@ -117,6 +117,7 @@ import {
   OffersPageView,
   WishlistPageView,
 } from './mobile/MobileShoppingViews';
+import { CategoriesPage } from './mobile/CategoriesPage';
 import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 type ViewState =
@@ -257,8 +258,10 @@ export function Storefront({
     liveRestaurants,
     allRestaurants,
     groceryCategories,
+    streetFoodCategories,
     allCategories,
     storeSettings,
+    catalogLoading,
     getGroceryItemState,
     getLooseGroceryItemState,
     getStreetFoodItemState,
@@ -420,6 +423,8 @@ export function Storefront({
       if (cat.deleted) continue;
       if (cat.scope === 'grocery') {
         byScoped.set(`grocery|${cat.name}`, cat);
+      } else if (cat.scope === 'street_food') {
+        byScoped.set(`street_food|${cat.name}`, cat);
       } else if (cat.restaurantId) {
         byScoped.set(`${cat.restaurantId}|${cat.name}`, cat);
       }
@@ -537,6 +542,14 @@ export function Storefront({
 
     const streetFoodPhotos: Record<string, string> = {};
     const streetFoodCatImg: Record<string, string> = {};
+    streetFoodCategories.forEach((cat) => {
+      if (cat.imageUrl) {
+        streetFoodCatImg[cat.name] = cat.imageUrl;
+        if (cat.sourceName) {
+          streetFoodCatImg[cat.sourceName] = cat.imageUrl;
+        }
+      }
+    });
     streetFoodCatalog.forEach((item) => {
       if (item.imageUrl) {
         streetFoodPhotos[String(item.id)] = item.imageUrl;
@@ -593,7 +606,7 @@ export function Storefront({
     }
 
     return map;
-  }, [groceryCatalog, groceryCategories, streetFoodCatalog, liveRestaurants, lang]);
+  }, [groceryCatalog, groceryCategories, streetFoodCatalog, streetFoodCategories, liveRestaurants, lang]);
 
   const comboByIdMap = useMemo(() => {
     const map = new Map<string, EvaluatedSmartCombo>();
@@ -685,7 +698,22 @@ export function Storefront({
         }
       } else if (sid === 'street_food') {
         const sfState = getStreetFoodItemState(id);
-        if (!sfState || !sfState.available || !sfState.enabled) return;
+        if (!sfState || sfState.isMasterUnassigned || !sfState.available || !sfState.enabled) {
+          return;
+        }
+        if (sfState.vendorId) {
+          const sfVendor = getStreetFoodVendor(sfState.vendorId);
+          if (!sfVendor || !sfVendor.enabled || !sfVendor.available) return;
+          const instantVendorStatus = resolveVendorScheduleStatus({
+            openTime: sfVendor.openTime,
+            closeTime: sfVendor.closeTime,
+            scheduleEnabled: sfVendor.scheduleEnabled,
+            manualOverride: sfVendor.manualOverride,
+            weeklySchedule: sfVendor.weeklySchedule,
+            nowMs: Date.now(),
+          });
+          if (!instantVendorStatus.isOpen) return;
+        }
       } else {
         const rest = liveShopsRef.current[sid];
         const liveRestRecord = restaurantByIdMapRef.current.get(sid);
@@ -719,6 +747,7 @@ export function Storefront({
       getGroceryItemState,
       getLooseGroceryItemState,
       getStreetFoodItemState,
+      getStreetFoodVendor,
     ]
   );
 
@@ -990,9 +1019,12 @@ export function Storefront({
         : isStreetFood
         ? Boolean(
             streetFoodState &&
+              !streetFoodState.isMasterUnassigned &&
               streetFoodState.available &&
               streetFoodState.enabled &&
-              (sfVendor ? sfVendor.available && sfVendor.enabled : true)
+              (sfVendor
+                ? sfVendor.available && sfVendor.enabled && sfVendor.scheduleStatus.isOpen
+                : true)
           )
         : Boolean(sh.isOpen && (foodState ? foodState.available && foodState.enabled : true));
       const unitSuffix = m.u ? ` (${m.u})` : '';
@@ -1552,6 +1584,54 @@ export function Storefront({
       }
     }
 
+    // Fresh live IST validation for every Street Food vendor item right at checkout click time
+    for (const [k, qty] of Object.entries(cart)) {
+      if (!qty || qty <= 0) continue;
+      const [sid, id] = k.split('|');
+      if (sid !== 'street_food' || !id) continue;
+      const sfState = getStreetFoodItemState(id);
+      if (!sfState || sfState.isMasterUnassigned || !sfState.available || !sfState.enabled) {
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? 'आपके कार्ट का एक स्ट्रीट फूड आइटम अभी उपलब्ध नहीं है। कृपया आगे बढ़ने के लिए उसे हटाएँ।'
+            : 'A Street Food item in your cart is currently out of stock or unavailable. Please remove it to place an order.'
+        );
+        return;
+      }
+      if (sfState.vendorId) {
+        const sfVendor = getStreetFoodVendor(sfState.vendorId);
+        if (!sfVendor || !sfVendor.enabled) {
+          setOrderErrorNotice(
+            lang === 'hi'
+              ? 'आपके कार्ट का एक स्ट्रीट फूड स्टॉल अभी उपलब्ध नहीं है।'
+              : 'A Street Food vendor in your cart is currently unavailable.'
+          );
+          return;
+        }
+        const liveVendorStatus = resolveVendorScheduleStatus({
+          openTime: sfVendor.openTime,
+          closeTime: sfVendor.closeTime,
+          scheduleEnabled: sfVendor.scheduleEnabled,
+          manualOverride: sfVendor.manualOverride,
+          weeklySchedule: sfVendor.weeklySchedule,
+          nowMs: checkoutNowMs,
+        });
+        if (!sfVendor.available || !liveVendorStatus.isOpen) {
+          const vLabel = lang === 'hi' && sfVendor.nameHi ? sfVendor.nameHi : sfVendor.name;
+          const reopenText =
+            lang === 'hi'
+              ? liveVendorStatus.nextOpenTimeTextHi
+              : liveVendorStatus.nextOpenTimeTextEn;
+          setOrderErrorNotice(
+            lang === 'hi'
+              ? `${vLabel} अभी बंद है (${reopenText})। ऑर्डर करने के लिए कृपया इसके आइटम हटाएँ।`
+              : `${vLabel} is currently CLOSED (${reopenText}). Please remove its items to place an order.`
+          );
+          return;
+        }
+      }
+    }
+
     // Revalidate all water bottle add-ons in cart right before order dispatch
     for (const [cartKey, qty] of Object.entries(cart)) {
       if (!qty || qty <= 0) continue;
@@ -1823,8 +1903,15 @@ export function Storefront({
   }, [rawCurrentShop, activeShopPref, activeStreetFoodVendorId]);
   const currentCategories = useMemo(() => {
     if (!currentShop) return [];
-    return [...new Set(currentShop.menu.map((m) => m.c))];
-  }, [currentShop]);
+    const menuCats = currentShop.menu.map((m) => m.c);
+    if (currentShop.id === 'street_food' && !activeStreetFoodVendorId) {
+      const managedSfCats = streetFoodCategories
+        .filter((c) => c.enabled && !c.deleted)
+        .map((c) => c.name);
+      return [...new Set([...managedSfCats, ...menuCats])];
+    }
+    return [...new Set(menuCats)];
+  }, [currentShop, activeStreetFoodVendorId, streetFoodCategories]);
 
   const currentCategoryCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -1845,11 +1932,6 @@ export function Storefront({
   const homeStreetFoodCount = useMemo(
     () => streetFoodCatalog.filter((x) => x.available).length,
     [streetFoodCatalog]
-  );
-
-  const restaurantCategoriesList = useMemo(
-    () => allCategories.filter((c) => c.scope === 'restaurant'),
-    [allCategories]
   );
 
   const handleImageError = useCallback((key: string) => {
@@ -2355,9 +2437,16 @@ export function Storefront({
       } else if (sid === 'street_food') {
         const sf = streetFoodCatalog.find((x) => String(x.id) === itemId);
         if (!sf) continue;
+        const sfVendor = sf.vendorId ? getStreetFoodVendor(sf.vendorId) : null;
+        const isClosedVendor = Boolean(
+          sfVendor && (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+        );
+        const isAvail = Boolean(
+          !sf.isMasterUnassigned && sf.available && sf.enabled && !isClosedVendor
+        );
         const label = dishName({ id: 'street_food' }, sf);
         if (q && !`${sf.n} ${sf.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
-        if (mobileFilter.inStockOnly && !(sf.available && sf.enabled)) continue;
+        if (mobileFilter.inStockOnly && !isAvail) continue;
         out.push({
           shopId: 'street_food',
           shopName: shopName({
@@ -2365,8 +2454,8 @@ export function Storefront({
             name: 'Street Food',
             nameHi: SHOP_HI.street_food || 'स्ट्रीट फूड',
           }),
-          isAvailable: sf.available && sf.enabled,
-          isShopClosed: false,
+          isAvailable: isAvail,
+          isShopClosed: isClosedVendor,
           item: sf,
           displayName: label,
           photo: sf.imageUrl,
@@ -2491,9 +2580,16 @@ export function Storefront({
         if (sid === 'street_food') {
           const sf = streetFoodCatalog.find((x) => String(x.id) === itemId);
           if (!sf) continue;
+          const sfVendor = sf.vendorId ? getStreetFoodVendor(sf.vendorId) : null;
+          const isClosedVendor = Boolean(
+            sfVendor && (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+          );
+          const isAvail = Boolean(
+            !sf.isMasterUnassigned && sf.available && sf.enabled && !isClosedVendor
+          );
           const label = dishName({ id: 'street_food' }, sf);
           if (q && !`${sf.n} ${sf.nh || ''} ${label}`.toLowerCase().includes(q)) continue;
-          if (mobileFilter.inStockOnly && !(sf.available && sf.enabled)) continue;
+          if (mobileFilter.inStockOnly && !isAvail) continue;
           seen.add(dedupeKey);
           out.push({
             shopId: 'street_food',
@@ -2502,8 +2598,8 @@ export function Storefront({
               name: 'Street Food',
               nameHi: SHOP_HI.street_food || 'स्ट्रीट फूड',
             }),
-            isAvailable: sf.available && sf.enabled,
-            isShopClosed: false,
+            isAvailable: isAvail,
+            isShopClosed: isClosedVendor,
             item: sf,
             displayName: label,
             photo: sf.imageUrl,
@@ -2622,6 +2718,10 @@ export function Storefront({
       ? lang === 'hi'
         ? 'ऑफ़र खोजें...'
         : 'Search offers...'
+      : view.v === 'categories'
+      ? lang === 'hi'
+        ? 'कैटेगरी, स्नैक्स या रेस्टोरेंट डिश खोजें...'
+        : 'Search categories, snacks or dishes...'
       : view.v === 'wishlist'
       ? lang === 'hi'
         ? 'विशलिस्ट खोजें...'
@@ -2682,7 +2782,13 @@ export function Storefront({
                     {mobilePageTitle}
                   </span>
                   <span className="block text-[11px] font-medium text-white/75 dark:text-[#D4A44A] truncate leading-tight">
-                    {lang === 'hi' ? 'ताज़ा और तेज़ डिलीवरी' : 'Fresh & Fast Delivery'}
+                    {view.v === 'categories'
+                      ? lang === 'hi'
+                        ? 'हमारी विस्तृत रेंज देखें'
+                        : 'Browse from our wide range.'
+                      : lang === 'hi'
+                      ? 'ताज़ा और तेज़ डिलीवरी'
+                      : 'Fresh & Fast Delivery'}
                   </span>
                 </>
               )}
@@ -3760,16 +3866,27 @@ export function Storefront({
 
         {/* CATEGORIES PAGE VIEW */}
         {view.v === 'categories' && (
-          <CategoriesPageView
+          <CategoriesPage
             lang={lang}
             groceryCategories={groceryCategories}
             looseCategories={looseGroceryCategories}
-            restaurantCategories={restaurantCategoriesList}
+            streetFoodCategories={streetFoodCategories}
+            streetFoodCatalog={streetFoodCatalog}
+            streetFoodVendors={streetFoodVendors}
             restaurants={visibleRestaurants}
+            nonVegSectionEnabled={isNonVegSectionActive}
+            catalogLoading={catalogLoading}
             brokenImages={brokenImages}
+            localPhotos={localPhotos}
             searchQuery={searchQuery}
+            mobileFilter={mobileFilter}
+            getFoodItemState={getFoodItemState}
+            onSearchChange={setSearchQuery}
             onImageError={handleImageError}
             onSelectCategory={handleSelectCategory}
+            onOpenProductPreview={(shopId, item, photo) =>
+              setPreviewItem({ shopId, item, photo: photo || '' })
+            }
           />
         )}
 
@@ -3948,69 +4065,127 @@ export function Storefront({
           </div>
         )}
 
-        {/* STREET FOOD VENDOR HEADER BANNER (When viewing a specific local vendor like Pizza Corner) */}
-        {view.v === 'shop' && currentShop?.id === 'street_food' && activeStreetFoodVendor && (
-          <div className="bg-white dark:bg-[#131C2E] border border-[#F472B6]/80 dark:border-[#DB2777]/60 rounded-[20px] p-4 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              {activeStreetFoodVendor.logoUrl ? (
-                <img
-                  src={activeStreetFoodVendor.logoUrl}
-                  alt={activeStreetFoodVendor.name}
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-2xl object-cover border border-[#F472B6]/50 shrink-0"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
-                  <Store className="w-6 h-6" />
+        {/* STREET FOOD VENDOR HEADER BANNER (When viewing a specific local vendor like Pizza Corner / Anand Chat) */}
+        {view.v === 'shop' && currentShop?.id === 'street_food' && activeStreetFoodVendor && (() => {
+          const isVendorOpen = Boolean(
+            activeStreetFoodVendor.available &&
+              activeStreetFoodVendor.enabled &&
+              activeStreetFoodVendor.scheduleStatus.isOpen
+          );
+          const vendorTitle =
+            lang === 'hi' && activeStreetFoodVendor.nameHi
+              ? activeStreetFoodVendor.nameHi
+              : activeStreetFoodVendor.name;
+          return (
+            <div className="space-y-3 mb-4">
+              <div
+                className={`bg-white dark:bg-[#131C2E] border rounded-[20px] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isVendorOpen
+                    ? 'border-[#F472B6]/80 dark:border-[#DB2777]/60'
+                    : 'border-red-300 dark:border-red-900/60 bg-red-50/20 dark:bg-red-950/15'
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {activeStreetFoodVendor.logoUrl ? (
+                    <img
+                      src={activeStreetFoodVendor.logoUrl}
+                      alt={activeStreetFoodVendor.name}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className={`w-12 h-12 rounded-2xl object-cover border border-[#F472B6]/50 shrink-0 ${
+                        isVendorOpen ? '' : 'grayscale opacity-75'
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
+                      <Store className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="font-display font-extrabold text-lg sm:text-xl text-[#092558] dark:text-white truncate">
+                        {vendorTitle}
+                      </h1>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                          isVendorOpen
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
+                        }`}
+                      >
+                        {isVendorOpen
+                          ? lang === 'hi'
+                            ? 'खुला है (OPEN)'
+                            : 'OPEN'
+                          : lang === 'hi'
+                          ? 'बंद है (CLOSED)'
+                          : 'CLOSED'}
+                      </span>
+                    </div>
+                    {activeStreetFoodVendor.description && (
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                        {activeStreetFoodVendor.description}
+                      </p>
+                    )}
+                    <div className="text-xs text-[#092558] dark:text-slate-200 font-semibold mt-1 inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-[#EC4899]" />
+                        <span>
+                          {lang === 'hi'
+                            ? activeStreetFoodVendor.scheduleStatus.scheduleLabelHi
+                            : activeStreetFoodVendor.scheduleStatus.scheduleLabelEn}
+                        </span>
+                      </span>
+                      <span
+                        className={
+                          isVendorOpen
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-red-600 dark:text-red-400 font-bold'
+                        }
+                      >
+                        {lang === 'hi'
+                          ? activeStreetFoodVendor.scheduleStatus.nextActionHi
+                          : activeStreetFoodVendor.scheduleStatus.nextActionEn}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-bold text-[#DB2777] dark:text-[#F472B6] tabular-nums">
+                    {countLabel(currentShop.menu.length, 'item')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate({ v: 'shop', s: 'street_food' })}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] border border-[#F472B6] dark:border-[#9D174D] text-[#BE185D] dark:text-[#F9A8D4] text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FCE7F3]"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'सभी स्टॉल' : 'All Vendors'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {!isVendorOpen && (
+                <div className="rounded-[20px] border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-xs sm:text-sm text-red-900 dark:text-red-200 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-bold">
+                      {lang === 'hi'
+                        ? `${vendorTitle} अभी बंद है (CLOSED) और अभी ऑर्डर स्वीकार नहीं कर रहा है।`
+                        : `${vendorTitle} is currently CLOSED and not accepting orders right now.`}
+                    </div>
+                    <div className="text-xs font-semibold text-red-800 dark:text-red-300 tabular-nums">
+                      {lang === 'hi'
+                        ? `${activeStreetFoodVendor.scheduleStatus.nextOpenTimeTextHi} · समय: ${activeStreetFoodVendor.scheduleStatus.scheduleLabelHi}`
+                        : `${activeStreetFoodVendor.scheduleStatus.nextOpenTimeTextEn} · Hours: ${activeStreetFoodVendor.scheduleStatus.scheduleLabelEn}`}
+                    </div>
+                  </div>
                 </div>
               )}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-display font-extrabold text-lg sm:text-xl text-[#092558] dark:text-white truncate">
-                    {lang === 'hi' && activeStreetFoodVendor.nameHi
-                      ? activeStreetFoodVendor.nameHi
-                      : activeStreetFoodVendor.name}
-                  </h1>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                      activeStreetFoodVendor.available
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
-                    }`}
-                  >
-                    {activeStreetFoodVendor.available
-                      ? lang === 'hi'
-                        ? 'ऑर्डर चालू'
-                        : 'Open'
-                      : lang === 'hi'
-                        ? 'फिलहाल बंद'
-                        : 'Unavailable'}
-                  </span>
-                </div>
-                {activeStreetFoodVendor.description && (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                    {activeStreetFoodVendor.description}
-                  </p>
-                )}
-              </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className="text-xs font-bold text-[#DB2777] dark:text-[#F472B6] tabular-nums">
-                {countLabel(currentShop.menu.length, 'item')}
-              </span>
-              <button
-                type="button"
-                onClick={() => navigate({ v: 'shop', s: 'street_food' })}
-                className="px-3.5 py-1.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] border border-[#F472B6] dark:border-[#9D174D] text-[#BE185D] dark:text-[#F9A8D4] text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FCE7F3]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{lang === 'hi' ? 'सभी स्टॉल' : 'All Vendors'}</span>
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* HORIZONTAL CAPSULE CATEGORY PILLS (Shop View — Light & Dark Theme Match) */}
         {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && (
@@ -4288,57 +4463,102 @@ export function Storefront({
                       </div>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5">
-                      {streetFoodVendors.map((v) => (
-                        <button
-                          key={`mvendor_${v.vendorId}`}
-                          type="button"
-                          onClick={() =>
-                            navigate({
-                              v: 'shop',
-                              s: 'street_food',
-                              vendor: v.vendorId,
-                              c: 'ALL',
-                            })
-                          }
-                          className="bg-white dark:bg-[#131C2E] rounded-[20px] border-2 border-[#F472B6]/80 dark:border-[#DB2777]/60 p-3.5 text-left flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            {v.logoUrl ? (
-                              <img
-                                src={v.logoUrl}
-                                alt={v.name}
-                                loading="lazy"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                className="w-12 h-12 rounded-2xl object-cover border border-[#F9A8D4] shrink-0"
-                              />
-                            ) : (
-                              <div className="w-12 h-12 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
-                                <Store className="w-6 h-6" />
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="font-display font-extrabold text-base text-[#092558] dark:text-white truncate">
-                                {lang === 'hi' && v.nameHi ? v.nameHi : v.name}
-                              </div>
-                              {v.description && (
-                                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-1">
-                                  {v.description}
-                                </p>
+                      {streetFoodVendors.map((v) => {
+                        const isVendorOpen = Boolean(
+                          v.available && v.enabled && v.scheduleStatus.isOpen
+                        );
+                        return (
+                          <button
+                            key={`mvendor_${v.vendorId}`}
+                            type="button"
+                            onClick={() =>
+                              navigate({
+                                v: 'shop',
+                                s: 'street_food',
+                                vendor: v.vendorId,
+                                c: 'ALL',
+                              })
+                            }
+                            className={`rounded-[20px] border-2 p-3.5 text-left flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all cursor-pointer ${
+                              isVendorOpen
+                                ? 'bg-white dark:bg-[#131C2E] border-[#F472B6]/80 dark:border-[#DB2777]/60'
+                                : 'bg-red-50/35 dark:bg-red-950/15 border-red-300 dark:border-red-900/50 opacity-90'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              {v.logoUrl ? (
+                                <img
+                                  src={v.logoUrl}
+                                  alt={v.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  className={`w-12 h-12 rounded-2xl object-cover border border-[#F9A8D4] shrink-0 ${
+                                    isVendorOpen ? '' : 'grayscale opacity-75'
+                                  }`}
+                                />
+                              ) : (
+                                <div className="w-12 h-12 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
+                                  <Store className="w-6 h-6" />
+                                </div>
                               )}
-                              <div className="text-[11px] font-bold text-[#DB2777] dark:text-[#F472B6] mt-0.5 tabular-nums">
-                                {countLabel(v.itemCount, 'item')}
-                                {v.categories.length > 0
-                                  ? ` · ${v.categories.slice(0, 3).join(', ')}`
-                                  : ''}
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-display font-extrabold text-base text-[#092558] dark:text-white truncate">
+                                    {lang === 'hi' && v.nameHi ? v.nameHi : v.name}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                      isVendorOpen
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                        : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
+                                    }`}
+                                  >
+                                    {isVendorOpen
+                                      ? lang === 'hi'
+                                        ? 'खुला है (OPEN)'
+                                        : 'OPEN'
+                                      : lang === 'hi'
+                                      ? 'बंद है (CLOSED)'
+                                      : 'CLOSED'}
+                                  </span>
+                                </div>
+                                {v.description && (
+                                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-1">
+                                    {v.description}
+                                  </p>
+                                )}
+                                <div className="text-[11px] font-bold text-[#DB2777] dark:text-[#F472B6] mt-0.5 tabular-nums">
+                                  {countLabel(v.itemCount, 'item')}
+                                  {v.categories.length > 0
+                                    ? ` · ${v.categories.slice(0, 3).join(', ')}`
+                                    : ''}
+                                </div>
+                                <div className="text-[10.5px] font-semibold text-[#092558] dark:text-slate-300 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="w-3 h-3 text-[#EC4899] shrink-0" />
+                                    <span>
+                                      {lang === 'hi'
+                                        ? v.scheduleStatus.scheduleLabelHi
+                                        : v.scheduleStatus.scheduleLabelEn}
+                                    </span>
+                                  </span>
+                                  {!isVendorOpen && (
+                                    <span className="font-bold text-red-600 dark:text-red-400">
+                                      {lang === 'hi'
+                                        ? v.scheduleStatus.nextOpenTimeTextHi
+                                        : v.scheduleStatus.nextOpenTimeTextEn}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                          <span className="w-9 h-9 rounded-full bg-[#EC4899] text-white flex items-center justify-center shrink-0">
-                            <ArrowRight className="w-4 h-4" />
-                          </span>
-                        </button>
-                      ))}
+                            <span className="w-9 h-9 rounded-full bg-[#EC4899] text-white flex items-center justify-center shrink-0">
+                              <ArrowRight className="w-4 h-4" />
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -4643,14 +4863,24 @@ export function Storefront({
                           isStreetFood && streetFoodState?.vendorId
                             ? getStreetFoodVendor(streetFoodState.vendorId)
                             : null;
+                        const isUnassignedSfMaster =
+                          isStreetFood &&
+                          'isMasterUnassigned' in m &&
+                          Boolean(m.isMasterUnassigned);
+                        const isStreetFoodVendorClosed = Boolean(
+                          isStreetFood &&
+                            sfVendor &&
+                            (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+                        );
                         const isAvailable = isGrocery
                           ? Boolean(groceryState?.available)
                           : isStreetFood
                           ? Boolean(
                               streetFoodState &&
+                                !isUnassignedSfMaster &&
                                 streetFoodState.available &&
                                 streetFoodState.enabled &&
-                                (sfVendor ? sfVendor.available && sfVendor.enabled : true)
+                                !isStreetFoodVendorClosed
                             )
                           : Boolean(
                               currentShop.isOpen &&
@@ -4673,7 +4903,7 @@ export function Storefront({
                             isShopClosed={
                               !isRetailCatalog
                                 ? !currentShop.isOpen
-                                : Boolean(isStreetFood && sfVendor && !sfVendor.available)
+                                : isStreetFoodVendorClosed
                             }
                             isWishlisted={wishlistSet.has(makeWishlistKey(currentShop.id, m.id))}
                             isSponsored={
@@ -4746,64 +4976,102 @@ export function Storefront({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {streetFoodVendors.map((v) => (
-                    <button
-                      key={`dvendor_${v.vendorId}`}
-                      type="button"
-                      onClick={() =>
-                        navigate({
-                          v: 'shop',
-                          s: 'street_food',
-                          vendor: v.vendorId,
-                          c: 'ALL',
-                        })
-                      }
-                      className="bg-white dark:bg-[#131C2E] border-2 border-[#F472B6]/80 dark:border-[#DB2777]/60 hover:border-[#EC4899] rounded-[22px] p-4 text-left flex items-center justify-between gap-3.5 transition-all hover:-translate-y-0.5 shadow-[0_6px_18px_rgba(236,72,153,0.08)] dark:shadow-none cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {v.logoUrl ? (
-                          <img
-                            src={v.logoUrl}
-                            alt={v.name}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            className="w-14 h-14 rounded-2xl object-cover border border-[#F9A8D4] shrink-0"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
-                            <Store className="w-7 h-7" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <div className="font-display font-extrabold text-lg text-[#092558] dark:text-white truncate">
-                              {lang === 'hi' && v.nameHi ? v.nameHi : v.name}
+                  {streetFoodVendors.map((v) => {
+                    const isVendorOpen = Boolean(
+                      v.available && v.enabled && v.scheduleStatus.isOpen
+                    );
+                    return (
+                      <button
+                        key={`dvendor_${v.vendorId}`}
+                        type="button"
+                        onClick={() =>
+                          navigate({
+                            v: 'shop',
+                            s: 'street_food',
+                            vendor: v.vendorId,
+                            c: 'ALL',
+                          })
+                        }
+                        className={`border-2 rounded-[22px] p-4 text-left flex items-center justify-between gap-3.5 transition-all hover:-translate-y-0.5 cursor-pointer ${
+                          isVendorOpen
+                            ? 'bg-white dark:bg-[#131C2E] border-[#F472B6]/80 dark:border-[#DB2777]/60 hover:border-[#EC4899] shadow-[0_6px_18px_rgba(236,72,153,0.08)] dark:shadow-none'
+                            : 'bg-red-50/35 dark:bg-red-950/15 border-red-300 dark:border-red-900/50 opacity-90'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {v.logoUrl ? (
+                            <img
+                              src={v.logoUrl}
+                              alt={v.name}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className={`w-14 h-14 rounded-2xl object-cover border border-[#F9A8D4] shrink-0 ${
+                                isVendorOpen ? '' : 'grayscale opacity-75'
+                              }`}
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-2xl bg-[#FDF2F8] dark:bg-[#2A1527] text-[#EC4899] border border-[#F9A8D4] dark:border-[#9D174D] flex items-center justify-center shrink-0">
+                              <Store className="w-7 h-7" />
                             </div>
-                            {!v.available && (
-                              <span className="px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-[10px] font-bold">
-                                {lang === 'hi' ? 'बंद' : 'Unavailable'}
-                              </span>
-                            )}
-                          </div>
-                          {v.description && (
-                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-1 mt-0.5">
-                              {v.description}
-                            </p>
                           )}
-                          <div className="text-xs font-bold text-[#DB2777] dark:text-[#F472B6] mt-1 tabular-nums">
-                            {countLabel(v.itemCount, 'item')}
-                            {v.categories.length > 0
-                              ? ` · ${v.categories.slice(0, 4).join(' · ')}`
-                              : ''}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <div className="font-display font-extrabold text-lg text-[#092558] dark:text-white truncate">
+                                {lang === 'hi' && v.nameHi ? v.nameHi : v.name}
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                  isVendorOpen
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                    : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800'
+                                }`}
+                              >
+                                {isVendorOpen
+                                  ? lang === 'hi'
+                                    ? 'खुला है (OPEN)'
+                                    : 'OPEN'
+                                  : lang === 'hi'
+                                  ? 'बंद है (CLOSED)'
+                                  : 'CLOSED'}
+                              </span>
+                            </div>
+                            {v.description && (
+                              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-1 mt-0.5">
+                                {v.description}
+                              </p>
+                            )}
+                            <div className="text-xs font-bold text-[#DB2777] dark:text-[#F472B6] mt-1 tabular-nums">
+                              {countLabel(v.itemCount, 'item')}
+                              {v.categories.length > 0
+                                ? ` · ${v.categories.slice(0, 4).join(' · ')}`
+                                : ''}
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#092558] dark:text-slate-300 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-[#EC4899] shrink-0" />
+                                <span>
+                                  {lang === 'hi'
+                                    ? v.scheduleStatus.scheduleLabelHi
+                                    : v.scheduleStatus.scheduleLabelEn}
+                                </span>
+                              </span>
+                              {!isVendorOpen && (
+                                <span className="font-bold text-red-600 dark:text-red-400">
+                                  {lang === 'hi'
+                                    ? v.scheduleStatus.nextOpenTimeTextHi
+                                    : v.scheduleStatus.nextOpenTimeTextEn}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <span className="w-10 h-10 rounded-full bg-[#EC4899] text-white flex items-center justify-center shrink-0">
-                        <ArrowRight className="w-5 h-5" />
-                      </span>
-                    </button>
-                  ))}
+                        <span className="w-10 h-10 rounded-full bg-[#EC4899] text-white flex items-center justify-center shrink-0">
+                          <ArrowRight className="w-5 h-5" />
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -5099,14 +5367,24 @@ export function Storefront({
                     isStreetFood && streetFoodState?.vendorId
                       ? getStreetFoodVendor(streetFoodState.vendorId)
                       : null;
+                  const isUnassignedSfMaster =
+                    isStreetFood &&
+                    'isMasterUnassigned' in m &&
+                    Boolean(m.isMasterUnassigned);
+                  const isStreetFoodVendorClosed = Boolean(
+                    isStreetFood &&
+                      sfVendor &&
+                      (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+                  );
                   const isAvailable = isGrocery
                     ? Boolean(groceryState?.available)
                     : isStreetFood
                     ? Boolean(
                         streetFoodState &&
+                          !isUnassignedSfMaster &&
                           streetFoodState.available &&
                           streetFoodState.enabled &&
-                          (sfVendor ? sfVendor.available && sfVendor.enabled : true)
+                          !isStreetFoodVendorClosed
                       )
                     : Boolean(
                         currentShop.isOpen &&
@@ -5241,11 +5519,15 @@ export function Storefront({
                             </span>
                           )}
                         </div>
-                        {vendorLabel && (
+                        {vendorLabel ? (
                           <div className="text-[11px] font-semibold text-[#DB2777] dark:text-[#F472B6] truncate mt-0.5">
                             {vendorLabel}
                           </div>
-                        )}
+                        ) : isUnassignedSfMaster ? (
+                          <div className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
+                            {lang === 'hi' ? 'अभी कोई विक्रेता उपलब्ध नहीं' : 'No vendor available yet'}
+                          </div>
+                        ) : null}
                         {description && (
                           <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-1 mt-0.5">
                             {description}
@@ -5295,6 +5577,10 @@ export function Storefront({
                                     ₹{effectiveRegularPrice}
                                   </span>
                                 </span>
+                              ) : isUnassignedSfMaster ? (
+                                <span className="text-xs font-extrabold text-red-600 dark:text-red-400">
+                                  {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
+                                </span>
                               ) : (
                                 <span className="text-[#092558] dark:text-white font-bold">
                                   {m.f !== null && m.f !== undefined ? `₹${m.f}` : t('priceTBD')}
@@ -5321,10 +5607,18 @@ export function Storefront({
                         )}
                         {!isAvailable && (
                           <div className="text-xs font-bold text-red-600 dark:text-red-400 mt-0.5">
-                            {!isRetailCatalog && !currentShop.isOpen
+                            {isUnassignedSfMaster
+                              ? lang === 'hi'
+                                ? 'स्टॉक खत्म (कोई विक्रेता नहीं)'
+                                : 'Out of Stock (No Vendor)'
+                              : !isRetailCatalog && !currentShop.isOpen
                               ? lang === 'hi'
                                 ? 'रेस्टोरेंट बंद है'
                                 : 'Restaurant Closed'
+                              : isStreetFoodVendorClosed
+                              ? lang === 'hi'
+                                ? 'विक्रेता बंद है'
+                                : 'Vendor Closed'
                               : lang === 'hi'
                               ? 'स्टॉक खत्म'
                               : 'Out of Stock'}
@@ -5335,7 +5629,17 @@ export function Storefront({
                       <div className="flex flex-col gap-1.5 items-end shrink-0">
                         {!isAvailable ? (
                           <span className="px-3 py-1.5 rounded-full bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 text-xs font-bold whitespace-nowrap">
-                            {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
+                            {isUnassignedSfMaster
+                              ? lang === 'hi'
+                                ? 'स्टॉक खत्म'
+                                : 'Out of Stock'
+                              : isStreetFoodVendorClosed
+                              ? lang === 'hi'
+                                ? 'दुकान बंद'
+                                : 'Closed'
+                              : lang === 'hi'
+                              ? 'उपलब्ध नहीं'
+                              : 'Unavailable'}
                           </span>
                         ) : m.h ? (
                           <>
@@ -6004,7 +6308,7 @@ export function Storefront({
             )}
 
             {unavailableCartKeys.length > 0 && (() => {
-              const hasClosedRestaurantItem = unavailableCartKeys.some((k) => {
+              const hasClosedSellerItem = unavailableCartKeys.some((k) => {
                 const info = cartItemInfoMap.get(k) || getItemInfo(k);
                 if (info.shop.id === 'combo') {
                   const comboId = k.split('|')[1];
@@ -6012,19 +6316,24 @@ export function Storefront({
                     comboId && comboByIdMap.get(comboId)?.items.some((x) => x.isRestaurantClosed)
                   );
                 }
-                return (
-                  info.shop.id !== 'grocery' &&
-                  info.shop.id !== 'street_food' &&
-                  !info.shop.isOpen
-                );
+                if (info.shop.id === 'street_food') {
+                  const itemId = k.split('|')[1];
+                  const sfState = itemId ? getStreetFoodItemState(itemId) : null;
+                  const sfVendor = sfState?.vendorId ? getStreetFoodVendor(sfState.vendorId) : null;
+                  return Boolean(
+                    sfVendor &&
+                      (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+                  );
+                }
+                return info.shop.id !== 'grocery' && !info.shop.isOpen;
               });
               return (
                 <div className="mt-3 p-3 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-300 space-y-2">
                   <p className="font-semibold">
-                    {hasClosedRestaurantItem
+                    {hasClosedSellerItem
                       ? lang === 'hi'
-                        ? 'आपके कार्ट में किसी ऐसे रेस्टोरेंट के आइटम हैं जो अभी बंद (CLOSED) है। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
-                        : 'Some items in your cart belong to a restaurant that is currently CLOSED. Please remove them to continue.'
+                        ? 'आपके कार्ट में किसी ऐसे रेस्टोरेंट या विक्रेता के आइटम हैं जो अभी बंद (CLOSED) है। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
+                        : 'Some items in your cart belong to a restaurant or vendor that is currently CLOSED. Please remove them to continue.'
                       : lang === 'hi'
                       ? 'आपके कार्ट में कुछ आइटम अभी आउट ऑफ स्टॉक हैं। कृपया आगे बढ़ने के लिए उन्हें हटाएँ।'
                       : 'Some items in your cart just went out of stock. Please remove them to continue.'}
@@ -6104,6 +6413,23 @@ export function Storefront({
             : null;
         const isPreviewRetail =
           previewItem.shopId === 'grocery' || previewItem.shopId === 'street_food';
+        const previewSfState =
+          previewItem.shopId === 'street_food'
+            ? getStreetFoodItemState(String(previewItem.item.id))
+            : null;
+        const previewSfVendor =
+          previewSfState?.vendorId ? getStreetFoodVendor(previewSfState.vendorId) : null;
+        const previewUnassignedMaster = Boolean(
+          previewItem.shopId === 'street_food' &&
+            (previewSfState?.isMasterUnassigned ||
+              ('isMasterUnassigned' in previewItem.item && previewItem.item.isMasterUnassigned))
+        );
+        const previewSfVendorClosed = Boolean(
+          previewSfVendor &&
+            (!previewSfVendor.available ||
+              !previewSfVendor.enabled ||
+              !previewSfVendor.scheduleStatus.isOpen)
+        );
         const previewAvail = looseItemMatch
           ? (() => {
               const ls = getLooseGroceryItemState(looseItemMatch.id);
@@ -6112,10 +6438,13 @@ export function Storefront({
           : previewItem.shopId === 'grocery'
           ? getGroceryItemState(previewItem.item.id).available
           : previewItem.shopId === 'street_food'
-          ? (() => {
-              const sf = getStreetFoodItemState(String(previewItem.item.id));
-              return Boolean(sf && sf.available && sf.enabled);
-            })()
+          ? Boolean(
+              previewSfState &&
+                !previewUnassignedMaster &&
+                !previewSfVendorClosed &&
+                previewSfState.available &&
+                previewSfState.enabled
+            )
           : Boolean(
               previewShop?.isOpen &&
                 (() => {
@@ -6160,7 +6489,7 @@ export function Storefront({
               <X className="w-4 h-4" />
             </button>
             <div className="w-full min-h-[180px] max-h-[60dvh] sm:max-h-[64dvh] rounded-[16px] bg-[#FAF6EF] dark:bg-[#1B2740] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center p-3 mb-3 overflow-hidden">
-              {!brokenImages[previewKey] ? (
+              {Boolean(previewItem.photo) && !brokenImages[previewKey] ? (
                 <div className="relative inline-flex items-center justify-center max-w-full max-h-[54dvh] sm:max-h-[58dvh]">
                   <img
                     src={previewItem.photo}
@@ -6295,7 +6624,13 @@ export function Storefront({
                   );
                 }
 
-                return (
+                return previewUnassignedMaster ? (
+                  <span className="font-bold text-red-600 dark:text-red-400">
+                    {lang === 'hi'
+                      ? 'स्टॉक खत्म · कोई विक्रेता उपलब्ध नहीं'
+                      : 'Out of Stock · No vendor assigned yet'}
+                  </span>
+                ) : (
                   <span className="font-bold text-[#092558] dark:text-white">
                     {stdItem?.f !== null && stdItem?.f !== undefined
                       ? `₹${stdItem.f}`
@@ -6316,11 +6651,19 @@ export function Storefront({
               </p>
             )}
             {!previewAvail ? (
-              <div className="w-full mt-4 py-2.5 rounded-full bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-display font-bold text-sm">
+              <div className="w-full mt-4 py-2.5 rounded-full bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-display font-bold text-sm px-3">
                 {!isPreviewRetail && previewShop && !previewShop.isOpen
                   ? lang === 'hi'
                     ? 'यह रेस्टोरेंट अभी बंद है'
                     : 'Restaurant Currently Closed'
+                  : previewSfVendorClosed && previewSfVendor
+                  ? lang === 'hi'
+                    ? `${previewSfVendor.nameHi || previewSfVendor.name} अभी बंद है (${previewSfVendor.scheduleStatus.nextOpenTimeTextHi})`
+                    : `${previewSfVendor.name} Currently Closed (${previewSfVendor.scheduleStatus.nextOpenTimeTextEn})`
+                  : previewUnassignedMaster
+                  ? lang === 'hi'
+                    ? 'स्टॉक खत्म · कोई विक्रेता उपलब्ध नहीं'
+                    : 'Out of Stock · No Vendor Available'
                   : lang === 'hi'
                   ? 'अभी स्टॉक में उपलब्ध नहीं'
                   : 'Currently Out of Stock'}

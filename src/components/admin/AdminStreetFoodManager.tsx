@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -10,10 +11,15 @@ import {
   EyeOff,
   FileSpreadsheet,
   Flame,
+  FolderOpen,
+  Layers,
+  Link2,
+  PackageCheck,
   Plus,
   Search,
   Store,
   Trash2,
+  Unlink,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -37,11 +43,19 @@ import {
 import { AdminPagination } from './AdminPagination';
 import { ContextualEditPopover } from './ContextualEditPopover';
 import { ImageUploadField } from './ImageUploadField';
+import {
+  StreetFoodAssignMasterModal,
+  StreetFoodCategoriesAdminPanel,
+  StreetFoodMasterCataloguePanel,
+} from './StreetFoodMasterAndAssignPanels';
+import { StreetFoodTimingsPanel } from './StreetFoodTimingsPanel';
 
 interface AdminStreetFoodManagerProps {
   lang: LangCode;
   isSuperAdmin: boolean;
 }
+
+type StreetFoodAdminSubTab = 'vendors' | 'master' | 'categories' | 'timings';
 
 interface StreetFoodFormState {
   productId?: string;
@@ -64,13 +78,14 @@ interface StreetFoodFormState {
 }
 
 const DEFAULT_STREET_FOOD_CATEGORIES = [
+  'Pani Puri',
+  'Chaat',
+  'Fried Snacks',
+  'Steamed Snacks',
   'Pizza',
   'Sandwich',
   'Burger',
   'Momos',
-  'Pani Puri',
-  'Samosa & Kachori',
-  'Chaat',
   'Rolls & Snacks',
   'Sweet Treats',
   'Charges',
@@ -107,6 +122,7 @@ interface StreetFoodCardProps {
   onEdit: (item: StreetFoodCatalogItem, anchorEl: HTMLElement | null) => void;
   onRequestDelete: (id: string | null) => void;
   onConfirmDelete: (item: StreetFoodCatalogItem) => void;
+  onUnassignMaster: (item: StreetFoodCatalogItem) => void;
   onValidationError: (msg: string) => void;
 }
 
@@ -123,6 +139,7 @@ const StreetFoodProductCard = React.memo(function StreetFoodProductCard({
   onEdit,
   onRequestDelete,
   onConfirmDelete,
+  onUnassignMaster,
   onValidationError,
 }: StreetFoodCardProps) {
   const idKey = String(item.id);
@@ -210,12 +227,20 @@ const StreetFoodProductCard = React.memo(function StreetFoodProductCard({
                 </span>
               )}
             </div>
-            {vendorLabel && (
-              <div className="text-[11px] font-semibold text-[#DB2777] dark:text-[#F472B6] inline-flex items-center gap-1 mt-1 truncate max-w-full">
-                <Store className="w-3 h-3 shrink-0" />
-                <span className="truncate">{vendorLabel}</span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              {vendorLabel && (
+                <div className="text-[11px] font-semibold text-[#DB2777] dark:text-[#F472B6] inline-flex items-center gap-1 truncate max-w-full">
+                  <Store className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{vendorLabel}</span>
+                </div>
+              )}
+              {item.masterProductId && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                  <Link2 className="w-2.5 h-2.5" />
+                  <span>{lang === 'hi' ? 'मास्टर लिंक्ड' : 'Master Linked'}</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -268,14 +293,31 @@ const StreetFoodProductCard = React.memo(function StreetFoodProductCard({
               >
                 <Edit3 className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => onRequestDelete(isConfirmingDelete ? null : idKey)}
-                title="Delete snack item"
-                className="p-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#182235] hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-400 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {item.masterProductId ? (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onUnassignMaster(item)}
+                  title={
+                    lang === 'hi'
+                      ? 'सिर्फ इस विक्रेता से हटाएँ (मास्टर कैटलॉग सुरक्षित रहेगा)'
+                      : 'Unassign from this vendor (keeps Master Product intact)'
+                  }
+                  className="px-2 py-1 rounded-full border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 text-amber-900 dark:text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Unlink className="w-3 h-3" />
+                  <span>{lang === 'hi' ? 'हटाएँ' : 'Unassign'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRequestDelete(isConfirmingDelete ? null : idKey)}
+                  title="Delete snack item"
+                  className="p-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#182235] hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-400 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -345,14 +387,22 @@ const StreetFoodProductCard = React.memo(function StreetFoodProductCard({
 
 export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodManagerProps) {
   const {
+    allStreetFoodMasterProducts,
     allStreetFoodItems,
     allStreetFoodVendors,
+    allCategories,
     upsertStreetFoodProduct,
     toggleStreetFoodStock,
     deleteStreetFoodProduct,
+    unassignStreetFoodVendorProduct,
     upsertStreetFoodVendor,
+    setStreetFoodVendorManualOverride,
     importStreetFoodMenuBatch,
   } = useStoreConfig();
+
+  const [subTab, setSubTab] = useState<StreetFoodAdminSubTab>('vendors');
+  const [focusTimingVendorId, setFocusTimingVendorId] = useState<string | undefined>(undefined);
+  const [showAssignModal, setShowAssignModal] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [vendorFilter, setVendorFilter] = useState('ALL');
@@ -390,6 +440,17 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
   const [importingMenu, setImportingMenu] = useState(false);
   const [importSummary, setImportSummary] = useState<ExtendedImportSummary | null>(null);
 
+  // Vendor-assigned & custom Street Food products (excluding unassigned central master items)
+  const vendorStreetFoodItems = useMemo(
+    () => allStreetFoodItems.filter((item) => !item.isMasterUnassigned),
+    [allStreetFoodItems]
+  );
+
+  const streetFoodCategoryCount = useMemo(
+    () => allCategories.filter((c) => c.scope === 'street_food').length,
+    [allCategories]
+  );
+
   const targetImportVendorId = useMemo(() => {
     if (importVendorMode === 'existing' && importExistingVendorId) {
       return importExistingVendorId;
@@ -403,8 +464,8 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
 
   const targetImportVendorItems = useMemo(() => {
     if (!targetImportVendorId) return [];
-    return allStreetFoodItems.filter((item) => (item.vendorId || '') === targetImportVendorId);
-  }, [allStreetFoodItems, targetImportVendorId]);
+    return vendorStreetFoodItems.filter((item) => (item.vendorId || '') === targetImportVendorId);
+  }, [vendorStreetFoodItems, targetImportVendorId]);
 
   // Revalidate loaded preview rows whenever target vendor or live items change
   useEffect(() => {
@@ -420,7 +481,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
 
   const categoryOptions = useMemo(() => {
     const names = new Set<string>(DEFAULT_STREET_FOOD_CATEGORIES);
-    allStreetFoodItems.forEach((item) => {
+    vendorStreetFoodItems.forEach((item) => {
       if (vendorFilter !== 'ALL') {
         const vid = item.vendorId || '';
         if (vendorFilter === 'UNASSIGNED' && vid) return;
@@ -430,25 +491,25 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
       else if (item.c) names.add(item.c);
     });
     return Array.from(names);
-  }, [allStreetFoodItems, vendorFilter]);
+  }, [vendorStreetFoodItems, vendorFilter]);
 
   const stats = useMemo(() => {
     const scoped =
       vendorFilter === 'ALL'
-        ? allStreetFoodItems
+        ? vendorStreetFoodItems
         : vendorFilter === 'UNASSIGNED'
-          ? allStreetFoodItems.filter((x) => !x.vendorId)
-          : allStreetFoodItems.filter((x) => x.vendorId === vendorFilter);
+          ? vendorStreetFoodItems.filter((x) => !x.vendorId)
+          : vendorStreetFoodItems.filter((x) => x.vendorId === vendorFilter);
     const total = scoped.length;
     const outOfStock = scoped.filter((x) => !x.available).length;
     const disabled = scoped.filter((x) => !x.enabled).length;
     const available = scoped.filter((x) => x.available && x.enabled).length;
     return { total, available, outOfStock, disabled };
-  }, [allStreetFoodItems, vendorFilter]);
+  }, [vendorStreetFoodItems, vendorFilter]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allStreetFoodItems.filter((item) => {
+    return vendorStreetFoodItems.filter((item) => {
       if (vendorFilter === 'UNASSIGNED' && item.vendorId) {
         return false;
       }
@@ -466,7 +527,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
         .toLowerCase()
         .includes(q);
     });
-  }, [allStreetFoodItems, searchQuery, vendorFilter, categoryFilter, stockFilter]);
+  }, [vendorStreetFoodItems, searchQuery, vendorFilter, categoryFilter, stockFilter]);
 
   useEffect(() => {
     setPage(1);
@@ -737,6 +798,33 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     [isSuperAdmin, deleteStreetFoodProduct, lang]
   );
 
+  const handleUnassignMaster = useCallback(
+    async (item: StreetFoodCatalogItem) => {
+      if (!isSuperAdmin) return;
+      const idKey = String(item.id);
+      setBusyId(idKey);
+      setFeedback(null);
+      try {
+        await unassignStreetFoodVendorProduct(idKey);
+        setFeedback({
+          type: 'ok',
+          text:
+            lang === 'hi'
+              ? `"${item.n}" सिर्फ इस विक्रेता से हटा दिया गया (मास्टर कैटलॉग सुरक्षित है) ✓`
+              : `Unassigned "${item.n}" from ${item.vendorName || 'vendor'} (Master product preserved) ✓`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Could not unassign product from vendor.',
+        });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [isSuperAdmin, unassignStreetFoodVendorProduct, lang]
+  );
+
   const handleValidationError = useCallback((msg: string) => {
     setFeedback({ type: 'err', text: msg });
   }, []);
@@ -746,16 +834,8 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     setVendorBusyId(vendor.vendorId);
     setFeedback(null);
     try {
-      await upsertStreetFoodVendor({
-        vendorId: vendor.vendorId,
-        name: vendor.name,
-        nameHi: vendor.nameHi,
-        description: vendor.description,
-        address: vendor.address,
-        available: !vendor.available,
-        enabled: vendor.enabled,
-        sortOrder: vendor.sortOrder,
-      });
+      const nextMode = vendor.scheduleStatus.isOpen ? 'closed' : 'open';
+      await setStreetFoodVendorManualOverride(vendor.vendorId, nextMode);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -839,7 +919,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
       const csvText = await res.text();
       const { parseDelimitedText } = await import('../../utils/streetFoodMenuImport');
       const table = parseDelimitedText(csvText);
-      const pizzaItems = allStreetFoodItems.filter((x) => x.vendorId === 'pizza_corner');
+      const pizzaItems = vendorStreetFoodItems.filter((x) => x.vendorId === 'pizza_corner');
       const result = validateStreetFoodMenuTable(
         table,
         'pizza_corner_menu.csv',
@@ -998,182 +1078,325 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
 
   return (
     <div className="space-y-4">
-      {/* Stats + Add / Import Actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
-          <div className="bg-white dark:bg-[#131C2E] border border-[#F472B6]/60 dark:border-[#DB2777]/50 rounded-[20px] p-3.5">
-            <div className="text-[11px] font-semibold text-[#DB2777] dark:text-[#F472B6]">
-              {lang === 'hi' ? 'कुल स्ट्रीट फूड' : 'Total Street Food'}
-            </div>
-            <div className="font-display font-extrabold text-xl text-[#092558] dark:text-white tabular-nums">
-              {stats.total}
-            </div>
-          </div>
-          <div className="bg-white dark:bg-[#131C2E] border border-emerald-200 dark:border-emerald-700/50 rounded-[20px] p-3.5">
-            <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-              {lang === 'hi' ? 'उपलब्ध' : 'Available'}
-            </div>
-            <div className="font-display font-extrabold text-xl text-emerald-700 dark:text-emerald-300 tabular-nums">
-              {stats.available}
-            </div>
-          </div>
-          <div className="bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-700/50 rounded-[20px] p-3.5">
-            <div className="text-[11px] font-semibold text-red-700 dark:text-red-400">
-              {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
-            </div>
-            <div className="font-display font-extrabold text-xl text-red-700 dark:text-red-300 tabular-nums">
-              {stats.outOfStock}
-            </div>
-          </div>
-          <div className="bg-white dark:bg-[#131C2E] border border-amber-200 dark:border-amber-700/50 rounded-[20px] p-3.5">
-            <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-              {lang === 'hi' ? 'निष्क्रिय' : 'Disabled'}
-            </div>
-            <div className="font-display font-extrabold text-xl text-amber-700 dark:text-amber-300 tabular-nums">
-              {stats.disabled}
-            </div>
-          </div>
-        </div>
+      {/* Sub-Navigation Strip: Vendors & Menus | Master Catalogue | Categories | Timings */}
+      <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-2.5">
+        <button
+          type="button"
+          onClick={() => setSubTab('vendors')}
+          className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'vendors'
+              ? 'bg-[#EC4899] text-white shadow-sm'
+              : 'bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-slate-200 hover:border-[#EC4899] border border-[#EAE4D8] dark:border-[#22304A]'
+          }`}
+        >
+          <Store className="w-3.5 h-3.5" />
+          <span>
+            {lang === 'hi' ? 'विक्रेता और मेन्यू' : 'Vendors & Menus'} ({allStreetFoodVendors.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('master')}
+          className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'master'
+              ? 'bg-[#EC4899] text-white shadow-sm'
+              : 'bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-slate-200 hover:border-[#EC4899] border border-[#EAE4D8] dark:border-[#22304A]'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>
+            {lang === 'hi' ? 'मास्टर प्रोडक्ट कैटलॉग' : 'Master Catalogue'} (
+            {allStreetFoodMasterProducts.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('categories')}
+          className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'categories'
+              ? 'bg-[#EC4899] text-white shadow-sm'
+              : 'bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-slate-200 hover:border-[#EC4899] border border-[#EAE4D8] dark:border-[#22304A]'
+          }`}
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          <span>
+            {lang === 'hi' ? 'कैटेगरी' : 'Categories'} ({streetFoodCategoryCount})
+          </span>
+        </button>
 
         {isSuperAdmin && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setShowImporter((v) => !v);
-                setImportParseError(null);
-              }}
-              className={`px-4 py-3 rounded-full font-display font-bold text-sm inline-flex items-center justify-center gap-2 border cursor-pointer transition-colors ${
-                showImporter
-                  ? 'bg-[#092558] text-white border-[#092558] dark:bg-[#1B3261] dark:border-[#D4A44A]'
-                  : 'bg-white dark:bg-[#131C2E] text-[#092558] dark:text-white border-[#F472B6] dark:border-[#DB2777]/60 hover:bg-[#FDF2F8] dark:hover:bg-[#2A1527]'
-              }`}
-            >
-              <FileSpreadsheet className="w-4 h-4 text-[#EC4899]" />
-              <span>{lang === 'hi' ? 'Excel / CSV इम्पोर्ट' : 'Import Excel / CSV'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={openAddForm}
-              className="px-5 py-3 rounded-full bg-[#EC4899] hover:bg-[#DB2777] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{lang === 'hi' ? 'नया स्ट्रीट फूड जोड़ें' : 'Add Street Food'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSubTab('timings')}
+            className={`px-4 py-2 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              subTab === 'timings'
+                ? 'bg-[#EC4899] text-white shadow-sm'
+                : 'bg-[#FAF6EF] dark:bg-[#0C1322] text-[#092558] dark:text-slate-200 hover:border-[#EC4899] border border-[#EAE4D8] dark:border-[#22304A]'
+            }`}
+          >
+            <CalendarClock className="w-3.5 h-3.5" />
+            <span>{lang === 'hi' ? 'विक्रेता समय (Timings)' : 'Vendor Timings'}</span>
+          </button>
         )}
       </div>
 
-      {/* Vendors Strip */}
-      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Store className="w-4 h-4 text-[#EC4899]" />
-            <span className="font-display font-bold text-sm text-[#092558] dark:text-white">
-              {lang === 'hi' ? 'स्ट्रीट फूड विक्रेता (स्टॉल)' : 'Street Food Vendors & Shops'}
-            </span>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] text-[#DB2777] dark:text-[#F472B6]">
-              {allStreetFoodVendors.length}
-            </span>
-          </div>
-          {isSuperAdmin && (
-            <button
-              type="button"
-              onClick={() =>
-                setVendorForm({
-                  name: '',
-                  nameHi: '',
-                  description: '',
-                  address: '',
-                  available: true,
-                  enabled: true,
-                })
-              }
-              className="px-3.5 py-1.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] border border-[#F9A8D4] dark:border-[#9D174D] text-[#DB2777] dark:text-[#F472B6] text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FCE7F3]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{lang === 'hi' ? 'नया स्टॉल जोड़ें' : 'Add Vendor'}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setVendorFilter('ALL');
+      {subTab === 'master' ? (
+        <StreetFoodMasterCataloguePanel lang={lang} isSuperAdmin={isSuperAdmin} />
+      ) : subTab === 'categories' ? (
+        <StreetFoodCategoriesAdminPanel lang={lang} isSuperAdmin={isSuperAdmin} />
+      ) : subTab === 'timings' ? (
+        <StreetFoodTimingsPanel
+          lang={lang}
+          isSuperAdmin={isSuperAdmin}
+          focusVendorId={focusTimingVendorId}
+        />
+      ) : (
+        <>
+          <StreetFoodAssignMasterModal
+            isOpen={showAssignModal}
+            lang={lang}
+            initialVendorId={
+              vendorFilter !== 'ALL' && vendorFilter !== 'UNASSIGNED'
+                ? vendorFilter
+                : allStreetFoodVendors[0]?.vendorId || ''
+            }
+            vendors={allStreetFoodVendors}
+            masterProducts={allStreetFoodMasterProducts}
+            allStreetFoodItems={vendorStreetFoodItems}
+            onClose={() => setShowAssignModal(false)}
+            onAssignSuccess={(assignedVendorId, count) => {
+              const vObj = allStreetFoodVendors.find((x) => x.vendorId === assignedVendorId);
+              setVendorFilter(assignedVendorId);
               setCategoryFilter('ALL');
+              setFeedback({
+                type: 'ok',
+                text:
+                  lang === 'hi'
+                    ? `${vObj?.name || assignedVendorId} को ${count} मास्टर प्रोडक्ट सफलतापूर्वक जोड़े गए ✓`
+                    : `Assigned ${count} master product${count === 1 ? '' : 's'} to ${
+                        vObj?.name || assignedVendorId
+                      } ✓`,
+              });
             }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-              vendorFilter === 'ALL'
-                ? 'bg-[#EC4899] border-[#EC4899] text-white'
-                : 'bg-[#FAF6EF] dark:bg-[#0C1322] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-[#EC4899]'
-            }`}
-          >
-            {lang === 'hi' ? 'सभी विक्रेता' : 'All Vendors'} ({allStreetFoodItems.length})
-          </button>
+          />
 
-          {allStreetFoodVendors.map((v) => {
-            const selected = vendorFilter === v.vendorId;
-            return (
-              <div
-                key={v.vendorId}
-                className={`inline-flex items-center gap-1 rounded-full border pl-3 pr-1.5 py-1 transition-colors ${
-                  selected
-                    ? 'bg-[#FDF2F8] dark:bg-[#2A1527] border-[#EC4899] text-[#BE185D] dark:text-[#F9A8D4]'
-                    : 'bg-[#FAF6EF] dark:bg-[#0C1322] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
-                }`}
-              >
+          {/* Stats + Add / Assign / Import Actions */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
+              <div className="bg-white dark:bg-[#131C2E] border border-[#F472B6]/60 dark:border-[#DB2777]/50 rounded-[20px] p-3.5">
+                <div className="text-[11px] font-semibold text-[#DB2777] dark:text-[#F472B6]">
+                  {lang === 'hi' ? 'कुल स्ट्रीट फूड' : 'Vendor Menu Items'}
+                </div>
+                <div className="font-display font-extrabold text-xl text-[#092558] dark:text-white tabular-nums">
+                  {stats.total}
+                </div>
+              </div>
+              <div className="bg-white dark:bg-[#131C2E] border border-emerald-200 dark:border-emerald-700/50 rounded-[20px] p-3.5">
+                <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  {lang === 'hi' ? 'उपलब्ध' : 'Available'}
+                </div>
+                <div className="font-display font-extrabold text-xl text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {stats.available}
+                </div>
+              </div>
+              <div className="bg-white dark:bg-[#131C2E] border border-red-200 dark:border-red-700/50 rounded-[20px] p-3.5">
+                <div className="text-[11px] font-semibold text-red-700 dark:text-red-400">
+                  {lang === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}
+                </div>
+                <div className="font-display font-extrabold text-xl text-red-700 dark:text-red-300 tabular-nums">
+                  {stats.outOfStock}
+                </div>
+              </div>
+              <div className="bg-white dark:bg-[#131C2E] border border-amber-200 dark:border-amber-700/50 rounded-[20px] p-3.5">
+                <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                  {lang === 'hi' ? 'निष्क्रिय' : 'Disabled'}
+                </div>
+                <div className="font-display font-extrabold text-xl text-amber-700 dark:text-amber-300 tabular-nums">
+                  {stats.disabled}
+                </div>
+              </div>
+            </div>
+
+            {isSuperAdmin && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignModal(true)}
+                  className="px-4 py-3 rounded-full bg-[#0A2558] hover:bg-[#071D46] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                >
+                  <PackageCheck className="w-4 h-4 text-[#F472B6]" />
+                  <span>
+                    {lang === 'hi'
+                      ? 'मास्टर कैटलॉग से जोड़ें'
+                      : 'Add from Master Catalogue'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setVendorFilter(v.vendorId);
-                    setCategoryFilter('ALL');
+                    setShowImporter((v) => !v);
+                    setImportParseError(null);
                   }}
-                  className="text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className={`px-4 py-3 rounded-full font-display font-bold text-sm inline-flex items-center justify-center gap-2 border cursor-pointer transition-colors ${
+                    showImporter
+                      ? 'bg-[#092558] text-white border-[#092558] dark:bg-[#1B3261] dark:border-[#D4A44A]'
+                      : 'bg-white dark:bg-[#131C2E] text-[#092558] dark:text-white border-[#F472B6] dark:border-[#DB2777]/60 hover:bg-[#FDF2F8] dark:hover:bg-[#2A1527]'
+                  }`}
                 >
-                  <span>{lang === 'hi' && v.nameHi ? v.nameHi : v.name}</span>
-                  <span className="text-[11px] opacity-75 tabular-nums">({v.itemCount})</span>
+                  <FileSpreadsheet className="w-4 h-4 text-[#EC4899]" />
+                  <span>{lang === 'hi' ? 'Excel / CSV इम्पोर्ट' : 'Import Excel / CSV'}</span>
                 </button>
-                {isSuperAdmin && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={vendorBusyId === v.vendorId}
-                      onClick={() => handleToggleVendorOpen(v)}
-                      title={v.available ? 'Vendor Open (click to close)' : 'Vendor Closed'}
-                      className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                        v.available
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                          : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-                      }`}
-                    >
-                      {v.available ? 'Open' : 'Closed'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVendorForm({
-                          vendorId: v.vendorId,
-                          name: v.name,
-                          nameHi: v.nameHi || '',
-                          description: v.description || '',
-                          address: v.address || '',
-                          available: v.available,
-                          enabled: v.enabled,
-                        })
-                      }
-                      title="Edit vendor details"
-                      className="p-1 rounded-full hover:bg-white dark:hover:bg-[#182235] text-slate-500 dark:text-slate-300 cursor-pointer"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={openAddForm}
+                  className="px-5 py-3 rounded-full bg-[#EC4899] hover:bg-[#DB2777] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{lang === 'hi' ? 'नया स्ट्रीट फूड जोड़ें' : 'Add Custom Item'}</span>
+                </button>
               </div>
-            );
-          })}
-        </div>
+            )}
+          </div>
+
+          {/* Vendors Strip */}
+          <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Store className="w-4 h-4 text-[#EC4899]" />
+                <span className="font-display font-bold text-sm text-[#092558] dark:text-white">
+                  {lang === 'hi' ? 'स्ट्रीट फूड विक्रेता (स्टॉल)' : 'Street Food Vendors & Shops'}
+                </span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] text-[#DB2777] dark:text-[#F472B6]">
+                  {allStreetFoodVendors.length}
+                </span>
+              </div>
+              {isSuperAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('timings')}
+                    className="px-3 py-1.5 rounded-full bg-[#FAF6EF] dark:bg-[#0C1322] border border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:border-[#EC4899]"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5 text-[#EC4899]" />
+                    <span>{lang === 'hi' ? 'समय सेटिंग्स' : 'Manage Timings'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVendorForm({
+                        name: '',
+                        nameHi: '',
+                        description: '',
+                        address: '',
+                        available: true,
+                        enabled: true,
+                      })
+                    }
+                    className="px-3.5 py-1.5 rounded-full bg-[#FDF2F8] dark:bg-[#2A1527] border border-[#F9A8D4] dark:border-[#9D174D] text-[#DB2777] dark:text-[#F472B6] text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FCE7F3]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'नया स्टॉल जोड़ें' : 'Add Vendor'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setVendorFilter('ALL');
+                  setCategoryFilter('ALL');
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  vendorFilter === 'ALL'
+                    ? 'bg-[#EC4899] border-[#EC4899] text-white'
+                    : 'bg-[#FAF6EF] dark:bg-[#0C1322] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200 hover:border-[#EC4899]'
+                }`}
+              >
+                {lang === 'hi' ? 'सभी विक्रेता' : 'All Vendors'} ({vendorStreetFoodItems.length})
+              </button>
+
+              {allStreetFoodVendors.map((v) => {
+                const selected = vendorFilter === v.vendorId;
+                const isOpenNow = v.scheduleStatus.isOpen;
+                return (
+                  <div
+                    key={v.vendorId}
+                    title={lang === 'hi' ? v.scheduleStatus.scheduleLabelHi : v.scheduleStatus.scheduleLabelEn}
+                    className={`inline-flex items-center gap-1 rounded-full border pl-3 pr-1.5 py-1 transition-colors ${
+                      selected
+                        ? 'bg-[#FDF2F8] dark:bg-[#2A1527] border-[#EC4899] text-[#BE185D] dark:text-[#F9A8D4]'
+                        : 'bg-[#FAF6EF] dark:bg-[#0C1322] border-[#EAE4D8] dark:border-[#22304A] text-[#092558] dark:text-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVendorFilter(v.vendorId);
+                        setCategoryFilter('ALL');
+                      }}
+                      className="text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{lang === 'hi' && v.nameHi ? v.nameHi : v.name}</span>
+                      <span className="text-[11px] opacity-75 tabular-nums">({v.itemCount})</span>
+                    </button>
+                    {isSuperAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={vendorBusyId === v.vendorId}
+                          onClick={() => handleToggleVendorOpen(v)}
+                          title={
+                            isOpenNow
+                              ? `Open (${v.scheduleStatus.scheduleLabelEn}) — Click to Force Close`
+                              : `Closed (${v.scheduleStatus.scheduleLabelEn}) — Click to Force Open`
+                          }
+                          className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                            isOpenNow
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                              : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+                          }`}
+                        >
+                          {isOpenNow ? 'Open' : 'Closed'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusTimingVendorId(v.vendorId);
+                            setSubTab('timings');
+                          }}
+                          title="Configure operating hours"
+                          className="p-1 rounded-full hover:bg-white dark:hover:bg-[#182235] text-slate-500 dark:text-slate-300 cursor-pointer"
+                        >
+                          <CalendarClock className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVendorForm({
+                              vendorId: v.vendorId,
+                              name: v.name,
+                              nameHi: v.nameHi || '',
+                              description: v.description || '',
+                              address: v.address || '',
+                              available: v.available,
+                              enabled: v.enabled,
+                            })
+                          }
+                          title="Edit vendor details"
+                          className="p-1 rounded-full hover:bg-white dark:hover:bg-[#182235] text-slate-500 dark:text-slate-300 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
         {/* Inline Add / Edit Vendor Panel */}
         {isSuperAdmin && vendorForm && (
@@ -2036,19 +2259,19 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
               <Flame className="w-6 h-6" />
             </div>
             <p className="text-sm font-semibold text-[#092558] dark:text-white">
-              {allStreetFoodItems.length === 0
+              {vendorStreetFoodItems.length === 0
                 ? lang === 'hi'
-                  ? 'अभी कोई स्ट्रीट फूड आइटम नहीं जोड़ा गया है।'
-                  : 'No street food items added yet.'
+                  ? 'अभी कोई विक्रेता स्ट्रीट फूड आइटम नहीं जोड़ा गया है।'
+                  : 'No vendor street food items assigned yet.'
                 : lang === 'hi'
                 ? 'कोई स्ट्रीट फूड आइटम नहीं मिला।'
                 : 'No street food items match your filter.'}
             </p>
-            {allStreetFoodItems.length === 0 && isSuperAdmin && (
+            {isSuperAdmin && (
               <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {lang === 'hi'
-                  ? 'मोमोज, पानी पूरी, समोसा आदि जोड़ने के लिए ऊपर "नया स्ट्रीट फूड जोड़ें" पर क्लिक करें।'
-                  : 'Click "Add Street Food" above to list Momos, Pani Puri, Samosa & more.'}
+                  ? 'नए आइटम जोड़ने के लिए "मास्टर कैटलॉग से जोड़ें" या "नया स्ट्रीट फूड जोड़ें" पर क्लिक करें।'
+                  : 'Click "Add from Master Catalogue" or "Add Custom Item" above to assign products to this vendor.'}
               </p>
             )}
           </div>
@@ -2070,6 +2293,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
                 onEdit={openEditForm}
                 onRequestDelete={setConfirmDeleteId}
                 onConfirmDelete={handleConfirmDelete}
+                onUnassignMaster={handleUnassignMaster}
                 onValidationError={handleValidationError}
               />
             );
@@ -2084,6 +2308,8 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
         pageSize={PAGE_SIZE}
         onPageChange={setPage}
       />
+        </>
+      )}
     </div>
   );
 }
