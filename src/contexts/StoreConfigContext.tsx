@@ -575,8 +575,15 @@ export function calculateDeliverySummary(params: {
   const matchedAreaRule = normalizedLoc
     ? settings.areaDeliveryCharges.find((rule) => {
         const area = rule.area.trim().toLowerCase();
-        return area.length > 0 && (normalizedLoc === area || normalizedLoc.includes(area));
-      }) || null
+        return area.length > 0 && normalizedLoc === area;
+      }) ||
+      [...settings.areaDeliveryCharges]
+        .filter((rule) => {
+          const area = rule.area.trim().toLowerCase();
+          return area.length > 0 && normalizedLoc.includes(area);
+        })
+        .sort((a, b) => b.area.trim().length - a.area.trim().length)[0] ||
+      null
     : null;
 
   const groceryChargeApplied = hasGrocery ? settings.groceryDeliveryCharge : 0;
@@ -4244,50 +4251,74 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       nowMs: Date.now(),
     });
 
+    const buildCanonicalVendorRecord = (overrides: {
+      available: boolean;
+      openTime: string;
+      closeTime: string;
+      openMinutes: number;
+      closeMinutes: number;
+      scheduleEnabled: boolean;
+      manualOverride: ManualOverrideMode;
+      weeklySchedule?: WeeklyVendorSchedule;
+      includeScheduleUpdatedAt?: boolean;
+    }): Record<string, unknown> => {
+      const cleanName = (existing?.name || liveVendor?.name || seed?.name || cleanId)
+        .trim()
+        .slice(0, 100);
+      const cleanLogoUrl = (existing?.logoUrl ?? liveVendor?.logoUrl ?? seed?.logoUrl ?? '')
+        .trim()
+        .slice(0, 1000);
+      const rawSortOrder = Number(existing?.sortOrder ?? liveVendor?.sortOrder ?? seed?.sortOrder ?? 50);
+      const cleanSortOrder = Number.isFinite(rawSortOrder)
+        ? Math.max(0, Math.min(1000, Math.round(rawSortOrder)))
+        : 50;
+
+      const record: Record<string, unknown> = {
+        vendorId: cleanId,
+        name: cleanName || cleanId.slice(0, 100),
+        nameHi: (existing?.nameHi ?? liveVendor?.nameHi ?? seed?.nameHi ?? '').trim().slice(0, 100),
+        description: (existing?.description ?? liveVendor?.description ?? seed?.description ?? '')
+          .trim()
+          .slice(0, 300),
+        address: (existing?.address ?? liveVendor?.address ?? seed?.address ?? '')
+          .trim()
+          .slice(0, 200),
+        ...(cleanLogoUrl ? { logoUrl: cleanLogoUrl } : {}),
+        available: overrides.available,
+        openTime: overrides.openTime,
+        closeTime: overrides.closeTime,
+        openMinutes: overrides.openMinutes,
+        closeMinutes: overrides.closeMinutes,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: Boolean(overrides.scheduleEnabled),
+        manualOverride: overrides.manualOverride,
+        ...(overrides.weeklySchedule ? { weeklySchedule: overrides.weeklySchedule } : {}),
+        ...(overrides.includeScheduleUpdatedAt ? { scheduleUpdatedAt: serverTimestamp() } : {}),
+        enabled: Boolean(existing?.enabled ?? liveVendor?.enabled ?? seed?.enabled ?? true),
+        deleted: Boolean(existing?.deleted ?? false),
+        isCustom: Boolean(existing?.isCustom ?? (seed ? false : true)),
+        sortOrder: cleanSortOrder,
+        updatedByUid: user!.uid,
+        updatedAt: serverTimestamp(),
+      };
+      return record;
+    };
+
     try {
-      if (existing) {
-        await updateDoc(doc(db, 'streetFoodVendors', cleanId), {
-          openTime: validation.openTime,
-          closeTime: validation.closeTime,
-          openMinutes: validation.openMinutes,
-          closeMinutes: validation.closeMinutes,
-          timezone: IST_TIMEZONE,
-          scheduleEnabled: Boolean(payload.scheduleEnabled),
-          manualOverride: nextOverride,
-          ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
-          available: resolved.isOpen,
-          scheduleUpdatedAt: serverTimestamp(),
-          updatedByUid: user!.uid,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, 'streetFoodVendors', cleanId), {
-          vendorId: cleanId,
-          name: (liveVendor?.name || seed?.name || cleanId).slice(0, 100),
-          nameHi: (liveVendor?.nameHi || seed?.nameHi || '').slice(0, 100),
-          description: (liveVendor?.description || seed?.description || '').slice(0, 300),
-          address: (liveVendor?.address || seed?.address || '').slice(0, 200),
-          ...(liveVendor?.logoUrl || seed?.logoUrl
-            ? { logoUrl: liveVendor?.logoUrl || seed?.logoUrl }
-            : {}),
+      await setDoc(
+        doc(db, 'streetFoodVendors', cleanId),
+        buildCanonicalVendorRecord({
           available: resolved.isOpen,
           openTime: validation.openTime,
           closeTime: validation.closeTime,
           openMinutes: validation.openMinutes,
           closeMinutes: validation.closeMinutes,
-          timezone: IST_TIMEZONE,
           scheduleEnabled: Boolean(payload.scheduleEnabled),
           manualOverride: nextOverride,
-          ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
-          scheduleUpdatedAt: serverTimestamp(),
-          enabled: liveVendor?.enabled ?? seed?.enabled ?? true,
-          deleted: false,
-          isCustom: seed ? false : true,
-          sortOrder: liveVendor?.sortOrder ?? seed?.sortOrder ?? 50,
-          updatedByUid: user!.uid,
-          updatedAt: serverTimestamp(),
-        });
-      }
+          weeklySchedule: cleanWeekly,
+          includeScheduleUpdatedAt: true,
+        })
+      );
       return resolved;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, docPath);
@@ -4306,46 +4337,79 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const liveVendor = streetFoodVendorsByIdMap.get(cleanId);
     const docPath = `streetFoodVendors/${cleanId}`;
 
+    const openTime = normalizeHHMM(
+      existing?.openTime || liveVendor?.openTime || seed?.openTime,
+      DEFAULT_VENDOR_OPEN_TIME
+    );
+    const closeTime = normalizeHHMM(
+      existing?.closeTime || liveVendor?.closeTime || seed?.closeTime,
+      DEFAULT_VENDOR_CLOSE_TIME
+    );
+    const openMinutes = parseTimeToMinutes(openTime, 600);
+    const closeMinutes = parseTimeToMinutes(closeTime, 1320);
+    const safeOpenMinutes = openMinutes === closeMinutes ? 600 : openMinutes;
+    const safeCloseMinutes = openMinutes === closeMinutes ? 1320 : closeMinutes;
+    const safeOpenTime = openMinutes === closeMinutes ? DEFAULT_VENDOR_OPEN_TIME : openTime;
+    const safeCloseTime = openMinutes === closeMinutes ? DEFAULT_VENDOR_CLOSE_TIME : closeTime;
+    const cleanWeekly = sanitizeWeeklyVendorSchedule(
+      existing?.weeklySchedule ?? liveVendor?.weeklySchedule,
+      safeOpenTime,
+      safeCloseTime
+    );
+
     const resolved = resolveVendorScheduleStatus({
-      openTime: existing?.openTime || liveVendor?.openTime || seed?.openTime,
-      closeTime: existing?.closeTime || liveVendor?.closeTime || seed?.closeTime,
+      openTime: safeOpenTime,
+      closeTime: safeCloseTime,
       scheduleEnabled: existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? true,
       manualOverride: cleanMode,
-      weeklySchedule: existing?.weeklySchedule ?? liveVendor?.weeklySchedule,
+      weeklySchedule: cleanWeekly,
       nowMs: Date.now(),
     });
 
     try {
-      if (existing) {
-        await updateDoc(doc(db, 'streetFoodVendors', cleanId), {
-          manualOverride: cleanMode,
+      if (isSuperAdmin) {
+        const cleanName = (existing?.name || liveVendor?.name || seed?.name || cleanId)
+          .trim()
+          .slice(0, 100);
+        const cleanLogoUrl = (existing?.logoUrl ?? liveVendor?.logoUrl ?? seed?.logoUrl ?? '')
+          .trim()
+          .slice(0, 1000);
+        const rawSortOrder = Number(existing?.sortOrder ?? liveVendor?.sortOrder ?? seed?.sortOrder ?? 50);
+        const cleanSortOrder = Number.isFinite(rawSortOrder)
+          ? Math.max(0, Math.min(1000, Math.round(rawSortOrder)))
+          : 50;
+
+        await setDoc(doc(db, 'streetFoodVendors', cleanId), {
+          vendorId: cleanId,
+          name: cleanName || cleanId.slice(0, 100),
+          nameHi: (existing?.nameHi ?? liveVendor?.nameHi ?? seed?.nameHi ?? '').trim().slice(0, 100),
+          description: (existing?.description ?? liveVendor?.description ?? seed?.description ?? '')
+            .trim()
+            .slice(0, 300),
+          address: (existing?.address ?? liveVendor?.address ?? seed?.address ?? '')
+            .trim()
+            .slice(0, 200),
+          ...(cleanLogoUrl ? { logoUrl: cleanLogoUrl } : {}),
           available: resolved.isOpen,
+          openTime: safeOpenTime,
+          closeTime: safeCloseTime,
+          openMinutes: safeOpenMinutes,
+          closeMinutes: safeCloseMinutes,
+          timezone: IST_TIMEZONE,
+          scheduleEnabled: Boolean(existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? true),
+          manualOverride: cleanMode,
+          ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
+          enabled: Boolean(existing?.enabled ?? liveVendor?.enabled ?? seed?.enabled ?? true),
+          deleted: Boolean(existing?.deleted ?? false),
+          isCustom: Boolean(existing?.isCustom ?? (seed ? false : true)),
+          sortOrder: cleanSortOrder,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
-      } else if (isSuperAdmin) {
-        await setDoc(doc(db, 'streetFoodVendors', cleanId), {
-          vendorId: cleanId,
-          name: (liveVendor?.name || seed?.name || cleanId).slice(0, 100),
-          nameHi: (liveVendor?.nameHi || seed?.nameHi || '').slice(0, 100),
-          description: (liveVendor?.description || seed?.description || '').slice(0, 300),
-          address: (liveVendor?.address || seed?.address || '').slice(0, 200),
-          ...(liveVendor?.logoUrl || seed?.logoUrl
-            ? { logoUrl: liveVendor?.logoUrl || seed?.logoUrl }
-            : {}),
-          available: resolved.isOpen,
-          openTime: liveVendor?.openTime || seed?.openTime || DEFAULT_VENDOR_OPEN_TIME,
-          closeTime: liveVendor?.closeTime || seed?.closeTime || DEFAULT_VENDOR_CLOSE_TIME,
-          openMinutes: liveVendor?.openMinutes ?? 600,
-          closeMinutes: liveVendor?.closeMinutes ?? 1320,
-          timezone: IST_TIMEZONE,
-          scheduleEnabled: liveVendor?.scheduleEnabled ?? true,
+      } else if (existing) {
+        await updateDoc(doc(db, 'streetFoodVendors', cleanId), {
           manualOverride: cleanMode,
-          ...(liveVendor?.weeklySchedule ? { weeklySchedule: liveVendor.weeklySchedule } : {}),
-          enabled: liveVendor?.enabled ?? seed?.enabled ?? true,
-          deleted: false,
-          isCustom: seed ? false : true,
-          sortOrder: liveVendor?.sortOrder ?? seed?.sortOrder ?? 50,
+          available: resolved.isOpen,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });

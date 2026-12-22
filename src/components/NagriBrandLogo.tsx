@@ -6,6 +6,7 @@ interface NagriBrandLogoProps {
   subtitle?: string | null;
   customLogoSrc?: string;
   mobileCompact?: boolean;
+  compactTaglineBelowXl?: boolean;
 }
 
 export function NagriBrandLogo({
@@ -14,11 +15,12 @@ export function NagriBrandLogo({
   subtitle,
   customLogoSrc,
   mobileCompact = false,
+  compactTaglineBelowXl = false,
 }: NagriBrandLogoProps) {
   const isFooter = size === 'footer';
 
   return (
-    <div className="inline-flex items-center gap-2 sm:gap-3 min-w-0">
+    <div className="inline-flex items-center gap-2 sm:gap-2.5 xl:gap-3 min-w-0 max-w-full">
       {customLogoSrc ? (
         <span
           className={`${
@@ -29,14 +31,22 @@ export function NagriBrandLogo({
             src={customLogoSrc}
             alt="NagriMart logo"
             referrerPolicy="no-referrer"
-            className="h-9 sm:h-11 lg:h-12 w-auto object-contain block"
+            className={`${
+              compactTaglineBelowXl
+                ? 'h-8 sm:h-9 xl:h-11'
+                : 'h-9 sm:h-11 lg:h-12'
+            } w-auto object-contain block`}
           />
         </span>
       ) : (
         <svg
           viewBox="0 0 64 52"
           className={`${mobileCompact ? 'hidden md:block ' : ''}${
-            isFooter ? 'w-12 h-10' : 'w-9 h-7 sm:w-10 sm:h-9 lg:w-11 lg:h-9'
+            isFooter
+              ? 'w-12 h-10'
+              : compactTaglineBelowXl
+              ? 'w-9 h-7 xl:w-11 xl:h-9'
+              : 'w-9 h-7 sm:w-10 sm:h-9 lg:w-11 lg:h-9'
           } shrink-0`}
           fill="none"
           aria-hidden="true"
@@ -72,8 +82,14 @@ export function NagriBrandLogo({
 
       <div className="min-w-0 leading-none text-left">
         <div
-          className={`font-display font-extrabold tracking-tight whitespace-nowrap truncate ${
-            isFooter ? 'text-2xl sm:text-[26px]' : 'text-lg sm:text-[22px] lg:text-[24px]'
+          className={`font-display font-extrabold tracking-tight whitespace-nowrap ${
+            subtitle ? 'max-w-[160px] xl:max-w-[220px] truncate' : 'shrink-0'
+          } ${
+            isFooter
+              ? 'text-2xl sm:text-[26px]'
+              : compactTaglineBelowXl
+              ? 'text-lg lg:text-xl xl:text-[23px]'
+              : 'text-lg sm:text-[22px] lg:text-[24px]'
           }`}
         >
           <span className="text-white">
@@ -87,8 +103,12 @@ export function NagriBrandLogo({
         </div>
         <div
           className={`${
-            mobileCompact ? 'hidden md:block ' : ''
-          }text-[11px] sm:text-xs font-medium text-white/90 tracking-wide mt-0.5 whitespace-nowrap`}
+            compactTaglineBelowXl
+              ? 'hidden xl:block '
+              : mobileCompact
+              ? 'hidden md:block '
+              : ''
+          }text-[11px] xl:text-xs font-medium text-white/90 tracking-wide mt-0.5 whitespace-nowrap`}
         >
           {lang === 'hi' ? 'खरीदें • ऑर्डर करें • आनंद लें' : 'Shop • Order • Enjoy'}
         </div>

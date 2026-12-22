@@ -1198,7 +1198,7 @@ export function Storefront({
       hasItems: n > 0,
       hasGrocery,
       hasRestaurant,
-      locality: customerLocality.trim() || customerStreet.trim(),
+      locality: [customerLocality.trim(), customerStreet.trim()].filter(Boolean).join(', '),
       settings: storeSettings,
     });
     const total = Math.max(
@@ -2971,9 +2971,9 @@ export function Storefront({
 
       {/* Desktop & Tablet Curved Header (>= 768px) */}
       <header className="hidden md:block sticky top-0 z-30 bg-[#092558] dark:bg-[#091120] text-white rounded-b-[28px] dark:border-b dark:border-[#1E2B45] shadow-[0_8px_24px_rgba(9,37,88,0.20)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 md:h-[72px] flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-4 md:px-6 xl:px-8 h-16 md:h-[72px] flex items-center justify-between gap-3 xl:gap-6">
           {/* Left: Hamburger Button + NagriMart Logo & Tagline */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setShowDrawer(true)}
@@ -2986,19 +2986,20 @@ export function Storefront({
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
-              className="cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-white rounded-lg"
+              className="cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white rounded-lg"
             >
               <NagriBrandLogo
                 lang={lang}
                 subtitle={currentShop ? shopName(currentShop) : null}
                 customLogoSrc="/assets/aistudio/Picsart_26-12-05_15-03-12-700_7399692b.png"
                 mobileCompact
+                compactTaglineBelowXl
               />
             </button>
           </div>
 
-          {/* Center: Desktop Primary Navigation */}
-          <nav className="hidden lg:flex items-center gap-7 text-[15px] font-semibold text-white/90">
+          {/* Center: Desktop Primary Navigation (shown at xl+ so tablet/laptop widths never overlap) */}
+          <nav className="hidden xl:flex items-center justify-center gap-4 2xl:gap-6 text-[14px] 2xl:text-[15px] font-semibold text-white/90 min-w-0">
             <button
               type="button"
               onClick={() => navigate({ v: 'home' })}
@@ -3557,7 +3558,7 @@ export function Storefront({
       )}
 
       {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 pb-6">
+      <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 sm:pt-7 pb-6">
         {(storeSettings.announcementEn || storeSettings.announcementHi) && (
           <div className="mb-4 rounded-[20px] border border-[#EAE4D8] dark:border-[#63502A] bg-[#F7E8CC] dark:bg-[#1A1916] px-4 py-2.5 shadow-sm text-xs sm:text-sm font-semibold text-[#092558] dark:text-[#F5EFE6] flex items-center gap-2.5">
             <span className="px-2.5 py-0.5 rounded-full bg-[#FF8500] text-white text-[11px] font-bold shrink-0">

@@ -6,11 +6,13 @@ import {
   query,
 } from 'firebase/firestore';
 import {
+  Check,
   CheckCircle2,
   CloudUpload,
   Edit3,
   Eye,
   EyeOff,
+  MapPin,
   PauseCircle,
   Percent,
   PlayCircle,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
 import {
+  AreaDeliveryRule,
   LiveCategoryItem,
   OrderLifecycleStatus,
   useStoreConfig,
@@ -944,6 +947,18 @@ export function DeliverySettingsPanel({
     String(storeSettings.freeDeliveryThreshold)
   );
   const [minOrder, setMinOrder] = useState(String(storeSettings.minOrderAmount));
+  const [areaRules, setAreaRules] = useState<AreaDeliveryRule[]>(
+    storeSettings.areaDeliveryCharges || []
+  );
+  const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaCharge, setNewAreaCharge] = useState('');
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editAreaName, setEditAreaName] = useState('');
+  const [editAreaCharge, setEditAreaCharge] = useState('');
+  const [areaSaving, setAreaSaving] = useState(false);
+  const [areaFeedback, setAreaFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -952,7 +967,171 @@ export function DeliverySettingsPanel({
     setRestaurantCharge(String(storeSettings.restaurantDeliveryCharge));
     setFreeThreshold(String(storeSettings.freeDeliveryThreshold));
     setMinOrder(String(storeSettings.minOrderAmount));
+    setAreaRules(storeSettings.areaDeliveryCharges || []);
   }, [storeSettings]);
+
+  const normalizeAreaName = (raw: string) =>
+    raw.replace(/\|/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+  const persistAreaRules = async (nextRules: AreaDeliveryRule[], okText: string) => {
+    if (!isSuperAdmin) return false;
+    setAreaSaving(true);
+    setAreaFeedback(null);
+    try {
+      await updateStoreSettings({ areaDeliveryCharges: nextRules });
+      setAreaRules(nextRules);
+      setAreaFeedback({ type: 'ok', text: okText });
+      return true;
+    } catch (err) {
+      setAreaFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save location delivery charge.',
+      });
+      return false;
+    } finally {
+      setAreaSaving(false);
+    }
+  };
+
+  const handleAddLocation = async () => {
+    if (!isSuperAdmin) return;
+    const cleanName = normalizeAreaName(newAreaName);
+    if (!cleanName) {
+      setAreaFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'कृपया लोकेशन का नाम लिखें।' : 'Please enter a location name.',
+      });
+      return;
+    }
+    const parsedCharge = Number(newAreaCharge);
+    if (newAreaCharge.trim() === '' || !Number.isFinite(parsedCharge) || parsedCharge < 0 || parsedCharge > 10000) {
+      setAreaFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कृपया 0 से 10000 के बीच सही डिलीवरी चार्ज दर्ज करें।'
+            : 'Please enter a valid delivery charge between ₹0 and ₹10,000.',
+      });
+      return;
+    }
+    const duplicate = areaRules.some(
+      (r) => r.area.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      setAreaFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? `"${cleanName}" पहले से जुड़ा है। इसे नीचे एडिट करें।`
+            : `"${cleanName}" is already listed. Edit it below instead.`,
+      });
+      return;
+    }
+    if (areaRules.length >= 25) {
+      setAreaFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'अधिकतम 25 लोकेशन ही जोड़ी जा सकती हैं।'
+            : 'You can add up to 25 custom locations.',
+      });
+      return;
+    }
+
+    const cleanCharge = Math.round(parsedCharge * 100) / 100;
+    const nextRules = [...areaRules, { area: cleanName, charge: cleanCharge }];
+    const ok = await persistAreaRules(
+      nextRules,
+      lang === 'hi'
+        ? `"${cleanName}" (₹${cleanCharge}) सेव हो गया ✓`
+        : `Saved "${cleanName}" with ₹${cleanCharge} delivery charge ✓`
+    );
+    if (ok) {
+      setNewAreaName('');
+      setNewAreaCharge('');
+    }
+  };
+
+  const handleStartEdit = (idx: number) => {
+    const rule = areaRules[idx];
+    if (!rule) return;
+    setEditingIndex(idx);
+    setEditAreaName(rule.area);
+    setEditAreaCharge(String(rule.charge));
+    setAreaFeedback(null);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingIndex(null);
+    setEditAreaName('');
+    setEditAreaCharge('');
+  };
+
+  const handleSaveEdit = async (idx: number) => {
+    if (!isSuperAdmin) return;
+    const cleanName = normalizeAreaName(editAreaName);
+    if (!cleanName) {
+      setAreaFeedback({
+        type: 'err',
+        text: lang === 'hi' ? 'कृपया लोकेशन का नाम लिखें।' : 'Please enter a location name.',
+      });
+      return;
+    }
+    const parsedCharge = Number(editAreaCharge);
+    if (editAreaCharge.trim() === '' || !Number.isFinite(parsedCharge) || parsedCharge < 0 || parsedCharge > 10000) {
+      setAreaFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? 'कृपया 0 से 10000 के बीच सही डिलीवरी चार्ज दर्ज करें।'
+            : 'Please enter a valid delivery charge between ₹0 and ₹10,000.',
+      });
+      return;
+    }
+    const duplicate = areaRules.some(
+      (r, i) => i !== idx && r.area.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      setAreaFeedback({
+        type: 'err',
+        text:
+          lang === 'hi'
+            ? `"${cleanName}" नाम से लोकेशन पहले से मौजूद है।`
+            : `Another rule already uses "${cleanName}".`,
+      });
+      return;
+    }
+
+    const cleanCharge = Math.round(parsedCharge * 100) / 100;
+    const nextRules = areaRules.map((r, i) =>
+      i === idx ? { area: cleanName, charge: cleanCharge } : r
+    );
+    const ok = await persistAreaRules(
+      nextRules,
+      lang === 'hi'
+        ? `"${cleanName}" (₹${cleanCharge}) अपडेट हो गया ✓`
+        : `Updated "${cleanName}" to ₹${cleanCharge} ✓`
+    );
+    if (ok) {
+      handleCancelEdit();
+    }
+  };
+
+  const handleDeleteLocation = async (idx: number) => {
+    if (!isSuperAdmin) return;
+    const target = areaRules[idx];
+    if (!target) return;
+    const nextRules = areaRules.filter((_, i) => i !== idx);
+    const ok = await persistAreaRules(
+      nextRules,
+      lang === 'hi'
+        ? `"${target.area}" हटा दिया गया ✓`
+        : `Removed "${target.area}" ✓`
+    );
+    if (ok && editingIndex === idx) {
+      handleCancelEdit();
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -965,6 +1144,7 @@ export function DeliverySettingsPanel({
         restaurantDeliveryCharge: Math.max(0, Number(restaurantCharge || 0)),
         freeDeliveryThreshold: Math.max(0, Number(freeThreshold || 0)),
         minOrderAmount: Math.max(0, Number(minOrder || 0)),
+        areaDeliveryCharges: areaRules,
       });
       setFeedback({
         type: 'ok',
@@ -1125,6 +1305,216 @@ export function DeliverySettingsPanel({
                 ? 'डिलीवरी सेटिंग सेव करें'
                 : 'Save Delivery Settings'}
             </button>
+          </div>
+        )}
+      </div>
+
+      {/* Location-Based Delivery Charges */}
+      <div className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] rounded-[20px] p-4 sm:p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#FAF6EF] dark:bg-[#182235] text-[#FF8500] flex items-center justify-center shrink-0">
+              <MapPin className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-extrabold text-base text-[#092558] dark:text-white">
+                {lang === 'hi'
+                  ? 'लोकेशन-आधारित डिलीवरी चार्ज'
+                  : 'Location-Based Delivery Charges'}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
+                {lang === 'hi'
+                  ? 'ग्राहक द्वारा दर्ज लोकेशन (जैसे "Chipli") से मेल खाने पर यही चार्ज किराना और रेस्टोरेंट दोनों ऑर्डर पर अपने आप लागू होगा।'
+                  : 'When a customer enters a matching location (e.g. "Chipli") at checkout, this charge applies automatically to both Grocery and Restaurant orders.'}
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500 dark:text-[#94A3B8] tabular-nums shrink-0">
+            {areaRules.length} / 25
+          </span>
+        </div>
+
+        {/* Add New Location */}
+        {isSuperAdmin && (
+          <div className="p-3.5 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-2.5 items-end">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200">
+                {lang === 'hi' ? 'लोकेशन का नाम' : 'Location Name'}
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                value={newAreaName}
+                onChange={(e) => setNewAreaName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddLocation();
+                  }
+                }}
+                placeholder={lang === 'hi' ? 'जैसे: Chipli' : 'e.g. Chipli'}
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm font-semibold text-[#092558] dark:text-white placeholder-[#94A3B8] outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-[#092558] dark:text-slate-200">
+                {lang === 'hi' ? 'डिलीवरी चार्ज (₹)' : 'Delivery Charge (₹)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                step="1"
+                value={newAreaCharge}
+                onChange={(e) => setNewAreaCharge(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddLocation();
+                  }
+                }}
+                placeholder="30"
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white placeholder-[#94A3B8] tabular-nums outline-none focus:border-[#092558] dark:focus:border-[#3B82F6]"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={areaSaving || areaRules.length >= 25}
+              onClick={() => void handleAddLocation()}
+              className="h-[38px] px-4 rounded-full bg-[#0A2558] hover:bg-[#081d47] dark:bg-[#1B3261] dark:hover:bg-[#23407A] dark:border dark:border-[#D4A44A] text-white font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{lang === 'hi' ? 'लोकेशन जोड़ें' : 'Add Location'}</span>
+            </button>
+          </div>
+        )}
+
+        {areaFeedback && (
+          <p
+            className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
+              areaFeedback.type === 'ok'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-300'
+            }`}
+          >
+            {areaFeedback.text}
+          </p>
+        )}
+
+        {/* Saved Locations List */}
+        {areaRules.length === 0 ? (
+          <div className="p-4 rounded-2xl border border-dashed border-[#EAE4D8] dark:border-[#22304A] text-center text-xs text-slate-500 dark:text-[#94A3B8]">
+            {lang === 'hi'
+              ? 'अभी कोई कस्टम लोकेशन नहीं जोड़ी गई है। उदाहरण: "Chipli" के लिए ₹30 जोड़ें।'
+              : 'No custom locations added yet. Example: add "Chipli" with a ₹30 delivery charge.'}
+          </div>
+        ) : (
+          <div className="divide-y divide-[#EAE4D8] dark:divide-[#22304A] rounded-2xl border border-[#EAE4D8] dark:border-[#22304A] overflow-hidden">
+            {areaRules.map((rule, idx) => {
+              const isEditing = editingIndex === idx;
+              return (
+                <div
+                  key={`${rule.area}-${idx}`}
+                  className="px-3.5 py-2.5 bg-white dark:bg-[#131C2E] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  {isEditing ? (
+                    <>
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_120px] gap-2">
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={editAreaName}
+                          onChange={(e) => setEditAreaName(e.target.value)}
+                          aria-label="Edit location name"
+                          className="w-full px-3 py-1.5 rounded-xl border border-[#092558]/40 dark:border-[#3B82F6] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-semibold text-[#092558] dark:text-white outline-none"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={10000}
+                          step="1"
+                          value={editAreaCharge}
+                          onChange={(e) => setEditAreaCharge(e.target.value)}
+                          aria-label="Edit delivery charge"
+                          className="w-full px-3 py-1.5 rounded-xl border border-[#092558]/40 dark:border-[#3B82F6] bg-[#FAF6EF] dark:bg-[#0C1322] text-sm font-bold text-[#092558] dark:text-white tabular-nums outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          disabled={areaSaving}
+                          onClick={() => void handleSaveEdit(idx)}
+                          aria-label={lang === 'hi' ? 'सेव करें' : 'Save changes'}
+                          className="h-8 px-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{lang === 'hi' ? 'सेव' : 'Save'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={areaSaving}
+                          onClick={handleCancelEdit}
+                          aria-label={lang === 'hi' ? 'रद्द करें' : 'Cancel edit'}
+                          className="h-8 w-8 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <MapPin className="w-4 h-4 text-[#FF8500] shrink-0" />
+                        <span className="font-display font-bold text-sm text-[#092558] dark:text-white truncate">
+                          {rule.area}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <span
+                          className={`text-sm font-extrabold tabular-nums ${
+                            rule.charge === 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-[#092558] dark:text-[#FFBF24]'
+                          }`}
+                        >
+                          {rule.charge === 0
+                            ? lang === 'hi'
+                              ? 'फ़्री (₹0)'
+                              : 'FREE (₹0)'
+                            : `₹${rule.charge}`}
+                        </span>
+
+                        {isSuperAdmin && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={areaSaving}
+                              onClick={() => handleStartEdit(idx)}
+                              aria-label={`${lang === 'hi' ? 'एडिट' : 'Edit'} ${rule.area}`}
+                              className="h-8 w-8 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-[#FAF6EF] dark:bg-[#182235] hover:bg-[#F2EAE0] dark:hover:bg-[#22304A] text-[#092558] dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:opacity-60"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={areaSaving}
+                              onClick={() => void handleDeleteLocation(idx)}
+                              aria-label={`${lang === 'hi' ? 'हटाएँ' : 'Delete'} ${rule.area}`}
+                              className="h-8 w-8 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/35 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-400 flex items-center justify-center cursor-pointer disabled:opacity-60"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

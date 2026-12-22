@@ -1548,19 +1548,16 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isValidId(vendorId)
         && isValidStreetFoodVendor(incoming(), vendorId)
-        && incoming().vendorId == existing().vendorId
         && incoming().updatedAt == request.time
         && (
-          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'nameHi', 'description', 'address', 'logoUrl',
-            'available', 'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
-            'timezone', 'scheduleEnabled', 'manualOverride', 'weeklySchedule', 'scheduleUpdatedAt',
-            'enabled', 'deleted', 'isCustom', 'sortOrder',
-            'updatedByUid', 'updatedAt'
-          ]))
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'available', 'manualOverride', 'updatedByUid', 'updatedAt'
-          ]))
+          (isSuperAdmin()
+            && (!('vendorId' in existing()) || incoming().vendorId == existing().vendorId))
+          || (isAdmin()
+            && ('vendorId' in existing())
+            && incoming().vendorId == existing().vendorId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'available', 'manualOverride', 'updatedByUid', 'updatedAt'
+            ]))
         );
       allow delete: if isValidId(vendorId) && isSuperAdmin();
     }
