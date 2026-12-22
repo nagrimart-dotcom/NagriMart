@@ -42,7 +42,64 @@ if (typeof document !== 'undefined') {
   });
 }
 
-initPWAListeners();
-registerSW({immediate: true});
+const RELOAD_GUARD_KEY = 'nm_sw_reload_at';
+let memoryReloadDone = false;
 
-createRoot(document.getElementById('root')!).render(<App />);
+function safeReloadOnce(reason: string): void {
+  if (memoryReloadDone) return;
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || '0');
+    if (last && Date.now() - last < 15_000) {
+      return;
+    }
+    sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+  } catch {
+    // sessionStorage unavailable (e.g. strict privacy settings); rely on memory flag
+  }
+  memoryReloadDone = true;
+  console.warn(`Reloading Nagri Mart to recover (${reason}).`);
+  window.location.reload();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    safeReloadOnce('stale asset chunk');
+  });
+}
+
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(<App />);
+}
+
+try {
+  initPWAListeners();
+} catch (err) {
+  console.warn('PWA listener initialization skipped:', err);
+}
+
+try {
+  if (import.meta.env.PROD) {
+    registerSW({
+      immediate: true,
+      onNeedReload() {
+        safeReloadOnce('service worker update');
+      },
+      onRegisterError(err) {
+        console.warn('Service worker registration skipped:', err);
+      },
+    });
+  } else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        registrations.forEach((registration) => {
+          void registration.unregister().catch(() => {});
+        });
+      })
+      .catch(() => {});
+  }
+} catch (err) {
+  console.warn('Service worker setup skipped:', err);
+}

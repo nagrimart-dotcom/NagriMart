@@ -18,7 +18,14 @@ export class ErrorBoundary extends React.Component<
     const raw = error?.message || '';
     let readable = 'Something went wrong. Please reload the page and try again.';
 
-    if (raw.includes('Firebase:') || raw.includes('auth/')) {
+    if (
+      raw.includes('Failed to fetch dynamically imported module') ||
+      raw.includes('Loading chunk') ||
+      raw.includes('Importing a module script failed') ||
+      raw.includes('ChunkLoadError')
+    ) {
+      readable = 'A newer version of Nagri Mart is available or a file failed to load. Please reload the page.';
+    } else if (raw.includes('Firebase:') || raw.includes('auth/')) {
       readable = 'We hit a temporary account or connection issue. Please reload and try again.';
     } else {
       try {

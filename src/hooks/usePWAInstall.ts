@@ -43,24 +43,37 @@ function writeStorageFlag(key: string, value: boolean): void {
 
 function detectStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
-  const nav = window.navigator as Navigator & { standalone?: boolean };
-  const matchesMedia =
-    window.matchMedia?.('(display-mode: standalone)').matches ||
-    window.matchMedia?.('(display-mode: minimal-ui)').matches ||
-    window.matchMedia?.('(display-mode: fullscreen)').matches;
-  const matchesIOSStandalone = nav.standalone === true;
-  const matchesAndroidReferrer =
-    typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
-  return Boolean(matchesMedia || matchesIOSStandalone || matchesAndroidReferrer);
+  try {
+    const nav = window.navigator as Navigator & { standalone?: boolean };
+    const matchesMedia =
+      typeof window.matchMedia === 'function' &&
+      Boolean(
+        window.matchMedia('(display-mode: standalone)')?.matches ||
+          window.matchMedia('(display-mode: minimal-ui)')?.matches ||
+          window.matchMedia('(display-mode: fullscreen)')?.matches
+      );
+    const matchesIOSStandalone = nav?.standalone === true;
+    const matchesAndroidReferrer =
+      typeof document !== 'undefined' &&
+      typeof document.referrer === 'string' &&
+      document.referrer.startsWith('android-app://');
+    return Boolean(matchesMedia || matchesIOSStandalone || matchesAndroidReferrer);
+  } catch {
+    return false;
+  }
 }
 
 function detectIOSDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  const ua = window.navigator.userAgent || '';
-  const platform = window.navigator.platform || '';
-  const isAppleMobile = /iPhone|iPad|iPod/i.test(ua);
-  const isIPadOS = platform === 'MacIntel' && (window.navigator.maxTouchPoints || 0) > 1;
-  return isAppleMobile || isIPadOS;
+  try {
+    const ua = window.navigator?.userAgent || '';
+    const platform = window.navigator?.platform || '';
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(ua);
+    const isIPadOS = platform === 'MacIntel' && (window.navigator?.maxTouchPoints || 0) > 1;
+    return isAppleMobile || isIPadOS;
+  } catch {
+    return false;
+  }
 }
 
 const store: PWAStoreState = {
@@ -134,19 +147,23 @@ export function initPWAListeners(): void {
     notifyListeners();
   });
 
-  if (typeof window.matchMedia === 'function') {
-    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
-    const handleDisplayModeChange = () => {
-      if (detectStandaloneMode()) {
-        store.isInstalled = true;
-        store.deferredPrompt = null;
-        writeStorageFlag(INSTALLED_KEY, true);
-        notifyListeners();
+  try {
+    if (typeof window.matchMedia === 'function') {
+      const standaloneQuery = window.matchMedia('(display-mode: standalone)');
+      const handleDisplayModeChange = () => {
+        if (detectStandaloneMode()) {
+          store.isInstalled = true;
+          store.deferredPrompt = null;
+          writeStorageFlag(INSTALLED_KEY, true);
+          notifyListeners();
+        }
+      };
+      if (standaloneQuery && typeof standaloneQuery.addEventListener === 'function') {
+        standaloneQuery.addEventListener('change', handleDisplayModeChange);
       }
-    };
-    if (typeof standaloneQuery.addEventListener === 'function') {
-      standaloneQuery.addEventListener('change', handleDisplayModeChange);
     }
+  } catch {
+    // ignore matchMedia errors in restricted browsing contexts
   }
 }
 

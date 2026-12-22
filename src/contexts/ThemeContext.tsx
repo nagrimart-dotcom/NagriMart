@@ -21,7 +21,11 @@ function getSystemResolvedTheme(): ResolvedTheme {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return 'light';
   }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
 }
 
 export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
@@ -30,16 +34,20 @@ export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
 
 export function applyThemeToDocument(resolved: ResolvedTheme): void {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  if (resolved === 'dark') {
-    root.classList.add('dark');
-  } else {
-    root.classList.remove('dark');
-  }
-  root.style.colorScheme = resolved;
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#091120' : '#092558');
+  try {
+    const root = document.documentElement;
+    if (resolved === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    root.style.colorScheme = resolved;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolved === 'dark' ? '#091120' : '#092558');
+    }
+  } catch {
+    // ignore DOM theme errors
   }
 }
 
@@ -67,14 +75,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (event: MediaQueryListEvent) => {
-      setSystemTheme(event.matches ? 'dark' : 'light');
-    };
-    setSystemTheme(mql.matches ? 'dark' : 'light');
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', handleChange);
-      return () => mql.removeEventListener('change', handleChange);
+    try {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (!mql) return;
+      const handleChange = (event: MediaQueryListEvent) => {
+        setSystemTheme(event.matches ? 'dark' : 'light');
+      };
+      setSystemTheme(mql.matches ? 'dark' : 'light');
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', handleChange);
+        return () => mql.removeEventListener('change', handleChange);
+      }
+    } catch {
+      // ignore matchMedia listener errors
     }
     return undefined;
   }, []);
