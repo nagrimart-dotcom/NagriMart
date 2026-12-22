@@ -1944,8 +1944,8 @@ service cloud.firestore {
     match /subscriptionHistory/{historyId} {
       allow get: if isValidId(historyId)
         && (isSuperAdmin() || (resource != null && isRestaurantPartner(resource.data.restaurantId)));
-      allow list: if isValidId(historyId)
-        && (isSuperAdmin() || isRestaurantPartner(resource.data.restaurantId));
+      allow list: if isSuperAdmin()
+        || (resource != null && isRestaurantPartner(resource.data.restaurantId));
       allow create: if isValidId(historyId)
         && isSuperAdmin()
         && isValidSubscriptionHistory(incoming(), historyId)
