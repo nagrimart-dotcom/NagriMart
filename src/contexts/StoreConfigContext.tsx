@@ -1377,11 +1377,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         const next: Record<string, StreetFoodVendorDoc> = {};
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
-          if (
-            typeof d.name === 'string' &&
-            typeof d.available === 'boolean' &&
-            typeof d.enabled === 'boolean'
-          ) {
+          if (typeof d.name === 'string' && d.name.trim().length > 0) {
+            const safeAvailable = typeof d.available === 'boolean' ? d.available : true;
+            const safeEnabled = typeof d.enabled === 'boolean' ? d.enabled : true;
             const openTime =
               typeof d.openTime === 'string'
                 ? normalizeHHMM(d.openTime, DEFAULT_VENDOR_OPEN_TIME)
@@ -1396,7 +1394,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                 : undefined;
             next[docSnap.id] = {
               vendorId: docSnap.id,
-              name: d.name,
+              name: d.name.trim(),
               nameHi: typeof d.nameHi === 'string' && d.nameHi.trim() ? d.nameHi.trim() : undefined,
               description:
                 typeof d.description === 'string' && d.description.trim()
@@ -1406,7 +1404,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                 typeof d.address === 'string' && d.address.trim() ? d.address.trim() : undefined,
               logoUrl:
                 typeof d.logoUrl === 'string' && d.logoUrl.trim() ? d.logoUrl.trim() : undefined,
-              available: d.available,
+              available: safeAvailable,
               openTime,
               closeTime,
               openMinutes:
@@ -1432,7 +1430,7 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
                 closeTime || DEFAULT_VENDOR_CLOSE_TIME
               ),
               scheduleUpdatedAtMs,
-              enabled: d.enabled,
+              enabled: safeEnabled,
               deleted: typeof d.deleted === 'boolean' ? d.deleted : undefined,
               isCustom: typeof d.isCustom === 'boolean' ? d.isCustom : undefined,
               sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
@@ -4148,14 +4146,36 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const seed = INITIAL_STREET_FOOD_VENDORS.find((x) => x.vendorId === cleanId);
     const liveVendor = streetFoodVendorsByIdMap.get(cleanId);
 
-    const openTime = existing?.openTime || seed?.openTime || DEFAULT_VENDOR_OPEN_TIME;
-    const closeTime = existing?.closeTime || seed?.closeTime || DEFAULT_VENDOR_CLOSE_TIME;
-    const openMinutes =
-      existing?.openMinutes ?? parseTimeToMinutes(openTime, parseTimeToMinutes(DEFAULT_VENDOR_OPEN_TIME, 600));
-    const closeMinutes =
-      existing?.closeMinutes ?? parseTimeToMinutes(closeTime, parseTimeToMinutes(DEFAULT_VENDOR_CLOSE_TIME, 1320));
-    const scheduleEnabled = existing?.scheduleEnabled ?? seed?.scheduleEnabled ?? true;
-    const weeklySchedule = existing?.weeklySchedule ?? seed?.weeklySchedule;
+    const rawOpenTime = normalizeHHMM(
+      existing?.openTime || liveVendor?.openTime || seed?.openTime,
+      DEFAULT_VENDOR_OPEN_TIME
+    );
+    const rawCloseTime = normalizeHHMM(
+      existing?.closeTime || liveVendor?.closeTime || seed?.closeTime,
+      DEFAULT_VENDOR_CLOSE_TIME
+    );
+    const rawOpenMinutes = parseTimeToMinutes(rawOpenTime, 600);
+    const rawCloseMinutes = parseTimeToMinutes(rawCloseTime, 1320);
+    const openTime = rawOpenMinutes === rawCloseMinutes ? DEFAULT_VENDOR_OPEN_TIME : rawOpenTime;
+    const closeTime = rawOpenMinutes === rawCloseMinutes ? DEFAULT_VENDOR_CLOSE_TIME : rawCloseTime;
+    const openMinutes = rawOpenMinutes === rawCloseMinutes ? 600 : rawOpenMinutes;
+    const closeMinutes = rawOpenMinutes === rawCloseMinutes ? 1320 : rawCloseMinutes;
+    const scheduleEnabled = existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? seed?.scheduleEnabled ?? true;
+    const rawWeekly = sanitizeWeeklyVendorSchedule(
+      existing?.weeklySchedule ?? liveVendor?.weeklySchedule ?? seed?.weeklySchedule,
+      openTime,
+      closeTime
+    );
+    const weeklySchedule = rawWeekly
+      ? (Object.fromEntries(
+          Object.entries(rawWeekly).map(([day, entry]) => [
+            day,
+            entry && entry.enabled && entry.openTime === entry.closeTime
+              ? { enabled: true, openTime, closeTime }
+              : entry,
+          ])
+        ) as WeeklyVendorSchedule)
+      : undefined;
     const nextManualOverride: ManualOverrideMode = payload.available
       ? existing?.manualOverride === 'closed'
         ? 'auto'
@@ -4193,7 +4213,14 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       isCustom: seed ? false : true,
       sortOrder: Math.max(
         0,
-        Math.min(1000, Math.round(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? liveVendor?.sortOrder ?? 50))
+        Math.min(
+          1000,
+          Math.round(
+            Number.isFinite(Number(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? liveVendor?.sortOrder))
+              ? Number(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? liveVendor?.sortOrder)
+              : 50
+          )
+        )
       ),
       updatedByUid: user!.uid,
       updatedAt: serverTimestamp(),
@@ -4202,9 +4229,9 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     if (payload.hasExplicitLogoUrl) {
       record.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
     } else if (existing?.logoUrl !== undefined) {
-      record.logoUrl = existing.logoUrl;
+      record.logoUrl = existing.logoUrl.trim().slice(0, 1000);
     } else if (seed?.logoUrl) {
-      record.logoUrl = seed.logoUrl;
+      record.logoUrl = seed.logoUrl.trim().slice(0, 1000);
     }
 
     try {
@@ -4225,9 +4252,24 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const seed = INITIAL_STREET_FOOD_VENDORS.find((x) => x.vendorId === cleanId);
     const docPath = `streetFoodVendors/${cleanId}`;
 
-    const cleanWeekly = payload.weeklySchedule
+    const rawCleanWeekly = payload.weeklySchedule
       ? sanitizeWeeklyVendorSchedule(payload.weeklySchedule, payload.openTime, payload.closeTime)
-      : existing?.weeklySchedule;
+      : sanitizeWeeklyVendorSchedule(existing?.weeklySchedule, payload.openTime, payload.closeTime);
+    const cleanWeekly =
+      payload.weeklySchedule || !rawCleanWeekly
+        ? rawCleanWeekly
+        : (Object.fromEntries(
+            Object.entries(rawCleanWeekly).map(([day, entry]) => [
+              day,
+              entry && entry.enabled && entry.openTime === entry.closeTime
+                ? {
+                    enabled: true,
+                    openTime: normalizeHHMM(payload.openTime, DEFAULT_VENDOR_OPEN_TIME),
+                    closeTime: normalizeHHMM(payload.closeTime, DEFAULT_VENDOR_CLOSE_TIME),
+                  }
+                : entry,
+            ])
+          ) as WeeklyVendorSchedule);
 
     const validation = validateVendorSchedule(
       payload.openTime,
@@ -4351,11 +4393,21 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const safeCloseMinutes = openMinutes === closeMinutes ? 1320 : closeMinutes;
     const safeOpenTime = openMinutes === closeMinutes ? DEFAULT_VENDOR_OPEN_TIME : openTime;
     const safeCloseTime = openMinutes === closeMinutes ? DEFAULT_VENDOR_CLOSE_TIME : closeTime;
-    const cleanWeekly = sanitizeWeeklyVendorSchedule(
+    const rawWeekly = sanitizeWeeklyVendorSchedule(
       existing?.weeklySchedule ?? liveVendor?.weeklySchedule,
       safeOpenTime,
       safeCloseTime
     );
+    const cleanWeekly = rawWeekly
+      ? (Object.fromEntries(
+          Object.entries(rawWeekly).map(([day, entry]) => [
+            day,
+            entry && entry.enabled && entry.openTime === entry.closeTime
+              ? { enabled: true, openTime: safeOpenTime, closeTime: safeCloseTime }
+              : entry,
+          ])
+        ) as WeeklyVendorSchedule)
+      : undefined;
 
     const resolved = resolveVendorScheduleStatus({
       openTime: safeOpenTime,
@@ -4429,16 +4481,18 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     const existing = streetFoodVendorDocs[cleanId];
     try {
       if (seed && !existing?.isCustom) {
+        const rawSort = Number(existing?.sortOrder ?? seed.sortOrder);
         await setDoc(doc(db, 'streetFoodVendors', cleanId), {
           vendorId: cleanId,
-          name: existing?.name || seed.name,
-          nameHi: existing?.nameHi || seed.nameHi || '',
-          description: existing?.description || seed.description || '',
+          name: (existing?.name || seed.name).trim().slice(0, 100),
+          nameHi: (existing?.nameHi || seed.nameHi || '').trim().slice(0, 100),
+          description: (existing?.description || seed.description || '').trim().slice(0, 300),
+          address: (existing?.address || seed.address || '').trim().slice(0, 200),
           available: false,
           enabled: false,
           deleted: true,
           isCustom: false,
-          sortOrder: existing?.sortOrder ?? seed.sortOrder,
+          sortOrder: Number.isFinite(rawSort) ? Math.max(0, Math.min(1000, Math.round(rawSort))) : 50,
           updatedByUid: user!.uid,
           updatedAt: serverTimestamp(),
         });
@@ -4626,6 +4680,37 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       nextOrder += 1;
     }
 
+    const impRawOpen = normalizeHHMM(
+      existingVendorDoc?.openTime || seedVendor?.openTime,
+      DEFAULT_VENDOR_OPEN_TIME
+    );
+    const impRawClose = normalizeHHMM(
+      existingVendorDoc?.closeTime || seedVendor?.closeTime,
+      DEFAULT_VENDOR_CLOSE_TIME
+    );
+    const impOpenMin = parseTimeToMinutes(impRawOpen, 600);
+    const impCloseMin = parseTimeToMinutes(impRawClose, 1320);
+    const impSafeOpen = impOpenMin === impCloseMin ? DEFAULT_VENDOR_OPEN_TIME : impRawOpen;
+    const impSafeClose = impOpenMin === impCloseMin ? DEFAULT_VENDOR_CLOSE_TIME : impRawClose;
+    const impSafeOpenMin = impOpenMin === impCloseMin ? 600 : impOpenMin;
+    const impSafeCloseMin = impOpenMin === impCloseMin ? 1320 : impCloseMin;
+    const impRawWeekly = sanitizeWeeklyVendorSchedule(
+      existingVendorDoc?.weeklySchedule ?? seedVendor?.weeklySchedule,
+      impSafeOpen,
+      impSafeClose
+    );
+    const impWeekly = impRawWeekly
+      ? (Object.fromEntries(
+          Object.entries(impRawWeekly).map(([day, entry]) => [
+            day,
+            entry && entry.enabled && entry.openTime === entry.closeTime
+              ? { enabled: true, openTime: impSafeOpen, closeTime: impSafeClose }
+              : entry,
+          ])
+        ) as WeeklyVendorSchedule)
+      : undefined;
+    const impSort = Number(existingVendorDoc?.sortOrder ?? seedVendor?.sortOrder ?? 50);
+
     const vendorRecord: Record<string, unknown> = {
       vendorId: cleanVendorId,
       name: cleanVendorName,
@@ -4633,15 +4718,23 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       description: resolvedVendorDesc,
       address: resolvedVendorAddr,
       available: existingVendorDoc?.available ?? seedVendor?.available ?? true,
+      openTime: impSafeOpen,
+      closeTime: impSafeClose,
+      openMinutes: impSafeOpenMin,
+      closeMinutes: impSafeCloseMin,
+      timezone: IST_TIMEZONE,
+      scheduleEnabled: existingVendorDoc?.scheduleEnabled ?? seedVendor?.scheduleEnabled ?? true,
+      manualOverride: normalizeManualOverride(existingVendorDoc?.manualOverride ?? seedVendor?.manualOverride ?? 'auto'),
+      ...(impWeekly ? { weeklySchedule: impWeekly } : {}),
       enabled: existingVendorDoc?.enabled ?? seedVendor?.enabled ?? true,
       deleted: false,
       isCustom: seedVendor ? false : true,
-      sortOrder: existingVendorDoc?.sortOrder ?? seedVendor?.sortOrder ?? 50,
+      sortOrder: Number.isFinite(impSort) ? Math.max(0, Math.min(1000, Math.round(impSort))) : 50,
       updatedByUid: user!.uid,
       updatedAt: serverTimestamp(),
     };
     if (existingVendorDoc?.logoUrl || seedVendor?.logoUrl) {
-      vendorRecord.logoUrl = existingVendorDoc?.logoUrl || seedVendor?.logoUrl;
+      vendorRecord.logoUrl = (existingVendorDoc?.logoUrl || seedVendor?.logoUrl || '').trim().slice(0, 1000);
     }
 
     const docPath = `streetFoodVendors/${cleanVendorId}`;

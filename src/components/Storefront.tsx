@@ -84,6 +84,8 @@ import {
 import {
   buildWhatsAppOrderMessage,
   generateDeliveryOtp,
+  isPizzaCornerPizzaItem,
+  PIZZA_BOX_PACKING_CHARGE_PER_PIZZA,
   WhatsAppOrderItemInput,
 } from '../utils/whatsappOrder';
 import {
@@ -1090,6 +1092,8 @@ export function Storefront({
       return {
         shop: sh,
         category: m.c,
+        vendorId: isStreetFood ? streetFoodState?.vendorId : undefined,
+        vendorName: isStreetFood ? streetFoodState?.vendorName : undefined,
         vendorLabel: sfVendorDisplay,
         name: `${sfVendorPrefix}${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
         displayName: `${dishName(sh, m)}${unitSuffix}${
@@ -1162,6 +1166,7 @@ export function Storefront({
   const totals = useMemo(() => {
     let n = 0;
     let rawSubtotal = 0;
+    let pizzaBoxCount = 0;
     let hasGrocery = false;
     let hasRestaurant = false;
     for (const [k, qty] of Object.entries(cart)) {
@@ -1169,6 +1174,18 @@ export function Storefront({
       if (!info) continue;
       n += qty;
       rawSubtotal += qty * info.price;
+      if (
+        qty > 0 &&
+        !info.custom &&
+        isPizzaCornerPizzaItem({
+          shopId: info.shop.id,
+          vendorId: 'vendorId' in info ? info.vendorId : undefined,
+          vendorName: 'vendorName' in info ? info.vendorName : undefined,
+          category: info.category,
+        })
+      ) {
+        pizzaBoxCount += qty;
+      }
       if (info.shop.id === 'combo') {
         const [, comboId] = k.split('|');
         const evalCombo = comboId ? comboByIdMap.get(comboId) : undefined;
@@ -1193,6 +1210,7 @@ export function Storefront({
       offerEvaluation && offerEvaluation.eligible
         ? Math.min(subtotal, offerEvaluation.discountAmount)
         : 0;
+    const pizzaBoxPackingCharge = pizzaBoxCount * PIZZA_BOX_PACKING_CHARGE_PER_PIZZA;
     const deliverySummary = calculateDeliverySummary({
       subtotal,
       hasItems: n > 0,
@@ -1203,12 +1221,14 @@ export function Storefront({
     });
     const total = Math.max(
       0,
-      Math.round((subtotal - discount + deliverySummary.deliveryCharge) * 100) / 100
+      Math.round((subtotal - discount + deliverySummary.deliveryCharge + pizzaBoxPackingCharge) * 100) / 100
     );
     return {
       n,
       subtotal,
       discount,
+      pizzaBoxCount,
+      pizzaBoxPackingCharge,
       delivery: deliverySummary.deliveryCharge,
       total,
       hasGrocery,
@@ -1394,6 +1414,8 @@ export function Storefront({
       offerLabel,
       offerDiscount: totals.discount,
       deliveryCharge: totals.delivery,
+      pizzaBoxPackingCharge: totals.pizzaBoxPackingCharge,
+      pizzaBoxCount: totals.pizzaBoxCount,
       payableTotal: totals.total,
       orderDate: new Date(),
       deliveryOtp,
@@ -6152,6 +6174,17 @@ export function Storefront({
                       : 'Offer Discount'}
                   </span>
                   <span>−₹{totals.discount}</span>
+                </div>
+              )}
+              {totals.pizzaBoxPackingCharge > 0 && (
+                <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8]">
+                  <span>
+                    Pizza Box Packing Charge
+                    {totals.pizzaBoxCount > 0
+                      ? ` (${totals.pizzaBoxCount} × ₹${PIZZA_BOX_PACKING_CHARGE_PER_PIZZA})`
+                      : ''}
+                  </span>
+                  <span>₹{totals.pizzaBoxPackingCharge}</span>
                 </div>
               )}
               <div className="flex justify-between text-[#64748B] dark:text-[#94A3B8] pb-2 border-b border-[#EAE4D8] dark:border-[#22304A]">

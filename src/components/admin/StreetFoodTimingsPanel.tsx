@@ -154,6 +154,22 @@ function buildDraftFromVendor(v: LiveStreetFoodVendor): VendorTimingDraft {
   };
 }
 
+function formatTimingError(err: unknown, lang: LangCode): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Could not save vendor timings.');
+  try {
+    const parsed = JSON.parse(raw) as { code?: string; error?: string };
+    if (parsed.code === 'permission-denied') {
+      return lang === 'hi'
+        ? 'अनुमति त्रुटि (permission-denied): कृपया सुनिश्चित करें कि आप Super Admin अकाउंट से साइन इन हैं और पेज को रीफ्रेश करके फिर से प्रयास करें।'
+        : 'Permission denied while saving vendor timings. Please confirm you are signed in as Super Admin and refresh the page to retry.';
+    }
+    if (parsed.error) return parsed.error;
+  } catch {
+    // Plain error message
+  }
+  return raw;
+}
+
 export function StreetFoodTimingsPanel({
   lang,
   isSuperAdmin,
@@ -170,6 +186,7 @@ export function StreetFoodTimingsPanel({
   } = useStoreConfig();
 
   const [drafts, setDrafts] = useState<Record<string, VendorTimingDraft>>({});
+  const [dirtyMap, setDirtyMap] = useState<Record<string, boolean>>({});
   const [expandedWeekly, setExpandedWeekly] = useState<Record<string, boolean>>({});
   const [busyMap, setBusyMap] = useState<Record<string, boolean>>({});
   const [feedbackMap, setFeedbackMap] = useState<
@@ -183,11 +200,22 @@ export function StreetFoodTimingsPanel({
     setDrafts((prev) => {
       const next: Record<string, VendorTimingDraft> = {};
       for (const v of allStreetFoodVendors) {
-        next[v.vendorId] = prev[v.vendorId] || buildDraftFromVendor(v);
+        next[v.vendorId] =
+          dirtyMap[v.vendorId] && prev[v.vendorId]
+            ? prev[v.vendorId]
+            : buildDraftFromVendor(v);
       }
       return next;
     });
-  }, [allStreetFoodVendors]);
+  }, [allStreetFoodVendors, dirtyMap]);
+
+  useEffect(() => {
+    if (!focusVendorId) return;
+    const el = document.getElementById(`sf-timing-card-${focusVendorId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusVendorId]);
 
   useEffect(() => {
     const sync = () => {
@@ -203,6 +231,7 @@ export function StreetFoodTimingsPanel({
 
   const updateDraft = (vendorId: string, patch: Partial<VendorTimingDraft>) => {
     setFeedbackMap((prev) => ({ ...prev, [vendorId]: undefined }));
+    setDirtyMap((prev) => ({ ...prev, [vendorId]: true }));
     setDrafts((prev) => {
       const v = allStreetFoodVendors.find((x) => x.vendorId === vendorId);
       const base =
@@ -218,9 +247,40 @@ export function StreetFoodTimingsPanel({
                 DEFAULT_VENDOR_CLOSE_TIME
               ),
             });
+      let nextWeekly = patch.weeklySchedule ?? base.weeklySchedule;
+      // When editing daily open/close times directly, keep matching weekday entries in sync
+      // while preserving any days that were explicitly customized or marked Weekly Off.
+      if (
+        !patch.weeklySchedule &&
+        (patch.openTime !== undefined || patch.closeTime !== undefined)
+      ) {
+        const nextOpen = patch.openTime ?? base.openTime;
+        const nextClose = patch.closeTime ?? base.closeTime;
+        const synced = { ...base.weeklySchedule };
+        for (const day of WEEKDAY_KEYS) {
+          const entry = base.weeklySchedule[day];
+          if (
+            entry &&
+            entry.enabled &&
+            entry.openTime === base.openTime &&
+            entry.closeTime === base.closeTime
+          ) {
+            synced[day] = {
+              ...entry,
+              openTime: nextOpen,
+              closeTime: nextClose,
+            };
+          }
+        }
+        nextWeekly = synced;
+      }
       return {
         ...prev,
-        [vendorId]: { ...base, ...patch },
+        [vendorId]: {
+          ...base,
+          ...patch,
+          weeklySchedule: nextWeekly,
+        },
       };
     });
   };
@@ -263,6 +323,16 @@ export function StreetFoodTimingsPanel({
         scheduleEnabled: draft.scheduleEnabled,
         weeklySchedule: draft.weeklySchedule,
       });
+      setDirtyMap((prev) => ({ ...prev, [v.vendorId]: false }));
+      setDrafts((prev) => ({
+        ...prev,
+        [v.vendorId]: {
+          openTime: validation.openTime,
+          closeTime: validation.closeTime,
+          scheduleEnabled: draft.scheduleEnabled,
+          weeklySchedule: draft.weeklySchedule,
+        },
+      }));
       setFeedbackMap((prev) => ({
         ...prev,
         [v.vendorId]: {
@@ -282,7 +352,7 @@ export function StreetFoodTimingsPanel({
         ...prev,
         [v.vendorId]: {
           type: 'err',
-          text: err instanceof Error ? err.message : 'Could not save vendor timings.',
+          text: formatTimingError(err, lang),
         },
       }));
     } finally {
@@ -318,7 +388,7 @@ export function StreetFoodTimingsPanel({
         ...prev,
         [v.vendorId]: {
           type: 'err',
-          text: err instanceof Error ? err.message : 'Failed to update override.',
+          text: formatTimingError(err, lang),
         },
       }));
     } finally {
@@ -370,6 +440,7 @@ export function StreetFoodTimingsPanel({
           return (
             <div
               key={v.vendorId}
+              id={`sf-timing-card-${v.vendorId}`}
               className={`rounded-[20px] border-2 p-4 space-y-4 transition-colors ${
                 focusVendorId === v.vendorId
                   ? 'ring-2 ring-[#EC4899]/40 '
@@ -387,8 +458,13 @@ export function StreetFoodTimingsPanel({
                     <Store className="w-5 h-5 text-[#EC4899]" />
                   </div>
                   <div className="min-w-0">
-                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white truncate">
-                      {displayName}
+                    <div className="font-display font-extrabold text-sm sm:text-base text-[#092558] dark:text-white truncate flex items-center gap-2">
+                      <span className="truncate">{displayName}</span>
+                      {!v.enabled && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 shrink-0">
+                          {lang === 'hi' ? 'निष्क्रिय' : 'Disabled'}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8] tabular-nums">
                       {lang === 'hi' ? status.scheduleLabelHi : status.scheduleLabelEn}

@@ -1550,8 +1550,7 @@ service cloud.firestore {
         && isValidStreetFoodVendor(incoming(), vendorId)
         && incoming().updatedAt == request.time
         && (
-          (isSuperAdmin()
-            && (!('vendorId' in existing()) || incoming().vendorId == existing().vendorId))
+          isSuperAdmin()
           || (isAdmin()
             && ('vendorId' in existing())
             && incoming().vendorId == existing().vendorId
@@ -1571,13 +1570,7 @@ service cloud.firestore {
       allow update: if isValidId(masterProductId)
         && isSuperAdmin()
         && isValidStreetFoodMasterProduct(incoming(), masterProductId)
-        && incoming().masterProductId == existing().masterProductId
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'nameHi', 'description', 'category', 'unit',
-          'imageUrl', 'available', 'enabled', 'deleted', 'isCustom',
-          'sortOrder', 'updatedByUid', 'updatedAt'
-        ]);
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(masterProductId) && isSuperAdmin();
     }
 
@@ -1589,19 +1582,20 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isValidId(productId)
         && isValidStreetFoodProduct(incoming(), productId)
-        && incoming().productId == existing().productId
         && incoming().updatedAt == request.time
         && (
-          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'masterProductId', 'name', 'nameHi', 'description', 'category', 'unit', 'price',
-            'discountPrice', 'imageUrl', 'available', 'stockQty', 'stockNote',
-            'vendorId', 'vendorName', 'vendorNameHi',
-            'enabled', 'deleted', 'isCustom', 'sortOrder', 'updatedByUid', 'updatedAt'
-          ]))
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
-          ]))
-          || isCustomerOrderStockAdjustment()
+          isSuperAdmin()
+          || (isAdmin()
+            && ('productId' in existing())
+            && incoming().productId == existing().productId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
+            ]))
+          || (
+            ('productId' in existing())
+            && incoming().productId == existing().productId
+            && isCustomerOrderStockAdjustment()
+          )
         );
       allow delete: if isValidId(productId) && isSuperAdmin();
     }

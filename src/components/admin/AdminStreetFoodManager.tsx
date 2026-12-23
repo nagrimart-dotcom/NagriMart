@@ -396,6 +396,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     deleteStreetFoodProduct,
     unassignStreetFoodVendorProduct,
     upsertStreetFoodVendor,
+    deleteStreetFoodVendor,
     setStreetFoodVendorManualOverride,
     importStreetFoodMenuBatch,
   } = useStoreConfig();
@@ -422,6 +423,8 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
   const [vendorForm, setVendorForm] = useState<VendorFormState | null>(null);
   const [savingVendor, setSavingVendor] = useState(false);
   const [vendorBusyId, setVendorBusyId] = useState<string | null>(null);
+  const [vendorFormError, setVendorFormError] = useState<string | null>(null);
+  const [confirmDeleteVendorId, setConfirmDeleteVendorId] = useState<string | null>(null);
 
   // Excel / CSV Importer state
   const [showImporter, setShowImporter] = useState(false);
@@ -829,6 +832,22 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     setFeedback({ type: 'err', text: msg });
   }, []);
 
+  const formatVendorActionError = (err: unknown, fallback: string): string => {
+    const raw = err instanceof Error ? err.message : fallback;
+    try {
+      const parsed = JSON.parse(raw) as { code?: string; error?: string };
+      if (parsed.code === 'permission-denied') {
+        return lang === 'hi'
+          ? 'अनुमति त्रुटि (permission-denied): कृपया Super Admin अकाउंट से साइन इन करके फिर प्रयास करें।'
+          : 'Permission denied. Please ensure you are signed in as Super Admin and refresh to retry.';
+      }
+      if (parsed.error) return parsed.error;
+    } catch {
+      // Plain error message
+    }
+    return raw;
+  };
+
   const handleToggleVendorOpen = async (vendor: LiveStreetFoodVendor) => {
     if (!isSuperAdmin) return;
     setVendorBusyId(vendor.vendorId);
@@ -839,7 +858,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to update vendor status.',
+        text: formatVendorActionError(err, 'Failed to update vendor status.'),
       });
     } finally {
       setVendorBusyId(null);
@@ -850,10 +869,11 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
     e.preventDefault();
     if (!vendorForm || !isSuperAdmin) return;
     if (!vendorForm.name.trim()) {
-      setFeedback({ type: 'err', text: 'Vendor name is required.' });
+      setVendorFormError(lang === 'hi' ? 'विक्रेता का नाम आवश्यक है।' : 'Vendor name is required.');
       return;
     }
     setSavingVendor(true);
+    setVendorFormError(null);
     setFeedback(null);
     try {
       const savedId = await upsertStreetFoodVendor({
@@ -868,6 +888,7 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
       setVendorFilter(savedId);
       setImportExistingVendorId(savedId);
       setVendorForm(null);
+      setConfirmDeleteVendorId(null);
       setFeedback({
         type: 'ok',
         text:
@@ -876,12 +897,37 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
             : `Saved Street Food vendor "${vendorForm.name.trim()}" ✓`,
       });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save vendor.',
-      });
+      const msg = formatVendorActionError(err, 'Failed to save vendor.');
+      setVendorFormError(msg);
+      setFeedback({ type: 'err', text: msg });
     } finally {
       setSavingVendor(false);
+    }
+  };
+
+  const handleDeleteVendor = async (vendorId: string, vendorName: string) => {
+    if (!isSuperAdmin) return;
+    setVendorBusyId(vendorId);
+    setVendorFormError(null);
+    setFeedback(null);
+    try {
+      await deleteStreetFoodVendor(vendorId);
+      if (vendorFilter === vendorId) setVendorFilter('ALL');
+      setVendorForm(null);
+      setConfirmDeleteVendorId(null);
+      setFeedback({
+        type: 'ok',
+        text:
+          lang === 'hi'
+            ? `स्ट्रीट फूड स्टॉल "${vendorName}" हटाया गया ✓`
+            : `Removed Street Food vendor "${vendorName}" ✓`,
+      });
+    } catch (err) {
+      const msg = formatVendorActionError(err, 'Failed to delete vendor.');
+      setVendorFormError(msg);
+      setFeedback({ type: 'err', text: msg });
+    } finally {
+      setVendorBusyId(null);
     }
   };
 
@@ -1416,13 +1462,17 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
               </div>
               <button
                 type="button"
-                onClick={() => setVendorForm(null)}
+                onClick={() => {
+                  setVendorForm(null);
+                  setVendorFormError(null);
+                  setConfirmDeleteVendorId(null);
+                }}
                 className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 cursor-pointer"
               >
                 {lang === 'hi' ? 'बंद करें' : 'Close'}
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <input
                 type="text"
                 required
@@ -1442,6 +1492,14 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
               />
               <input
                 type="text"
+                maxLength={200}
+                value={vendorForm.address}
+                onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })}
+                placeholder="Address / Area (Optional)"
+                className="px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-xs text-[#092558] dark:text-white outline-none focus:border-[#EC4899]"
+              />
+              <input
+                type="text"
                 maxLength={300}
                 value={vendorForm.description}
                 onChange={(e) => setVendorForm({ ...vendorForm, description: e.target.value })}
@@ -1449,6 +1507,11 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
                 className="px-3 py-2 rounded-xl border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-xs text-[#092558] dark:text-white outline-none focus:border-[#EC4899]"
               />
             </div>
+            {vendorFormError && (
+              <div className="rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 px-3 py-2 text-xs font-semibold text-red-800 dark:text-red-300">
+                {vendorFormError}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-4">
                 <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer">
@@ -1470,13 +1533,51 @@ export function AdminStreetFoodManager({ lang, isSuperAdmin }: AdminStreetFoodMa
                   <span>Visible in Street Food</span>
                 </label>
               </div>
-              <button
-                type="submit"
-                disabled={savingVendor}
-                className="px-4 py-1.5 rounded-full bg-[#EC4899] hover:bg-[#DB2777] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-              >
-                {savingVendor ? 'Saving...' : 'Save Vendor'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {vendorForm.vendorId &&
+                  (confirmDeleteVendorId === vendorForm.vendorId ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={vendorBusyId === vendorForm.vendorId}
+                        onClick={() => void handleDeleteVendor(vendorForm.vendorId!, vendorForm.name)}
+                        className="px-3.5 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {vendorBusyId === vendorForm.vendorId
+                          ? lang === 'hi'
+                            ? 'हटाया जा रहा है...'
+                            : 'Removing...'
+                          : lang === 'hi'
+                            ? 'हटाना पक्का करें'
+                            : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteVendorId(null)}
+                        className="px-3 py-1.5 rounded-full border border-[#EAE4D8] dark:border-[#22304A] bg-white dark:bg-[#131C2E] text-xs font-bold text-[#092558] dark:text-slate-200 cursor-pointer"
+                      >
+                        {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingVendor || vendorBusyId === vendorForm.vendorId}
+                      onClick={() => setConfirmDeleteVendorId(vendorForm.vendorId!)}
+                      className="px-3.5 py-1.5 rounded-full border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#131C2E] text-red-700 dark:text-red-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-60"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{lang === 'hi' ? 'हटाएँ' : 'Delete Vendor'}</span>
+                    </button>
+                  ))}
+                <button
+                  type="submit"
+                  disabled={savingVendor}
+                  className="px-4 py-1.5 rounded-full bg-[#EC4899] hover:bg-[#DB2777] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {savingVendor ? 'Saving...' : 'Save Vendor'}
+                </button>
+              </div>
             </div>
           </form>
         )}

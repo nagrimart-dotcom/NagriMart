@@ -13,12 +13,30 @@ export interface WhatsAppOrderItemInput {
   custom?: boolean;
 }
 
+export const PIZZA_BOX_PACKING_CHARGE_PER_PIZZA = 10;
+
+export function isPizzaCornerPizzaItem(input: {
+  shopId?: string;
+  vendorId?: string;
+  vendorName?: string;
+  category?: string;
+}): boolean {
+  if (input.shopId !== 'street_food') return false;
+  const vendorId = (input.vendorId || '').trim().toLowerCase();
+  const vendorName = (input.vendorName || '').trim().toLowerCase();
+  const isPizzaCorner = vendorId === 'pizza_corner' || vendorName === 'pizza corner';
+  if (!isPizzaCorner) return false;
+  const category = (input.category || '').trim().toLowerCase();
+  return category === 'pizza';
+}
+
 export interface WhatsAppOrderTotals {
   originalTotal: number;
   sellingTotal: number;
   totalSavings: number;
   offerDiscount: number;
   deliveryCharge: number;
+  pizzaBoxPackingCharge: number;
   payableTotal: number;
   discountedItemCount: number;
 }
@@ -31,6 +49,8 @@ export interface BuildWhatsAppOrderMessageInput {
   offerLabel?: string;
   offerDiscount?: number;
   deliveryCharge?: number;
+  pizzaBoxPackingCharge?: number;
+  pizzaBoxCount?: number;
   payableTotal?: number;
   orderDate?: Date;
   deliveryOtp?: string;
@@ -82,7 +102,8 @@ export function calculateWhatsAppOrderTotals(
   items: WhatsAppOrderItemInput[],
   offerDiscount = 0,
   deliveryCharge = 0,
-  payableTotalOverride?: number
+  payableTotalOverride?: number,
+  pizzaBoxPackingCharge = 0
 ): WhatsAppOrderTotals {
   let rawOriginal = 0;
   let rawSelling = 0;
@@ -112,8 +133,12 @@ export function calculateWhatsAppOrderTotals(
   const totalSavings = roundCurrency(Math.max(0, originalTotal - sellingTotal));
   const cleanOfferDiscount = roundCurrency(Math.max(0, offerDiscount));
   const cleanDelivery = roundCurrency(Math.max(0, deliveryCharge));
+  const cleanPizzaBoxPacking = roundCurrency(Math.max(0, pizzaBoxPackingCharge));
   const computedPayable = roundCurrency(
-    Math.max(0, sellingTotal - Math.min(sellingTotal, cleanOfferDiscount) + cleanDelivery)
+    Math.max(
+      0,
+      sellingTotal - Math.min(sellingTotal, cleanOfferDiscount) + cleanDelivery + cleanPizzaBoxPacking
+    )
   );
   const payableTotal =
     typeof payableTotalOverride === 'number' && Number.isFinite(payableTotalOverride)
@@ -126,6 +151,7 @@ export function calculateWhatsAppOrderTotals(
     totalSavings,
     offerDiscount: cleanOfferDiscount,
     deliveryCharge: cleanDelivery,
+    pizzaBoxPackingCharge: cleanPizzaBoxPacking,
     payableTotal,
     discountedItemCount,
   };
@@ -142,6 +168,8 @@ export function buildWhatsAppOrderMessage(
     offerLabel,
     offerDiscount = 0,
     deliveryCharge = 0,
+    pizzaBoxPackingCharge = 0,
+    pizzaBoxCount = 0,
     payableTotal: payableTotalOverride,
     orderDate = new Date(),
     deliveryOtp,
@@ -152,7 +180,8 @@ export function buildWhatsAppOrderMessage(
     items,
     offerDiscount,
     deliveryCharge,
-    payableTotalOverride
+    payableTotalOverride,
+    pizzaBoxPackingCharge
   );
 
   const notProvidedText = lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
@@ -238,10 +267,19 @@ export function buildWhatsAppOrderMessage(
     lines.push(`Offer (${offerLabel}): -₹${formatRupeeAmount(totals.offerDiscount)}`);
   }
 
+  if (totals.pizzaBoxPackingCharge > 0) {
+    const packingStr = formatRupeeAmount(totals.pizzaBoxPackingCharge);
+    const packingQtyLabel =
+      pizzaBoxCount > 0 ? ` (${pizzaBoxCount} × ₹${PIZZA_BOX_PACKING_CHARGE_PER_PIZZA})` : '';
+    const packingLine = `Pizza Box Packing Charge${packingQtyLabel}: ₹${packingStr}`;
+    lines.push(packingLine);
+    summaryLines.push(packingLine);
+  }
+
   if (totals.deliveryCharge > 0) {
     lines.push(`Delivery Charge: ₹${formatRupeeAmount(totals.deliveryCharge)}`);
     lines.push(`*Payable Total: ₹${formatRupeeAmount(totals.payableTotal)}*`);
-  } else if (totals.offerDiscount > 0) {
+  } else if (totals.offerDiscount > 0 || totals.pizzaBoxPackingCharge > 0) {
     lines.push(`Delivery Charge: Free`);
     lines.push(`*Payable Total: ₹${formatRupeeAmount(totals.payableTotal)}*`);
   }
