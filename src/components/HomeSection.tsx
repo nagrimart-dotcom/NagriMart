@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { ArrowRight, Clock, HelpCircle, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
+import { ArrowRight, Clock, Megaphone, Sparkles, Store, Utensils } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import type { SponsoredAd } from '../contexts/MarketingContext';
 import type { LiveRestaurant, LiveRestaurantFood } from '../contexts/StoreConfigContext';
@@ -8,7 +8,6 @@ import { resolveRestaurantDisplayRegularPrice } from '../utils/displayPrice';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import { HeroFloatingCarousel } from './HeroFloatingCarousel';
 import { SmartComboCard } from './SmartComboCard';
-import { AppuHowToOrderScene } from './MascotWidgets';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import streetFoodPlatterImg from '../assets/images/card_street_food_3d_1797408876143.jpg';
@@ -22,7 +21,6 @@ interface HomeSectionProps {
   onSelectRestaurants: () => void;
   onSelectGrocery: () => void;
   onSelectStreetFood: () => void;
-  onOpenHowToOrder: () => void;
   onOpenLogin: () => void;
   homepageBannerAds?: SponsoredAd[];
   featuredProductAds?: SponsoredAd[];
@@ -50,7 +48,6 @@ export const HomeSection = React.memo(function HomeSection({
   onSelectRestaurants,
   onSelectGrocery,
   onSelectStreetFood,
-  onOpenHowToOrder,
   onOpenLogin,
   homepageBannerAds = [],
   featuredProductAds = [],
@@ -808,38 +805,6 @@ export const HomeSection = React.memo(function HomeSection({
           </div>
         </section>
       )}
-
-      {/* HOW TO ORDER BANNER */}
-      <section className="nm-fade-up">
-        <button
-          type="button"
-          onClick={onOpenHowToOrder}
-          className="group w-full rounded-[22px] sm:rounded-[26px] border-2 border-[#BFE0FF] dark:border-[#223B66] hover:border-[#1685E8] dark:hover:border-[#3B82F6] bg-gradient-to-r from-[#E4F2FF] via-[#EBF5FF] to-[#DFF0FF] dark:from-[#131C2E] dark:via-[#16233B] dark:to-[#182A48] shadow-[0_10px_28px_rgba(22,133,232,0.10)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(22,133,232,0.16)] transition-all duration-200 hover:-translate-y-0.5 overflow-hidden text-left flex flex-col sm:flex-row items-stretch sm:items-center justify-between cursor-pointer"
-        >
-          <div className="flex items-center gap-4 sm:gap-5 px-5 sm:px-8 py-4 sm:py-5 flex-1 min-w-0">
-            <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-[#092558] dark:bg-[#1B3261] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <HelpCircle className="w-6 h-6" />
-            </div>
-
-            <div className="h-11 w-px bg-[#092558]/15 dark:bg-white/15 hidden sm:block shrink-0" />
-
-            <div className="min-w-0">
-              <h2 className="font-display font-extrabold text-lg sm:text-xl lg:text-2xl text-[#092558] dark:text-white">
-                {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}
-              </h2>
-              <div className="inline-flex items-center gap-2 text-sm sm:text-base font-medium text-[#092558]/85 dark:text-slate-300 mt-0.5">
-                <span>
-                  {lang === 'hi' ? 'आसान स्टेप्स में सीखें' : 'Learn in simple steps'}
-                </span>
-                <ArrowRight className="w-4 h-4 text-[#092558] dark:text-[#FFBF24] transition-transform duration-200 group-hover:translate-x-1" />
-              </div>
-            </div>
-          </div>
-
-          {/* Right Appu Mascot City & Road Scene */}
-          <AppuHowToOrderScene />
-        </button>
-      </section>
     </div>
   );
 });

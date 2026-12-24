@@ -9,7 +9,6 @@ interface SiteFooterProps {
   onGoRestaurants: () => void;
   onGoGrocery: () => void;
   onGoStreetFood?: () => void;
-  onOpenHowToOrder: () => void;
 }
 
 function formatWaDisplay(digits: string): string {
@@ -29,7 +28,6 @@ export function SiteFooter({
   onGoRestaurants,
   onGoGrocery,
   onGoStreetFood,
-  onOpenHowToOrder,
 }: SiteFooterProps) {
   const { storeSettings } = useStoreConfig();
   const waHref = `https://wa.me/${storeSettings.whatsappNumber}`;
@@ -116,15 +114,6 @@ export function SiteFooter({
                   className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
                 >
                   {lang === 'hi' ? 'किराना' : 'Grocery'}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={onOpenHowToOrder}
-                  className="hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer"
-                >
-                  {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order'}
                 </button>
               </li>
             </ul>

@@ -1,12 +1,11 @@
 import React from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, ShoppingBag, X } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
 import type {
   LiveCategoryItem,
   LooseCategorySummary,
 } from '../../contexts/StoreConfigContext';
 import { CAT_HI, EMOJI } from '../../data/nagriData';
-import { MascotInlineState } from '../MascotWidgets';
 
 import imgBeverages from '../../assets/images/categories/beverages.jpg';
 import imgBiscuitsCookies from '../../assets/images/categories/biscuits_cookies.jpg';
@@ -261,15 +260,14 @@ export const CategoriesPage = React.memo(function CategoriesPage({
         </div>
       ) : totalCategoryCount === 0 ? (
         <div className="bg-white dark:bg-[#131C2E] rounded-[22px] border border-[#EAE4D8] dark:border-[#22304A] p-8 text-center space-y-2.5">
-          <MascotInlineState
-            image="surprised"
-            message="Yeh item nahi mila."
-            subtitle={
-              lang === 'hi'
-                ? 'खोज के अनुसार कोई किराना कैटेगरी नहीं मिली।'
-                : 'No matching grocery categories found.'
-            }
-          />
+          <div className="w-12 h-12 rounded-2xl bg-[#FAF6EF] dark:bg-[#182235] border border-[#EAE4D8] dark:border-[#22304A] flex items-center justify-center mx-auto">
+            <ShoppingBag className="w-6 h-6 text-[#D4A44A]" />
+          </div>
+          <div className="font-display font-bold text-sm sm:text-base text-[#092558] dark:text-white">
+            {lang === 'hi'
+              ? 'खोज के अनुसार कोई किराना कैटेगरी नहीं मिली।'
+              : 'No matching grocery categories found.'}
+          </div>
           {q && onSearchChange && (
             <button
               type="button"
