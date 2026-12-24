@@ -71,6 +71,10 @@ import {
   DEFAULT_RESTAURANT_CLOSE_TIME,
   DEFAULT_RESTAURANT_OPEN_MINUTES,
   DEFAULT_RESTAURANT_OPEN_TIME,
+  DEFAULT_BREAKFAST_CLOSE_TIME,
+  DEFAULT_BREAKFAST_CLOSED_MSG_EN,
+  DEFAULT_BREAKFAST_CLOSED_MSG_HI,
+  DEFAULT_BREAKFAST_OPEN_TIME,
   DEFAULT_VENDOR_CLOSE_TIME,
   DEFAULT_VENDOR_OPEN_TIME,
   IST_TIMEZONE,
@@ -93,6 +97,10 @@ import {
   INITIAL_STREET_FOOD_VENDORS,
   STREET_FOOD_CATEGORIES,
 } from '../data/streetFoodCatalogData';
+import {
+  INITIAL_BREAKFAST_PRODUCTS,
+  INITIAL_BREAKFAST_VENDORS,
+} from '../data/morningBreakfastCatalogData';
 import { normalizeMenuProductName, slugifyVendorId } from '../utils/streetFoodMenuImport';
 import {
   findMatchingRestaurantDishImage,
@@ -124,6 +132,12 @@ export interface StoreSettingsState {
   nonVegSectionEnabled: boolean;
   globalRestaurantDiscountEnabled: boolean;
   globalRestaurantDiscountPercent: number;
+  breakfastSectionEnabled: boolean;
+  breakfastOpenTime: string;
+  breakfastCloseTime: string;
+  breakfastManualOverride: ManualOverrideMode;
+  breakfastClosedMessageEn: string;
+  breakfastClosedMessageHi: string;
 }
 
 export interface GroceryProductDoc {
@@ -268,6 +282,88 @@ export interface StreetFoodCatalogItem extends GroceryCatalogItem {
   vendorName?: string;
   vendorNameHi?: string;
   sortOrder: number;
+}
+
+export interface BreakfastProductDoc {
+  productId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  price: number;
+  discountPrice?: number;
+  imageUrl?: string;
+  isVeg?: boolean;
+  available: boolean;
+  stockQty?: number;
+  stockNote?: string;
+  vendorId?: string;
+  vendorName?: string;
+  vendorNameHi?: string;
+  enabled: boolean;
+  deleted?: boolean;
+  isCustom?: boolean;
+  sortOrder?: number;
+}
+
+export interface BreakfastCatalogItem extends GroceryCatalogItem {
+  id: string;
+  isVeg: boolean;
+  vegClassification: FoodDietaryClassification;
+  vendorId?: string;
+  vendorName?: string;
+  vendorNameHi?: string;
+  sortOrder: number;
+}
+
+export interface BreakfastVendorDoc {
+  vendorId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  address?: string;
+  logoUrl?: string;
+  available: boolean;
+  openTime?: string;
+  closeTime?: string;
+  openMinutes?: number;
+  closeMinutes?: number;
+  timezone?: string;
+  scheduleEnabled?: boolean;
+  manualOverride?: ManualOverrideMode;
+  weeklySchedule?: WeeklyVendorSchedule;
+  scheduleUpdatedAtMs?: number;
+  enabled: boolean;
+  deleted?: boolean;
+  isCustom?: boolean;
+  sortOrder?: number;
+}
+
+export interface LiveBreakfastVendor {
+  vendorId: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  address?: string;
+  logoUrl?: string;
+  available: boolean;
+  openTime: string;
+  closeTime: string;
+  openMinutes: number;
+  closeMinutes: number;
+  timezone: string;
+  scheduleEnabled: boolean;
+  manualOverride: ManualOverrideMode;
+  weeklySchedule?: WeeklyVendorSchedule;
+  scheduleStatus: RestaurantScheduleResolution;
+  enabled: boolean;
+  deleted: boolean;
+  isCustom: boolean;
+  sortOrder: number;
+  itemCount: number;
+  availableItemCount: number;
+  categories: string[];
 }
 
 export interface StreetFoodVendorDoc {
@@ -636,6 +732,12 @@ const DEFAULT_STORE_SETTINGS: StoreSettingsState = {
   nonVegSectionEnabled: true,
   globalRestaurantDiscountEnabled: false,
   globalRestaurantDiscountPercent: 10,
+  breakfastSectionEnabled: true,
+  breakfastOpenTime: DEFAULT_BREAKFAST_OPEN_TIME,
+  breakfastCloseTime: DEFAULT_BREAKFAST_CLOSE_TIME,
+  breakfastManualOverride: 'auto',
+  breakfastClosedMessageEn: DEFAULT_BREAKFAST_CLOSED_MSG_EN,
+  breakfastClosedMessageHi: DEFAULT_BREAKFAST_CLOSED_MSG_HI,
 };
 
 interface UpsertGroceryPayload {
@@ -734,6 +836,50 @@ export interface SaveStreetFoodVendorSchedulePayload {
 }
 
 export interface UpsertStreetFoodVendorPayload {
+  vendorId?: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  address?: string;
+  logoUrl?: string;
+  hasExplicitLogoUrl?: boolean;
+  available: boolean;
+  enabled: boolean;
+  sortOrder?: number;
+}
+
+export interface UpsertBreakfastProductPayload {
+  productId?: string;
+  name: string;
+  nameHi?: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  price: number;
+  discountPrice?: number;
+  imageUrl?: string;
+  hasExplicitImageUrl?: boolean;
+  isVeg: boolean;
+  available: boolean;
+  stockQty?: number;
+  stockNote?: string;
+  vendorId?: string;
+  vendorName?: string;
+  vendorNameHi?: string;
+  enabled: boolean;
+  sortOrder?: number;
+}
+
+export interface SaveBreakfastVendorSchedulePayload {
+  vendorId: string;
+  openTime: string;
+  closeTime: string;
+  scheduleEnabled: boolean;
+  weeklySchedule?: WeeklyVendorSchedule;
+  manualOverride?: ManualOverrideMode;
+}
+
+export interface UpsertBreakfastVendorPayload {
   vendorId?: string;
   name: string;
   nameHi?: string;
@@ -870,6 +1016,12 @@ interface StoreConfigContextValue {
   streetFoodOverrides: Record<string, StreetFoodProductDoc>;
   allStreetFoodVendors: LiveStreetFoodVendor[];
   streetFoodVendors: LiveStreetFoodVendor[];
+  allBreakfastItems: BreakfastCatalogItem[];
+  breakfastCatalog: BreakfastCatalogItem[];
+  breakfastOverrides: Record<string, BreakfastProductDoc>;
+  allBreakfastVendors: LiveBreakfastVendor[];
+  breakfastVendors: LiveBreakfastVendor[];
+  breakfastScheduleStatus: RestaurantScheduleResolution;
   allRestaurants: LiveRestaurant[];
   liveRestaurants: LiveRestaurant[];
   allCategories: LiveCategoryItem[];
@@ -891,6 +1043,8 @@ interface StoreConfigContextValue {
   getLooseGroceryItemState: (productId: string) => LooseGroceryItem | null;
   getStreetFoodItemState: (productId: string) => StreetFoodCatalogItem | null;
   getStreetFoodVendor: (vendorId: string) => LiveStreetFoodVendor | null;
+  getBreakfastItemState: (productId: string) => BreakfastCatalogItem | null;
+  getBreakfastVendor: (vendorId: string) => LiveBreakfastVendor | null;
   getFoodItemState: (
     restaurantId: string,
     itemId: number | string
@@ -948,6 +1102,24 @@ interface StoreConfigContextValue {
   importStreetFoodMenuBatch: (
     payload: ImportStreetFoodMenuBatchPayload
   ) => Promise<StreetFoodBatchImportResult>;
+  // Morning Breakfast CRUD & Scheduling
+  upsertBreakfastProduct: (payload: UpsertBreakfastProductPayload) => Promise<string>;
+  toggleBreakfastStock: (
+    productId: string,
+    available: boolean,
+    stockQty?: number,
+    stockNote?: string
+  ) => Promise<void>;
+  deleteBreakfastProduct: (productId: string) => Promise<void>;
+  upsertBreakfastVendor: (payload: UpsertBreakfastVendorPayload) => Promise<string>;
+  saveBreakfastVendorSchedule: (
+    payload: SaveBreakfastVendorSchedulePayload
+  ) => Promise<RestaurantScheduleResolution>;
+  setBreakfastVendorManualOverride: (
+    vendorId: string,
+    mode: ManualOverrideMode
+  ) => Promise<void>;
+  deleteBreakfastVendor: (vendorId: string) => Promise<void>;
   // Restaurant CRUD & Scheduling
   upsertRestaurant: (payload: UpsertRestaurantPayload) => Promise<string>;
   toggleRestaurantOpen: (restaurantId: string, isOpen: boolean) => Promise<void>;
@@ -1146,6 +1318,10 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
   const [streetFoodDocs, setStreetFoodDocs] = useState<Record<string, StreetFoodProductDoc>>({});
   const [streetFoodVendorDocs, setStreetFoodVendorDocs] = useState<
     Record<string, StreetFoodVendorDoc>
+  >({});
+  const [breakfastDocs, setBreakfastDocs] = useState<Record<string, BreakfastProductDoc>>({});
+  const [breakfastVendorDocs, setBreakfastVendorDocs] = useState<
+    Record<string, BreakfastVendorDoc>
   >({});
   const [restaurantDocs, setRestaurantDocs] = useState<Record<string, RestaurantDoc>>({});
   const [foodDocs, setFoodDocs] = useState<Record<string, RestaurantFoodDoc>>({});
@@ -1733,6 +1909,31 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
             data.globalRestaurantDiscountPercent <= 200
               ? Math.round(data.globalRestaurantDiscountPercent * 100) / 100
               : DEFAULT_STORE_SETTINGS.globalRestaurantDiscountPercent,
+          breakfastSectionEnabled:
+            typeof data.breakfastSectionEnabled === 'boolean'
+              ? data.breakfastSectionEnabled
+              : DEFAULT_STORE_SETTINGS.breakfastSectionEnabled,
+          breakfastOpenTime:
+            typeof data.breakfastOpenTime === 'string' &&
+            /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(data.breakfastOpenTime)
+              ? data.breakfastOpenTime
+              : DEFAULT_STORE_SETTINGS.breakfastOpenTime,
+          breakfastCloseTime:
+            typeof data.breakfastCloseTime === 'string' &&
+            /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(data.breakfastCloseTime)
+              ? data.breakfastCloseTime
+              : DEFAULT_STORE_SETTINGS.breakfastCloseTime,
+          breakfastManualOverride: normalizeManualOverride(
+            data.breakfastManualOverride ?? DEFAULT_STORE_SETTINGS.breakfastManualOverride
+          ),
+          breakfastClosedMessageEn:
+            typeof data.breakfastClosedMessageEn === 'string' && data.breakfastClosedMessageEn.trim()
+              ? data.breakfastClosedMessageEn.trim()
+              : DEFAULT_STORE_SETTINGS.breakfastClosedMessageEn,
+          breakfastClosedMessageHi:
+            typeof data.breakfastClosedMessageHi === 'string' && data.breakfastClosedMessageHi.trim()
+              ? data.breakfastClosedMessageHi.trim()
+              : DEFAULT_STORE_SETTINGS.breakfastClosedMessageHi,
         });
       },
       (err) => {
@@ -1822,12 +2023,106 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       }
     );
 
+    const unsubBreakfastProducts = onSnapshot(
+      query(collection(db, 'breakfastProducts'), limit(400)),
+      (snapshot) => {
+        const next: Record<string, BreakfastProductDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (typeof d.productId === 'string' && typeof d.price === 'number') {
+            next[d.productId] = {
+              productId: d.productId,
+              name: typeof d.name === 'string' ? d.name : d.productId,
+              nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
+              description: typeof d.description === 'string' ? d.description : undefined,
+              category: typeof d.category === 'string' ? d.category : 'Breakfast',
+              unit: typeof d.unit === 'string' ? d.unit : undefined,
+              price: d.price,
+              discountPrice:
+                typeof d.discountPrice === 'number' && d.discountPrice > 0
+                  ? d.discountPrice
+                  : undefined,
+              imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
+              isVeg: typeof d.isVeg === 'boolean' ? d.isVeg : true,
+              available: typeof d.available === 'boolean' ? d.available : true,
+              stockQty: typeof d.stockQty === 'number' ? d.stockQty : undefined,
+              stockNote: typeof d.stockNote === 'string' ? d.stockNote : undefined,
+              vendorId: typeof d.vendorId === 'string' ? d.vendorId : undefined,
+              vendorName: typeof d.vendorName === 'string' ? d.vendorName : undefined,
+              vendorNameHi: typeof d.vendorNameHi === 'string' ? d.vendorNameHi : undefined,
+              enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
+              deleted: d.deleted === true,
+              isCustom: d.isCustom === true,
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+            };
+          }
+        });
+        setBreakfastDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync breakfastProducts:', err);
+      }
+    );
+
+    const unsubBreakfastVendors = onSnapshot(
+      query(collection(db, 'breakfastVendors'), limit(100)),
+      (snapshot) => {
+        const next: Record<string, BreakfastVendorDoc> = {};
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (typeof d.vendorId === 'string' && typeof d.name === 'string') {
+            next[d.vendorId] = {
+              vendorId: d.vendorId,
+              name: d.name,
+              nameHi: typeof d.nameHi === 'string' ? d.nameHi : undefined,
+              description: typeof d.description === 'string' ? d.description : undefined,
+              address: typeof d.address === 'string' ? d.address : undefined,
+              logoUrl: typeof d.logoUrl === 'string' ? d.logoUrl : undefined,
+              available: typeof d.available === 'boolean' ? d.available : true,
+              openTime: typeof d.openTime === 'string' ? d.openTime : undefined,
+              closeTime: typeof d.closeTime === 'string' ? d.closeTime : undefined,
+              openMinutes: typeof d.openMinutes === 'number' ? d.openMinutes : undefined,
+              closeMinutes: typeof d.closeMinutes === 'number' ? d.closeMinutes : undefined,
+              timezone: typeof d.timezone === 'string' ? d.timezone : undefined,
+              scheduleEnabled:
+                typeof d.scheduleEnabled === 'boolean' ? d.scheduleEnabled : undefined,
+              manualOverride:
+                d.manualOverride === 'auto' ||
+                d.manualOverride === 'open' ||
+                d.manualOverride === 'closed'
+                  ? d.manualOverride
+                  : undefined,
+              weeklySchedule: sanitizeWeeklyVendorSchedule(
+                d.weeklySchedule as WeeklyVendorSchedule | undefined,
+                typeof d.openTime === 'string' ? d.openTime : DEFAULT_BREAKFAST_OPEN_TIME,
+                typeof d.closeTime === 'string' ? d.closeTime : DEFAULT_BREAKFAST_CLOSE_TIME
+              ),
+              scheduleUpdatedAtMs:
+                d.scheduleUpdatedAt && typeof d.scheduleUpdatedAt.toMillis === 'function'
+                  ? d.scheduleUpdatedAt.toMillis()
+                  : undefined,
+              enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
+              deleted: d.deleted === true,
+              isCustom: d.isCustom === true,
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+            };
+          }
+        });
+        setBreakfastVendorDocs(next);
+      },
+      (err) => {
+        console.error('Failed to sync breakfastVendors:', err);
+      }
+    );
+
     return () => {
       unsubProducts();
       unsubLooseProducts();
       unsubStreetFoodMasters();
       unsubStreetFood();
       unsubStreetFoodVendors();
+      unsubBreakfastProducts();
+      unsubBreakfastVendors();
       unsubRestaurants();
       unsubFoods();
       unsubCategories();
@@ -2652,6 +2947,343 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       return streetFoodVendorsByIdMap.get(vendorId) || null;
     },
     [streetFoodVendorsByIdMap]
+  );
+
+  // Morning Breakfast schedule status (section-level IST timings stored in storeSettings)
+  const breakfastScheduleStatus = useMemo<RestaurantScheduleResolution>(() => {
+    return resolveVendorScheduleStatus({
+      openTime: storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME,
+      closeTime: storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME,
+      scheduleEnabled: true,
+      manualOverride: storeSettings.breakfastSectionEnabled
+        ? storeSettings.breakfastManualOverride
+        : 'closed',
+      nowMs: istNowMs,
+    });
+  }, [
+    storeSettings.breakfastOpenTime,
+    storeSettings.breakfastCloseTime,
+    storeSettings.breakfastSectionEnabled,
+    storeSettings.breakfastManualOverride,
+    istNowMs,
+  ]);
+
+  const allBreakfastItems = useMemo<BreakfastCatalogItem[]>(() => {
+    const items: BreakfastCatalogItem[] = [];
+    const seenIds = new Set<string>();
+
+    const toCatalogItem = (params: {
+      id: string;
+      name: string;
+      nameHi?: string;
+      description?: string;
+      category: string;
+      unit?: string;
+      regularPrice: number;
+      discountPrice?: number;
+      imageUrl?: string;
+      isVeg: boolean;
+      available: boolean;
+      stockQty?: number;
+      stockNote?: string;
+      vendorId?: string;
+      vendorName?: string;
+      vendorNameHi?: string;
+      enabled: boolean;
+      isCustom: boolean;
+      originalPrice: number | null;
+      hasOverride: boolean;
+      sortOrder: number;
+    }): BreakfastCatalogItem => {
+      const hasDiscount =
+        typeof params.discountPrice === 'number' &&
+        params.discountPrice > 0 &&
+        params.discountPrice < params.regularPrice;
+      const sellingPrice = hasDiscount ? params.discountPrice! : params.regularPrice;
+      return {
+        id: params.id,
+        rawCategory: params.category,
+        n: params.name,
+        nh: params.nameHi,
+        description: params.description,
+        c: params.category,
+        u: params.unit || '1 Plate',
+        h: null,
+        f: sellingPrice,
+        regularPrice: params.regularPrice,
+        discountPrice: hasDiscount ? params.discountPrice : undefined,
+        imageUrl: params.imageUrl || undefined,
+        isVeg: params.isVeg,
+        vegClassification: params.isVeg ? 'veg' : 'non_veg',
+        available: params.available,
+        stockQty: params.stockQty,
+        stockNote: params.stockNote,
+        vendorId: params.vendorId,
+        vendorName: params.vendorName,
+        vendorNameHi: params.vendorNameHi,
+        enabled: params.enabled,
+        deleted: false,
+        isCustom: params.isCustom,
+        originalPrice: params.originalPrice,
+        hasOverride: params.hasOverride,
+        sortOrder: params.sortOrder,
+      };
+    };
+
+    for (const seed of INITIAL_BREAKFAST_PRODUCTS) {
+      seenIds.add(seed.productId);
+      const ov = breakfastDocs[seed.productId];
+      if (ov?.deleted) continue;
+      const resolvedVendorId = ov?.vendorId !== undefined ? ov.vendorId : seed.vendorId;
+      const vendorOv = resolvedVendorId ? breakfastVendorDocs[resolvedVendorId] : undefined;
+      const seedVendor = resolvedVendorId
+        ? INITIAL_BREAKFAST_VENDORS.find((v) => v.vendorId === resolvedVendorId)
+        : undefined;
+      items.push(
+        toCatalogItem({
+          id: seed.productId,
+          name: ov?.name || seed.name,
+          nameHi: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
+          description: ov?.description !== undefined ? ov.description : seed.description,
+          category: ov?.category || seed.category,
+          unit: ov?.unit !== undefined ? ov.unit : seed.unit,
+          regularPrice: ov ? ov.price : seed.price,
+          discountPrice: ov ? ov.discountPrice : seed.discountPrice,
+          imageUrl:
+            (ov && ov.imageUrl !== undefined ? ov.imageUrl : seed.imageUrl) || undefined,
+          isVeg: ov?.isVeg !== undefined ? ov.isVeg : seed.isVeg,
+          available: ov ? ov.available : seed.available,
+          stockQty: ov?.stockQty !== undefined ? ov.stockQty : seed.stockQty,
+          stockNote: ov?.stockNote,
+          vendorId: resolvedVendorId,
+          vendorName:
+            vendorOv?.name || ov?.vendorName || seedVendor?.name || seed.vendorName,
+          vendorNameHi:
+            vendorOv?.nameHi ||
+            ov?.vendorNameHi ||
+            seedVendor?.nameHi ||
+            seed.vendorNameHi,
+          enabled: ov ? ov.enabled : seed.enabled,
+          isCustom: false,
+          originalPrice: seed.price,
+          hasOverride: Boolean(ov),
+          sortOrder: ov?.sortOrder ?? seed.sortOrder,
+        })
+      );
+    }
+
+    for (const docItem of Object.values(breakfastDocs)) {
+      if (seenIds.has(docItem.productId) || docItem.deleted) continue;
+      seenIds.add(docItem.productId);
+      const vendorOv = docItem.vendorId ? breakfastVendorDocs[docItem.vendorId] : undefined;
+      const seedVendor = docItem.vendorId
+        ? INITIAL_BREAKFAST_VENDORS.find((v) => v.vendorId === docItem.vendorId)
+        : undefined;
+      items.push(
+        toCatalogItem({
+          id: docItem.productId,
+          name: docItem.name,
+          nameHi: docItem.nameHi,
+          description: docItem.description,
+          category: docItem.category,
+          unit: docItem.unit,
+          regularPrice: docItem.price,
+          discountPrice: docItem.discountPrice,
+          imageUrl: docItem.imageUrl || undefined,
+          isVeg: docItem.isVeg !== false,
+          available: docItem.available,
+          stockQty: docItem.stockQty,
+          stockNote: docItem.stockNote,
+          vendorId: docItem.vendorId,
+          vendorName: vendorOv?.name || docItem.vendorName || seedVendor?.name,
+          vendorNameHi: vendorOv?.nameHi || docItem.vendorNameHi || seedVendor?.nameHi,
+          enabled: docItem.enabled,
+          isCustom: true,
+          originalPrice: null,
+          hasOverride: true,
+          sortOrder: docItem.sortOrder ?? 100,
+        })
+      );
+    }
+
+    items.sort((a, b) => a.sortOrder - b.sortOrder || a.n.localeCompare(b.n));
+    return items;
+  }, [breakfastDocs, breakfastVendorDocs]);
+
+  const breakfastCatalog = useMemo<BreakfastCatalogItem[]>(() => {
+    return allBreakfastItems.filter((item) => item.enabled);
+  }, [allBreakfastItems]);
+
+  const allBreakfastVendors = useMemo<LiveBreakfastVendor[]>(() => {
+    const seenIds = new Set<string>();
+    const vendorStats = new Map<
+      string,
+      { itemCount: number; availableItemCount: number; categories: string[] }
+    >();
+
+    for (const item of allBreakfastItems) {
+      const vid = item.vendorId || '';
+      if (!vid) continue;
+      const entry = vendorStats.get(vid) || {
+        itemCount: 0,
+        availableItemCount: 0,
+        categories: [],
+      };
+      if (item.enabled) {
+        entry.itemCount += 1;
+        if (item.available) entry.availableItemCount += 1;
+        if (item.c && !entry.categories.includes(item.c)) {
+          entry.categories.push(item.c);
+        }
+      }
+      vendorStats.set(vid, entry);
+    }
+
+    const buildEntry = (params: {
+      vendorId: string;
+      name: string;
+      nameHi?: string;
+      description?: string;
+      address?: string;
+      logoUrl?: string;
+      rawAvailable: boolean;
+      openTime?: string;
+      closeTime?: string;
+      scheduleEnabled?: boolean;
+      manualOverride?: ManualOverrideMode;
+      weeklySchedule?: WeeklyVendorSchedule;
+      enabled: boolean;
+      isCustom: boolean;
+      sortOrder: number;
+    }): LiveBreakfastVendor => {
+      const effectiveOpen = params.openTime || storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME;
+      const effectiveClose = params.closeTime || storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME;
+      const effectiveManualOverride: ManualOverrideMode =
+        params.manualOverride ?? (params.rawAvailable === false ? 'closed' : 'auto');
+      const scheduleStatus = resolveVendorScheduleStatus({
+        openTime: effectiveOpen,
+        closeTime: effectiveClose,
+        scheduleEnabled: params.scheduleEnabled ?? true,
+        manualOverride: effectiveManualOverride,
+        weeklySchedule: params.weeklySchedule,
+        nowMs: istNowMs,
+      });
+      const stats = vendorStats.get(params.vendorId);
+      return {
+        vendorId: params.vendorId,
+        name: params.name,
+        nameHi: params.nameHi,
+        description: params.description,
+        address: params.address,
+        logoUrl: params.logoUrl,
+        available: scheduleStatus.isOpen,
+        openTime: normalizeHHMM(effectiveOpen, DEFAULT_BREAKFAST_OPEN_TIME),
+        closeTime: normalizeHHMM(effectiveClose, DEFAULT_BREAKFAST_CLOSE_TIME),
+        openMinutes: scheduleStatus.openMinutes,
+        closeMinutes: scheduleStatus.closeMinutes,
+        timezone: IST_TIMEZONE,
+        scheduleEnabled: params.scheduleEnabled ?? true,
+        manualOverride: effectiveManualOverride,
+        weeklySchedule: params.weeklySchedule,
+        scheduleStatus,
+        enabled: params.enabled,
+        deleted: false,
+        isCustom: params.isCustom,
+        sortOrder: params.sortOrder,
+        itemCount: stats?.itemCount || 0,
+        availableItemCount: stats?.availableItemCount || 0,
+        categories: stats?.categories || [],
+      };
+    };
+
+    const list: LiveBreakfastVendor[] = [];
+    for (const seed of INITIAL_BREAKFAST_VENDORS) {
+      seenIds.add(seed.vendorId);
+      const ov = breakfastVendorDocs[seed.vendorId];
+      if (ov?.deleted) continue;
+      list.push(
+        buildEntry({
+          vendorId: seed.vendorId,
+          name: ov?.name || seed.name,
+          nameHi: ov?.nameHi !== undefined ? ov.nameHi : seed.nameHi,
+          description: ov?.description !== undefined ? ov.description : seed.description,
+          address: ov?.address !== undefined ? ov.address : seed.address,
+          logoUrl: (ov && ov.logoUrl !== undefined ? ov.logoUrl : seed.logoUrl) || undefined,
+          rawAvailable: ov ? ov.available : seed.available,
+          openTime: ov?.openTime,
+          closeTime: ov?.closeTime,
+          scheduleEnabled: ov?.scheduleEnabled ?? seed.scheduleEnabled ?? true,
+          manualOverride: ov?.manualOverride ?? seed.manualOverride,
+          weeklySchedule: ov?.weeklySchedule ?? seed.weeklySchedule,
+          enabled: ov ? ov.enabled : seed.enabled,
+          isCustom: false,
+          sortOrder: ov?.sortOrder ?? seed.sortOrder,
+        })
+      );
+    }
+
+    for (const docV of Object.values(breakfastVendorDocs)) {
+      if (seenIds.has(docV.vendorId) || docV.deleted) continue;
+      seenIds.add(docV.vendorId);
+      list.push(
+        buildEntry({
+          vendorId: docV.vendorId,
+          name: docV.name,
+          nameHi: docV.nameHi,
+          description: docV.description,
+          address: docV.address,
+          logoUrl: docV.logoUrl || undefined,
+          rawAvailable: docV.available,
+          openTime: docV.openTime,
+          closeTime: docV.closeTime,
+          scheduleEnabled: docV.scheduleEnabled ?? true,
+          manualOverride: docV.manualOverride,
+          weeklySchedule: docV.weeklySchedule,
+          enabled: docV.enabled,
+          isCustom: true,
+          sortOrder: docV.sortOrder ?? 50,
+        })
+      );
+    }
+
+    list.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    return list;
+  }, [
+    allBreakfastItems,
+    breakfastVendorDocs,
+    storeSettings.breakfastOpenTime,
+    storeSettings.breakfastCloseTime,
+    istNowMs,
+  ]);
+
+  const breakfastVendors = useMemo<LiveBreakfastVendor[]>(() => {
+    return allBreakfastVendors.filter((v) => v.enabled && !v.deleted);
+  }, [allBreakfastVendors]);
+
+  const breakfastVendorsByIdMap = useMemo(() => {
+    const map = new Map<string, LiveBreakfastVendor>();
+    for (const v of allBreakfastVendors) {
+      map.set(v.vendorId, v);
+    }
+    return map;
+  }, [allBreakfastVendors]);
+
+  const getBreakfastVendor = useCallback(
+    (vendorId: string) => breakfastVendorsByIdMap.get(vendorId) || null,
+    [breakfastVendorsByIdMap]
+  );
+
+  const allBreakfastByIdMap = useMemo(() => {
+    const map = new Map<string, BreakfastCatalogItem>();
+    for (const item of allBreakfastItems) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [allBreakfastItems]);
+
+  const getBreakfastItemState = useCallback(
+    (productId: string) => allBreakfastByIdMap.get(productId) || null,
+    [allBreakfastByIdMap]
   );
 
   const allStreetFoodByIdMap = useMemo(() => {
@@ -4123,6 +4755,390 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         });
       } else {
         await deleteDoc(doc(db, 'streetFoodProducts', cleanId));
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  // --- Morning Breakfast Super Admin CRUD ---
+  const upsertBreakfastProduct = async (
+    payload: UpsertBreakfastProductPayload
+  ): Promise<string> => {
+    requireSuperAdmin();
+    const rawName = payload.name.trim().slice(0, 120);
+    if (!rawName) {
+      throw new Error('Breakfast item name is required.');
+    }
+    const cleanId = sanitizeFirestoreId(
+      payload.productId ? payload.productId : `bf_${slugifyVendorId(rawName)}_${Date.now().toString(36)}`,
+      64
+    );
+    const docPath = `breakfastProducts/${cleanId}`;
+    const existing = breakfastDocs[cleanId];
+    const seed = INITIAL_BREAKFAST_PRODUCTS.find((x) => x.productId === cleanId);
+    const cleanPrice = Math.max(0, Math.min(100000, Math.round(Number(payload.price) * 100) / 100));
+    const cleanDiscount =
+      typeof payload.discountPrice === 'number' &&
+      Number.isFinite(payload.discountPrice) &&
+      payload.discountPrice > 0 &&
+      payload.discountPrice < cleanPrice
+        ? Math.round(payload.discountPrice * 100) / 100
+        : undefined;
+    const cleanVendorId = payload.vendorId
+      ? sanitizeFirestoreId(payload.vendorId, 64)
+      : existing?.vendorId || seed?.vendorId || '';
+    const vendorLive = cleanVendorId ? breakfastVendorsByIdMap.get(cleanVendorId) : undefined;
+
+    const record: Record<string, unknown> = {
+      productId: cleanId,
+      name: rawName,
+      nameHi: (payload.nameHi ?? existing?.nameHi ?? seed?.nameHi ?? '').trim().slice(0, 120),
+      description: (payload.description ?? existing?.description ?? seed?.description ?? '')
+        .trim()
+        .slice(0, 300),
+      category: (payload.category || existing?.category || seed?.category || 'Breakfast')
+        .trim()
+        .slice(0, 80),
+      unit: (payload.unit ?? existing?.unit ?? seed?.unit ?? '1 Plate').trim().slice(0, 40),
+      price: cleanPrice,
+      ...(cleanDiscount !== undefined ? { discountPrice: cleanDiscount } : {}),
+      isVeg: Boolean(payload.isVeg),
+      available: Boolean(payload.available),
+      ...(typeof payload.stockQty === 'number' && Number.isFinite(payload.stockQty)
+        ? { stockQty: Math.max(0, Math.min(100000, Math.round(payload.stockQty))) }
+        : {}),
+      stockNote: (payload.stockNote ?? existing?.stockNote ?? '').trim().slice(0, 120),
+      vendorId: cleanVendorId,
+      vendorName: (payload.vendorName ?? vendorLive?.name ?? existing?.vendorName ?? seed?.vendorName ?? '')
+        .trim()
+        .slice(0, 100),
+      vendorNameHi: (
+        payload.vendorNameHi ??
+        vendorLive?.nameHi ??
+        existing?.vendorNameHi ??
+        seed?.vendorNameHi ??
+        ''
+      )
+        .trim()
+        .slice(0, 100),
+      enabled: Boolean(payload.enabled),
+      deleted: false,
+      isCustom: seed ? false : true,
+      sortOrder: Math.max(
+        0,
+        Math.min(
+          1000,
+          Math.round(Number(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? 100))
+        )
+      ),
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (payload.hasExplicitImageUrl) {
+      record.imageUrl = (payload.imageUrl || '').trim().slice(0, 1000);
+    } else if (existing?.imageUrl !== undefined) {
+      record.imageUrl = existing.imageUrl.trim().slice(0, 1000);
+    } else if (seed?.imageUrl) {
+      record.imageUrl = seed.imageUrl.trim().slice(0, 1000);
+    }
+
+    try {
+      await setDoc(doc(db, 'breakfastProducts', cleanId), record);
+      return cleanId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const toggleBreakfastStock = async (
+    productId: string,
+    available: boolean,
+    stockQty?: number,
+    stockNote?: string
+  ): Promise<void> => {
+    if (!user || !isAdmin) {
+      throw new Error('Admin sign-in required.');
+    }
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const docPath = `breakfastProducts/${cleanId}`;
+    const existing = breakfastDocs[cleanId];
+    const seed = INITIAL_BREAKFAST_PRODUCTS.find((x) => x.productId === cleanId);
+    if (!existing && !seed) {
+      throw new Error('Breakfast item not found.');
+    }
+    try {
+      if (existing) {
+        const patch: Record<string, unknown> = {
+          available: Boolean(available),
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        };
+        if (typeof stockQty === 'number' && Number.isFinite(stockQty)) {
+          patch.stockQty = Math.max(0, Math.min(100000, Math.round(stockQty)));
+        }
+        if (stockNote !== undefined) {
+          patch.stockNote = stockNote.trim().slice(0, 120);
+        }
+        await updateDoc(doc(db, 'breakfastProducts', cleanId), patch);
+      } else if (seed && isSuperAdmin) {
+        await setDoc(doc(db, 'breakfastProducts', cleanId), {
+          productId: cleanId,
+          name: seed.name,
+          nameHi: seed.nameHi,
+          description: seed.description,
+          category: seed.category,
+          unit: seed.unit,
+          price: seed.price,
+          imageUrl: seed.imageUrl,
+          isVeg: seed.isVeg,
+          available: Boolean(available),
+          ...(typeof stockQty === 'number' && Number.isFinite(stockQty)
+            ? { stockQty: Math.max(0, Math.min(100000, Math.round(stockQty))) }
+            : {}),
+          stockNote: (stockNote ?? '').trim().slice(0, 120),
+          vendorId: seed.vendorId,
+          vendorName: seed.vendorName,
+          vendorNameHi: seed.vendorNameHi,
+          enabled: seed.enabled,
+          deleted: false,
+          isCustom: false,
+          sortOrder: seed.sortOrder,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const deleteBreakfastProduct = async (productId: string): Promise<void> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(productId, 64);
+    const docPath = `breakfastProducts/${cleanId}`;
+    const seed = INITIAL_BREAKFAST_PRODUCTS.find((x) => x.productId === cleanId);
+    const existing = breakfastDocs[cleanId];
+    try {
+      if (seed) {
+        await setDoc(doc(db, 'breakfastProducts', cleanId), {
+          productId: cleanId,
+          name: existing?.name || seed.name,
+          category: existing?.category || seed.category,
+          price: existing?.price ?? seed.price,
+          available: false,
+          enabled: false,
+          deleted: true,
+          isCustom: false,
+          sortOrder: existing?.sortOrder ?? seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(doc(db, 'breakfastProducts', cleanId));
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    }
+  };
+
+  const upsertBreakfastVendor = async (
+    payload: UpsertBreakfastVendorPayload
+  ): Promise<string> => {
+    requireSuperAdmin();
+    const rawName = payload.name.trim().slice(0, 100);
+    if (!rawName) {
+      throw new Error('Vendor name is required.');
+    }
+    const cleanId = sanitizeFirestoreId(
+      payload.vendorId ? payload.vendorId : slugifyVendorId(rawName),
+      64
+    );
+    const docPath = `breakfastVendors/${cleanId}`;
+    const existing = breakfastVendorDocs[cleanId];
+    const seed = INITIAL_BREAKFAST_VENDORS.find((x) => x.vendorId === cleanId);
+    const liveVendor = breakfastVendorsByIdMap.get(cleanId);
+
+    const openTime = normalizeHHMM(
+      existing?.openTime || liveVendor?.openTime || storeSettings.breakfastOpenTime,
+      DEFAULT_BREAKFAST_OPEN_TIME
+    );
+    const closeTime = normalizeHHMM(
+      existing?.closeTime || liveVendor?.closeTime || storeSettings.breakfastCloseTime,
+      DEFAULT_BREAKFAST_CLOSE_TIME
+    );
+    const openMinutes = parseTimeToMinutes(openTime, 360);
+    const closeMinutes = parseTimeToMinutes(closeTime, 660);
+    const safeCloseTime = openMinutes === closeMinutes ? DEFAULT_BREAKFAST_CLOSE_TIME : closeTime;
+    const safeCloseMinutes = openMinutes === closeMinutes ? 660 : closeMinutes;
+    const scheduleEnabled =
+      existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? seed?.scheduleEnabled ?? true;
+    const nextManualOverride: ManualOverrideMode = payload.available
+      ? existing?.manualOverride === 'closed'
+        ? 'auto'
+        : existing?.manualOverride || 'auto'
+      : 'closed';
+    const resolved = resolveVendorScheduleStatus({
+      openTime,
+      closeTime: safeCloseTime,
+      scheduleEnabled,
+      manualOverride: nextManualOverride,
+      weeklySchedule: existing?.weeklySchedule,
+      nowMs: Date.now(),
+    });
+
+    const record: Record<string, unknown> = {
+      vendorId: cleanId,
+      name: rawName,
+      nameHi: (payload.nameHi ?? existing?.nameHi ?? seed?.nameHi ?? '').trim().slice(0, 100),
+      description: (payload.description ?? existing?.description ?? seed?.description ?? '')
+        .trim()
+        .slice(0, 300),
+      address: (payload.address ?? existing?.address ?? seed?.address ?? '').trim().slice(0, 200),
+      available: resolved.isOpen,
+      openTime,
+      closeTime: safeCloseTime,
+      openMinutes,
+      closeMinutes: safeCloseMinutes,
+      timezone: IST_TIMEZONE,
+      scheduleEnabled,
+      manualOverride: nextManualOverride,
+      ...(existing?.weeklySchedule ? { weeklySchedule: existing.weeklySchedule } : {}),
+      enabled: Boolean(payload.enabled),
+      deleted: false,
+      isCustom: seed ? false : true,
+      sortOrder: Math.max(
+        0,
+        Math.min(
+          1000,
+          Math.round(Number(payload.sortOrder ?? existing?.sortOrder ?? seed?.sortOrder ?? 50))
+        )
+      ),
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (payload.hasExplicitLogoUrl) {
+      record.logoUrl = (payload.logoUrl || '').trim().slice(0, 1000);
+    } else if (existing?.logoUrl !== undefined) {
+      record.logoUrl = existing.logoUrl.trim().slice(0, 1000);
+    } else if (seed?.logoUrl) {
+      record.logoUrl = seed.logoUrl.trim().slice(0, 1000);
+    }
+
+    try {
+      await setDoc(doc(db, 'breakfastVendors', cleanId), record);
+      return cleanId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const saveBreakfastVendorSchedule = async (
+    payload: SaveBreakfastVendorSchedulePayload
+  ): Promise<RestaurantScheduleResolution> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(payload.vendorId, 64);
+    const liveVendor = breakfastVendorsByIdMap.get(cleanId);
+    const existing = breakfastVendorDocs[cleanId];
+    const seed = INITIAL_BREAKFAST_VENDORS.find((x) => x.vendorId === cleanId);
+    const docPath = `breakfastVendors/${cleanId}`;
+    const cleanWeekly = sanitizeWeeklyVendorSchedule(
+      payload.weeklySchedule ?? existing?.weeklySchedule,
+      payload.openTime,
+      payload.closeTime
+    );
+    const validation = validateVendorSchedule(payload.openTime, payload.closeTime, cleanWeekly);
+    if (!validation.valid) {
+      throw new Error(validation.errorEn || 'Invalid vendor schedule.');
+    }
+    const nextOverride = normalizeManualOverride(
+      payload.manualOverride ?? existing?.manualOverride ?? liveVendor?.manualOverride ?? 'auto'
+    );
+    const resolved = resolveVendorScheduleStatus({
+      openTime: validation.openTime,
+      closeTime: validation.closeTime,
+      scheduleEnabled: payload.scheduleEnabled,
+      manualOverride: nextOverride,
+      weeklySchedule: cleanWeekly,
+      nowMs: Date.now(),
+    });
+    const record: Record<string, unknown> = {
+      vendorId: cleanId,
+      name: (existing?.name || liveVendor?.name || seed?.name || cleanId).trim().slice(0, 100),
+      nameHi: (existing?.nameHi ?? liveVendor?.nameHi ?? seed?.nameHi ?? '').trim().slice(0, 100),
+      description: (existing?.description ?? liveVendor?.description ?? seed?.description ?? '')
+        .trim()
+        .slice(0, 300),
+      address: (existing?.address ?? liveVendor?.address ?? seed?.address ?? '').trim().slice(0, 200),
+      logoUrl: (existing?.logoUrl ?? liveVendor?.logoUrl ?? seed?.logoUrl ?? '').trim().slice(0, 1000),
+      available: resolved.isOpen,
+      openTime: validation.openTime,
+      closeTime: validation.closeTime,
+      openMinutes: validation.openMinutes,
+      closeMinutes: validation.closeMinutes,
+      timezone: IST_TIMEZONE,
+      scheduleEnabled: Boolean(payload.scheduleEnabled),
+      manualOverride: nextOverride,
+      ...(cleanWeekly ? { weeklySchedule: cleanWeekly } : {}),
+      scheduleUpdatedAt: serverTimestamp(),
+      enabled: existing?.enabled ?? liveVendor?.enabled ?? seed?.enabled ?? true,
+      deleted: false,
+      isCustom: seed ? false : true,
+      sortOrder: existing?.sortOrder ?? liveVendor?.sortOrder ?? seed?.sortOrder ?? 50,
+      updatedByUid: user!.uid,
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'breakfastVendors', cleanId), record);
+      return resolved;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    }
+  };
+
+  const setBreakfastVendorManualOverride = async (
+    vendorId: string,
+    mode: ManualOverrideMode
+  ): Promise<void> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(vendorId, 64);
+    const liveVendor = breakfastVendorsByIdMap.get(cleanId);
+    const existing = breakfastVendorDocs[cleanId];
+    const openTime = existing?.openTime || liveVendor?.openTime || storeSettings.breakfastOpenTime;
+    const closeTime = existing?.closeTime || liveVendor?.closeTime || storeSettings.breakfastCloseTime;
+    await saveBreakfastVendorSchedule({
+      vendorId: cleanId,
+      openTime,
+      closeTime,
+      scheduleEnabled: existing?.scheduleEnabled ?? liveVendor?.scheduleEnabled ?? true,
+      weeklySchedule: existing?.weeklySchedule ?? liveVendor?.weeklySchedule,
+      manualOverride: mode,
+    });
+  };
+
+  const deleteBreakfastVendor = async (vendorId: string): Promise<void> => {
+    requireSuperAdmin();
+    const cleanId = sanitizeFirestoreId(vendorId, 64);
+    const docPath = `breakfastVendors/${cleanId}`;
+    const seed = INITIAL_BREAKFAST_VENDORS.find((x) => x.vendorId === cleanId);
+    const existing = breakfastVendorDocs[cleanId];
+    try {
+      if (seed) {
+        await setDoc(doc(db, 'breakfastVendors', cleanId), {
+          vendorId: cleanId,
+          name: existing?.name || seed.name,
+          available: false,
+          enabled: false,
+          deleted: true,
+          isCustom: false,
+          sortOrder: existing?.sortOrder ?? seed.sortOrder,
+          updatedByUid: user!.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(doc(db, 'breakfastVendors', cleanId));
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, docPath);
@@ -5864,6 +6880,32 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       ? Math.max(0, Math.min(200, Math.round(rawGlobalDiscountPercent * 100) / 100))
       : storeSettings.globalRestaurantDiscountPercent;
 
+    const nextBreakfastSectionEnabled =
+      payload.breakfastSectionEnabled !== undefined
+        ? Boolean(payload.breakfastSectionEnabled)
+        : storeSettings.breakfastSectionEnabled;
+    const cleanBreakfastOpenTime = normalizeHHMM(
+      payload.breakfastOpenTime ?? storeSettings.breakfastOpenTime,
+      DEFAULT_BREAKFAST_OPEN_TIME
+    );
+    const cleanBreakfastCloseTime = normalizeHHMM(
+      payload.breakfastCloseTime ?? storeSettings.breakfastCloseTime,
+      DEFAULT_BREAKFAST_CLOSE_TIME
+    );
+    const nextBreakfastManualOverride = normalizeManualOverride(
+      payload.breakfastManualOverride ?? storeSettings.breakfastManualOverride
+    );
+    const cleanBreakfastClosedMsgEn = (
+      payload.breakfastClosedMessageEn ?? storeSettings.breakfastClosedMessageEn
+    )
+      .trim()
+      .slice(0, 240);
+    const cleanBreakfastClosedMsgHi = (
+      payload.breakfastClosedMessageHi ?? storeSettings.breakfastClosedMessageHi
+    )
+      .trim()
+      .slice(0, 240);
+
     try {
       await setDoc(doc(db, 'storeSettings', 'nagrimart'), {
         settingId: 'nagrimart',
@@ -5884,6 +6926,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         nonVegSectionEnabled: nextNonVegEnabled,
         globalRestaurantDiscountEnabled: nextGlobalDiscountEnabled,
         globalRestaurantDiscountPercent: cleanGlobalDiscountPercent,
+        breakfastSectionEnabled: nextBreakfastSectionEnabled,
+        breakfastOpenTime: cleanBreakfastOpenTime,
+        breakfastCloseTime: cleanBreakfastCloseTime,
+        breakfastManualOverride: nextBreakfastManualOverride,
+        breakfastClosedMessageEn: cleanBreakfastClosedMsgEn,
+        breakfastClosedMessageHi: cleanBreakfastClosedMsgHi,
         updatedByUid: user!.uid,
         updatedAt: serverTimestamp(),
       });
@@ -6432,6 +7480,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     setStreetFoodVendorManualOverride,
     deleteStreetFoodVendor,
     importStreetFoodMenuBatch,
+    upsertBreakfastProduct,
+    toggleBreakfastStock,
+    deleteBreakfastProduct,
+    upsertBreakfastVendor,
+    saveBreakfastVendorSchedule,
+    setBreakfastVendorManualOverride,
+    deleteBreakfastVendor,
     upsertRestaurant,
     toggleRestaurantOpen,
     setRestaurantManualOverride,
@@ -6472,6 +7527,13 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
     setStreetFoodVendorManualOverride,
     deleteStreetFoodVendor,
     importStreetFoodMenuBatch,
+    upsertBreakfastProduct,
+    toggleBreakfastStock,
+    deleteBreakfastProduct,
+    upsertBreakfastVendor,
+    saveBreakfastVendorSchedule,
+    setBreakfastVendorManualOverride,
+    deleteBreakfastVendor,
     upsertRestaurant,
     toggleRestaurantOpen,
     setRestaurantManualOverride,
@@ -6534,6 +7596,20 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
         actionsRef.current.deleteStreetFoodVendor(...args)) as StoreConfigContextValue['deleteStreetFoodVendor'],
       importStreetFoodMenuBatch: ((...args) =>
         actionsRef.current.importStreetFoodMenuBatch(...args)) as StoreConfigContextValue['importStreetFoodMenuBatch'],
+      upsertBreakfastProduct: ((...args) =>
+        actionsRef.current.upsertBreakfastProduct(...args)) as StoreConfigContextValue['upsertBreakfastProduct'],
+      toggleBreakfastStock: ((...args) =>
+        actionsRef.current.toggleBreakfastStock(...args)) as StoreConfigContextValue['toggleBreakfastStock'],
+      deleteBreakfastProduct: ((...args) =>
+        actionsRef.current.deleteBreakfastProduct(...args)) as StoreConfigContextValue['deleteBreakfastProduct'],
+      upsertBreakfastVendor: ((...args) =>
+        actionsRef.current.upsertBreakfastVendor(...args)) as StoreConfigContextValue['upsertBreakfastVendor'],
+      saveBreakfastVendorSchedule: ((...args) =>
+        actionsRef.current.saveBreakfastVendorSchedule(...args)) as StoreConfigContextValue['saveBreakfastVendorSchedule'],
+      setBreakfastVendorManualOverride: ((...args) =>
+        actionsRef.current.setBreakfastVendorManualOverride(...args)) as StoreConfigContextValue['setBreakfastVendorManualOverride'],
+      deleteBreakfastVendor: ((...args) =>
+        actionsRef.current.deleteBreakfastVendor(...args)) as StoreConfigContextValue['deleteBreakfastVendor'],
       upsertRestaurant: ((...args) =>
         actionsRef.current.upsertRestaurant(...args)) as StoreConfigContextValue['upsertRestaurant'],
       toggleRestaurantOpen: ((...args) =>
@@ -6590,6 +7666,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       streetFoodOverrides: streetFoodDocs,
       allStreetFoodVendors,
       streetFoodVendors,
+      allBreakfastItems,
+      breakfastCatalog,
+      breakfastOverrides: breakfastDocs,
+      allBreakfastVendors,
+      breakfastVendors,
+      breakfastScheduleStatus,
       allRestaurants,
       liveRestaurants,
       allCategories,
@@ -6603,6 +7685,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       getLooseGroceryItemState,
       getStreetFoodItemState,
       getStreetFoodVendor,
+      getBreakfastItemState,
+      getBreakfastVendor,
       getFoodItemState,
       getAddonsForRestaurant,
       getAddonStateForRestaurant,
@@ -6623,6 +7707,12 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       streetFoodDocs,
       allStreetFoodVendors,
       streetFoodVendors,
+      allBreakfastItems,
+      breakfastCatalog,
+      breakfastDocs,
+      allBreakfastVendors,
+      breakfastVendors,
+      breakfastScheduleStatus,
       allRestaurants,
       liveRestaurants,
       allCategories,
@@ -6636,6 +7726,8 @@ export function StoreConfigProvider({ children }: { children: React.ReactNode })
       getLooseGroceryItemState,
       getStreetFoodItemState,
       getStreetFoodVendor,
+      getBreakfastItemState,
+      getBreakfastVendor,
       getFoodItemState,
       getAddonsForRestaurant,
       getAddonStateForRestaurant,

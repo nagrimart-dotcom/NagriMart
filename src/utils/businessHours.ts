@@ -409,6 +409,14 @@ export const DEFAULT_VENDOR_CLOSE_TIME = '22:00'; // 10:00 PM IST
 export const DEFAULT_VENDOR_OPEN_MINUTES = 10 * 60;
 export const DEFAULT_VENDOR_CLOSE_MINUTES = 22 * 60;
 
+// Morning Breakfast (Nagri Nashta Center) defaults (6:00 AM – 11:00 AM IST)
+export const DEFAULT_BREAKFAST_OPEN_TIME = '06:00';
+export const DEFAULT_BREAKFAST_CLOSE_TIME = '11:00';
+export const DEFAULT_BREAKFAST_OPEN_MINUTES = 6 * 60; // 360
+export const DEFAULT_BREAKFAST_CLOSE_MINUTES = 11 * 60; // 660
+export const DEFAULT_BREAKFAST_CLOSED_MSG_EN = 'Breakfast is currently unavailable. See you tomorrow!';
+export const DEFAULT_BREAKFAST_CLOSED_MSG_HI = 'नाश्ता अभी उपलब्ध नहीं है। कल फिर मिलते हैं!';
+
 export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export const WEEKDAY_KEYS: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

@@ -20,6 +20,7 @@ import {
 import type { LangCode } from '../../contexts/AuthContext';
 import type { PromotionalOffer } from '../../contexts/MarketingContext';
 import type {
+  BreakfastCatalogItem,
   GroceryCatalogItem,
   LiveCategoryItem,
   LiveRestaurant,
@@ -62,17 +63,20 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
   storeSettings,
   restaurantCount,
   streetFoodCount = 0,
+  breakfastCount = 0,
   onAction,
 }: {
-  variant: 'grocery' | 'restaurant' | 'street_food';
+  variant: 'grocery' | 'restaurant' | 'street_food' | 'breakfast';
   lang: LangCode;
   storeSettings: StoreSettingsState;
   restaurantCount: number;
   streetFoodCount?: number;
+  breakfastCount?: number;
   onAction: () => void;
 }) {
   const isGrocery = variant === 'grocery';
   const isStreetFood = variant === 'street_food';
+  const isBreakfast = variant === 'breakfast';
   const headline = isGrocery
     ? lang === 'hi'
       ? 'ताज़ा विकल्प, बेहतर जीवन।'
@@ -81,6 +85,10 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
     ? lang === 'hi'
       ? 'ताज़ा स्ट्रीट फूड, गरमा-गरम डिलीवरी।'
       : 'Fresh Street Snacks, Delivered Hot.'
+    : isBreakfast
+    ? lang === 'hi'
+      ? 'सुबह का नाश्ता – नगरी नाश्ता सेंटर'
+      : 'Morning Breakfast – Nagri Nashta Center'
     : lang === 'hi'
     ? 'स्वादिष्ट खाना, ताज़ा डिलीवरी।'
     : 'Delicious Food, Delivered Fresh.';
@@ -97,6 +105,10 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
     ? lang === 'hi'
       ? `मोमोज, पानी पूरी, समोसा और चाट${streetFoodCount > 0 ? ` · ${streetFoodCount} स्वादिष्ट आइटम` : ''}`
       : `Momos, Pani Puri, Samosa & Chaat${streetFoodCount > 0 ? ` · ${streetFoodCount} snacks live` : ''}`
+    : isBreakfast
+    ? lang === 'hi'
+      ? `इडली, पोहा, डोसा, सांभर वड़ा और ढोकला${breakfastCount > 0 ? ` · ${breakfastCount} नाश्ता आइटम` : ''}`
+      : `Idli, Poha, Dosa, Sambar Vada & Dhokla${breakfastCount > 0 ? ` · ${breakfastCount} breakfast items` : ''}`
     : storeSettings.announcementEn || storeSettings.announcementHi
     ? lang === 'hi'
       ? storeSettings.announcementHi || storeSettings.announcementEn
@@ -113,6 +125,10 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
     ? lang === 'hi'
       ? 'स्नैक्स देखें'
       : 'Browse Snacks'
+    : isBreakfast
+    ? lang === 'hi'
+      ? 'नाश्ता देखें'
+      : 'Browse Menu'
     : lang === 'hi'
     ? 'मेनू देखें'
     : 'Explore Menu';
@@ -122,6 +138,8 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
       className={`relative overflow-hidden rounded-[20px] p-3.5 sm:p-4 shadow-xs transition-colors border ${
         isStreetFood
           ? 'bg-[#FDF2F8] dark:bg-[#1E1424] border-[#F9A8D4] dark:border-[#831843]'
+          : isBreakfast
+          ? 'bg-[#FEFCE8] dark:bg-[#1F1C10] border-[#FDE047] dark:border-[#CA8A04]'
           : 'bg-[#F7E8CC] dark:bg-[#1A1916] border-[#E2C896] dark:border-[#63502A]'
       }`}
       aria-label={headline}
@@ -132,6 +150,8 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
               isStreetFood
                 ? 'bg-[#EC4899]/15 text-[#DB2777] dark:text-[#F472B6]'
+                : isBreakfast
+                ? 'bg-[#FACC15]/25 text-[#A16207] dark:text-[#FACC15]'
                 : 'bg-[#092558]/10 dark:bg-[#D4A44A]/15 text-[#B45309] dark:text-[#D4A44A]'
             }`}
           >
@@ -145,6 +165,8 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
               className={`text-[11px] sm:text-xs leading-relaxed line-clamp-2 ${
                 isStreetFood
                   ? 'text-[#9D174D] dark:text-[#F9A8D4]'
+                  : isBreakfast
+                  ? 'text-[#854D0E] dark:text-[#FDE047]'
                   : 'text-[#5C4018] dark:text-[#D4A44A]'
               }`}
             >
@@ -156,10 +178,12 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
         <button
           type="button"
           onClick={onAction}
-          className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full active:scale-95 text-white font-display font-bold text-xs transition-all cursor-pointer shadow-xs shrink-0 ${
+          className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full active:scale-95 font-display font-bold text-xs transition-all cursor-pointer shadow-xs shrink-0 ${
             isStreetFood
-              ? 'bg-[#EC4899] hover:bg-[#DB2777]'
-              : 'bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] dark:hover:bg-[#24407A] border border-transparent dark:border-[#D4A44A]/40'
+              ? 'bg-[#EC4899] hover:bg-[#DB2777] text-white'
+              : isBreakfast
+              ? 'bg-[#FACC15] hover:bg-[#EAB308] text-[#092558]'
+              : 'bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#071D46] dark:hover:bg-[#24407A] text-white border border-transparent dark:border-[#D4A44A]/40'
           }`}
         >
           <span>{ctaLabel}</span>
@@ -176,7 +200,7 @@ export const MobilePromoBanner = React.memo(function MobilePromoBanner({
 interface MobileProductCardProps {
   lang: LangCode;
   shopId: string;
-  item: GroceryCatalogItem | StreetFoodCatalogItem | LiveRestaurantFood | MenuItem;
+  item: GroceryCatalogItem | StreetFoodCatalogItem | BreakfastCatalogItem | LiveRestaurantFood | MenuItem;
   displayName: string;
   photo?: string;
   isBrokenImage: boolean;
@@ -224,7 +248,8 @@ export const MobileProductCard = React.memo(function MobileProductCard({
   onAdd,
   onChangeQty,
 }: MobileProductCardProps) {
-  const isRetailCatalog = shopId === 'grocery' || shopId === 'street_food';
+  const isRetailCatalog =
+    shopId === 'grocery' || shopId === 'street_food' || shopId === 'morning_breakfast';
   const regularPrice = 'regularPrice' in item ? item.regularPrice : Number(item.f ?? 0);
   const discountPrice = 'discountPrice' in item ? item.discountPrice : undefined;
   const hasManualDiscount = discountPrice !== undefined && discountPrice < regularPrice;
@@ -254,9 +279,14 @@ export const MobileProductCard = React.memo(function MobileProductCard({
       ? globalHalfRegularPrice
       : undefined;
   const vegClassification =
-    !isRetailCatalog && 'vegClassification' in item ? item.vegClassification : undefined;
+    (!isRetailCatalog || shopId === 'morning_breakfast') && 'vegClassification' in item
+      ? item.vegClassification
+      : undefined;
   const vendorLabel =
-    shopId === 'street_food' && 'vendorName' in item && typeof item.vendorName === 'string' && item.vendorName
+    (shopId === 'street_food' || shopId === 'morning_breakfast') &&
+    'vendorName' in item &&
+    typeof item.vendorName === 'string' &&
+    item.vendorName
       ? lang === 'hi' && 'vendorNameHi' in item && typeof item.vendorNameHi === 'string' && item.vendorNameHi
         ? item.vendorNameHi
         : item.vendorName

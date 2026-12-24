@@ -613,6 +613,87 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBreakfastProduct(data, productId) {
+      return data.keys().hasAll([
+          'productId', 'name', 'category', 'price',
+          'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'name', 'nameHi', 'description', 'category', 'unit',
+          'price', 'discountPrice', 'imageUrl', 'isVeg', 'available', 'stockQty',
+          'stockNote', 'vendorId', 'vendorName', 'vendorNameHi',
+          'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.productId is string
+        && data.productId == productId
+        && data.productId.size() <= 64
+        && isValidId(data.productId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 120))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 40))
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= 100000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && (!('isVeg' in data) || data.isVeg is bool)
+        && data.available is bool
+        && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000))
+        && (!('stockNote' in data) || (data.stockNote is string && data.stockNote.size() <= 120))
+        && (!('vendorId' in data) || (data.vendorId is string && (data.vendorId == '' || (data.vendorId.size() <= 64 && isValidId(data.vendorId)))))
+        && (!('vendorName' in data) || (data.vendorName is string && data.vendorName.size() <= 100))
+        && (!('vendorNameHi' in data) || (data.vendorNameHi is string && data.vendorNameHi.size() <= 100))
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBreakfastVendor(data, vendorId) {
+      return data.keys().hasAll([
+          'vendorId', 'name', 'available', 'enabled', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'vendorId', 'name', 'nameHi', 'description', 'address', 'logoUrl',
+          'available', 'openTime', 'closeTime', 'openMinutes', 'closeMinutes',
+          'timezone', 'scheduleEnabled', 'manualOverride', 'weeklySchedule', 'scheduleUpdatedAt',
+          'enabled', 'deleted', 'isCustom', 'sortOrder',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.vendorId is string
+        && data.vendorId == vendorId
+        && data.vendorId.size() <= 64
+        && isValidId(data.vendorId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000))
+        && data.available is bool
+        && isValidVendorScheduleFields(data)
+        && data.enabled is bool
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000))
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
     function isValidRestaurant(data, restaurantId) {
       return data.keys().hasAll(['restaurantId', 'name', 'isOpen', 'enabled', 'updatedByUid', 'updatedAt'])
         && data.keys().hasOnly([
@@ -757,6 +838,8 @@ service cloud.firestore {
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
           'nonVegSectionEnabled',
           'globalRestaurantDiscountEnabled', 'globalRestaurantDiscountPercent',
+          'breakfastSectionEnabled', 'breakfastOpenTime', 'breakfastCloseTime',
+          'breakfastManualOverride', 'breakfastClosedMessageEn', 'breakfastClosedMessageHi',
           'updatedByUid', 'updatedAt'
         ])
         && data.settingId == 'nagrimart'
@@ -782,6 +865,12 @@ service cloud.firestore {
         && (!('nonVegSectionEnabled' in data) || data.nonVegSectionEnabled is bool)
         && (!('globalRestaurantDiscountEnabled' in data) || data.globalRestaurantDiscountEnabled is bool)
         && (!('globalRestaurantDiscountPercent' in data) || (data.globalRestaurantDiscountPercent is number && data.globalRestaurantDiscountPercent >= 0 && data.globalRestaurantDiscountPercent <= 200))
+        && (!('breakfastSectionEnabled' in data) || data.breakfastSectionEnabled is bool)
+        && (!('breakfastOpenTime' in data) || (data.breakfastOpenTime is string && data.breakfastOpenTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('breakfastCloseTime' in data) || (data.breakfastCloseTime is string && data.breakfastCloseTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('breakfastManualOverride' in data) || data.breakfastManualOverride in ['auto', 'open', 'closed'])
+        && (!('breakfastClosedMessageEn' in data) || (data.breakfastClosedMessageEn is string && data.breakfastClosedMessageEn.size() <= 240))
+        && (!('breakfastClosedMessageHi' in data) || (data.breakfastClosedMessageHi is string && data.breakfastClosedMessageHi.size() <= 240))
         && data.updatedByUid is string
         && data.updatedByUid == request.auth.uid
         && isValidId(data.updatedByUid)
@@ -1600,6 +1689,48 @@ service cloud.firestore {
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
 
+    match /breakfastVendors/{vendorId} {
+      allow get, list: if true;
+      allow create: if isValidId(vendorId)
+        && isSuperAdmin()
+        && isValidBreakfastVendor(incoming(), vendorId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vendorId)
+        && isValidBreakfastVendor(incoming(), vendorId)
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (isAdmin()
+            && ('vendorId' in existing())
+            && incoming().vendorId == existing().vendorId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'available', 'manualOverride', 'updatedByUid', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(vendorId) && isSuperAdmin();
+    }
+
+    match /breakfastProducts/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId)
+        && isSuperAdmin()
+        && isValidBreakfastProduct(incoming(), productId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidBreakfastProduct(incoming(), productId)
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (isAdmin()
+            && ('productId' in existing())
+            && incoming().productId == existing().productId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'available', 'stockQty', 'stockNote', 'updatedByUid', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(productId) && isSuperAdmin();
+    }
+
     match /restaurants/{restaurantId} {
       allow get, list: if true;
       allow create: if isValidId(restaurantId)
@@ -1749,6 +1880,8 @@ service cloud.firestore {
           'cloudinaryCloudName', 'cloudinaryUploadPreset', 'platformCommissionRate',
           'nonVegSectionEnabled',
           'globalRestaurantDiscountEnabled', 'globalRestaurantDiscountPercent',
+          'breakfastSectionEnabled', 'breakfastOpenTime', 'breakfastCloseTime',
+          'breakfastManualOverride', 'breakfastClosedMessageEn', 'breakfastClosedMessageHi',
           'updatedByUid', 'updatedAt'
         ]);
       allow delete: if false;

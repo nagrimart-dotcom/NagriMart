@@ -8,7 +8,8 @@ export type StorageFolder =
   | 'smart_combos'
   | 'addons'
   | 'street_food'
-  | 'street_food_master';
+  | 'street_food_master'
+  | 'breakfast';
 
 export interface CloudinaryConfig {
   cloudName?: string;

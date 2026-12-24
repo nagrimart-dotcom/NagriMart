@@ -29,6 +29,7 @@ import {
   Settings,
   Shield,
   Store,
+  Sunrise,
   Tag,
   Trash2,
   Truck,
@@ -68,6 +69,7 @@ import { AdminFoodAddonsManager } from './admin/AdminFoodAddonsManager';
 import { AdminGroceryManager } from './admin/AdminGroceryManager';
 import { AdminLooseGroceryManager } from './admin/AdminLooseGroceryManager';
 import { AdminStreetFoodManager } from './admin/AdminStreetFoodManager';
+import { AdminBreakfastManager } from './admin/AdminBreakfastManager';
 import { AdminOffersManager } from './admin/AdminOffersManager';
 import { AdminRestaurantManager } from './admin/AdminRestaurantManager';
 import { AdminRestaurantOwnersManager } from './admin/AdminRestaurantOwnersManager';
@@ -94,6 +96,7 @@ type AdminTab =
   | 'grocery'
   | 'loose_grocery'
   | 'street_food'
+  | 'breakfast'
   | 'restaurants'
   | 'owners'
   | 'subscriptions'
@@ -115,6 +118,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     allGroceryItems,
     allLooseGroceryItems,
     allStreetFoodItems,
+    allBreakfastItems,
     allRestaurants,
     allCategories,
     allFoodAddons,
@@ -216,6 +220,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     const totalGrocery = allGroceryItems.length;
     const totalLooseGrocery = allLooseGroceryItems.length;
     const totalStreetFood = allStreetFoodItems.length;
+    const totalBreakfast = allBreakfastItems.length;
     const totalRestaurants = allRestaurants.length;
     const openRestaurants = allRestaurants.filter((r) => r.enabled && r.isOpen).length;
     const allFoods = allRestaurants.flatMap((r) => r.allMenu);
@@ -225,14 +230,16 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
     const availGrocery = allGroceryItems.filter((g) => g.available && g.enabled).length;
     const availLoose = allLooseGroceryItems.filter((g) => g.available && g.enabled).length;
     const availStreetFood = allStreetFoodItems.filter((s) => s.available && s.enabled).length;
+    const availBreakfast = allBreakfastItems.filter((b) => b.available && b.enabled).length;
     const availFoods = allFoods.filter((f) => f.available && f.enabled).length;
-    const totalAvailable = availGrocery + availLoose + availStreetFood + availFoods;
+    const totalAvailable = availGrocery + availLoose + availStreetFood + availBreakfast + availFoods;
 
     const outGrocery = allGroceryItems.filter((g) => !g.available || !g.enabled).length;
     const outLoose = allLooseGroceryItems.filter((g) => !g.available || !g.enabled).length;
     const outStreetFood = allStreetFoodItems.filter((s) => !s.available || !s.enabled).length;
+    const outBreakfast = allBreakfastItems.filter((b) => !b.available || !b.enabled).length;
     const outFoods = allFoods.filter((f) => !f.available || !f.enabled).length;
-    const totalOutOfStock = outGrocery + outLoose + outStreetFood + outFoods;
+    const totalOutOfStock = outGrocery + outLoose + outStreetFood + outBreakfast + outFoods;
 
     const reviewNeededCount = allFoods.filter(
       (f) => f.needsPriceReview || f.f === null || f.f === undefined
@@ -242,6 +249,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       totalGrocery,
       totalLooseGrocery,
       totalStreetFood,
+      totalBreakfast,
       totalRestaurants,
       openRestaurants,
       totalFoods,
@@ -250,7 +258,7 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       totalOutOfStock,
       reviewNeededCount,
     };
-  }, [allGroceryItems, allLooseGroceryItems, allStreetFoodItems, allRestaurants, allCategories]);
+  }, [allGroceryItems, allLooseGroceryItems, allStreetFoodItems, allBreakfastItems, allRestaurants, allCategories]);
 
   const marketingKpis = useMemo(() => {
     let pendingAds = 0;
@@ -486,6 +494,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
       labelHi: 'स्ट्रीट फूड',
       icon: <Flame className="w-4 h-4 shrink-0 text-[#EC4899]" />,
       badge: kpis.totalStreetFood,
+    },
+    {
+      id: 'breakfast',
+      labelEn: 'Breakfast Management',
+      labelHi: 'नाश्ता प्रबंधन',
+      icon: <Sunrise className="w-4 h-4 shrink-0 text-[#EAB308]" />,
+      badge: kpis.totalBreakfast,
     },
     {
       id: 'restaurants',
@@ -875,6 +890,22 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
 
                   <button
                     type="button"
+                    onClick={() => selectTab('breakfast')}
+                    className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#EAB308] rounded-[20px] p-4 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      {lang === 'hi' ? 'सुबह का नाश्ता' : 'Morning Breakfast'}
+                    </div>
+                    <div className="font-display font-extrabold text-2xl sm:text-3xl text-[#CA8A04] dark:text-[#FACC15] tabular-nums mt-1">
+                      {kpis.totalBreakfast}
+                    </div>
+                    <div className="text-[11px] font-semibold text-[#CA8A04] dark:text-[#FACC15] mt-1">
+                      {lang === 'hi' ? 'नगरी नाश्ता सेंटर →' : 'Manage breakfast & timings →'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => selectTab('restaurants')}
                     className="bg-white dark:bg-[#131C2E] border border-[#EAE4D8] dark:border-[#22304A] hover:border-[#FF8500] rounded-[20px] p-4 text-left transition-colors cursor-pointer"
                   >
@@ -1152,6 +1183,13 @@ export function AdminDashboardModal({ lang, onClose }: AdminDashboardModalProps)
             {visitedTabs.has('street_food') && (
               <div className={activeTab === 'street_food' ? 'block' : 'hidden'}>
                 <AdminStreetFoodManager lang={lang} isSuperAdmin={isSuperAdmin} />
+              </div>
+            )}
+
+            {/* 2D. MORNING BREAKFAST MANAGEMENT */}
+            {visitedTabs.has('breakfast') && (
+              <div className={activeTab === 'breakfast' ? 'block' : 'hidden'}>
+                <AdminBreakfastManager lang={lang} isSuperAdmin={isSuperAdmin} />
               </div>
             )}
 

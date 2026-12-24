@@ -11,16 +11,19 @@ import { SmartComboCard } from './SmartComboCard';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import streetFoodPlatterImg from '../assets/images/card_street_food_3d_1797408876143.jpg';
+import { MORNING_BREAKFAST_CARD_IMG } from '../data/morningBreakfastCatalogData';
 
 interface HomeSectionProps {
   lang: LangCode;
   restaurantCount: number;
   groceryCount: number;
   streetFoodCount: number;
+  breakfastCount: number;
   isSignedIn: boolean;
   onSelectRestaurants: () => void;
   onSelectGrocery: () => void;
   onSelectStreetFood: () => void;
+  onSelectBreakfast: () => void;
   onOpenLogin: () => void;
   homepageBannerAds?: SponsoredAd[];
   featuredProductAds?: SponsoredAd[];
@@ -44,10 +47,12 @@ export const HomeSection = React.memo(function HomeSection({
   restaurantCount,
   groceryCount,
   streetFoodCount,
+  breakfastCount,
   isSignedIn,
   onSelectRestaurants,
   onSelectGrocery,
   onSelectStreetFood,
+  onSelectBreakfast,
   onOpenLogin,
   homepageBannerAds = [],
   featuredProductAds = [],
@@ -98,6 +103,11 @@ export const HomeSection = React.memo(function HomeSection({
     lang === 'hi'
       ? `${streetFoodCount} आइटम`
       : `${streetFoodCount} ${streetFoodCount === 1 ? 'item' : 'items'}`;
+
+  const breakfastCountText =
+    lang === 'hi'
+      ? `${breakfastCount} आइटम`
+      : `${breakfastCount} ${breakfastCount === 1 ? 'item' : 'items'}`;
 
   return (
     <div className="space-y-4 sm:space-y-6 lg:space-y-7">
@@ -174,8 +184,8 @@ export const HomeSection = React.memo(function HomeSection({
         </div>
       </section>
 
-      {/* CATEGORY CARDS: Restaurants, Street Food & Grocery */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4 lg:gap-5 items-stretch nm-fade-up">
+      {/* CATEGORY CARDS: Restaurants, Street Food, Morning Breakfast & Grocery */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 lg:gap-5 items-stretch nm-fade-up">
         {/* Restaurants Category Card */}
         <button
           type="button"
@@ -273,6 +283,59 @@ export const HomeSection = React.memo(function HomeSection({
           <span
             aria-hidden="true"
             className="flex md:hidden w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#EC4899] group-hover:bg-[#DB2777] text-white items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:translate-x-0.5"
+          >
+            <ArrowRight className="w-5 h-5" />
+          </span>
+        </button>
+
+        {/* Morning Breakfast Category Card */}
+        <button
+          type="button"
+          onClick={onSelectBreakfast}
+          className="group w-full h-full min-w-0 bg-white dark:bg-[#131C2E] rounded-[22px] sm:rounded-[26px] border-2 border-[#FDE047] dark:border-[#FACC15] hover:border-[#EAB308] p-4 sm:p-5 lg:p-6 shadow-[0_10px_28px_rgba(250,204,21,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_34px_rgba(250,204,21,0.22)] transition-all duration-200 hover:-translate-y-0.5 text-left flex flex-row md:flex-col items-center md:items-start gap-3.5 sm:gap-5 md:gap-4 cursor-pointer overflow-hidden"
+        >
+          <div className="w-[72px] h-[72px] sm:w-24 sm:h-24 md:w-20 md:h-20 lg:w-24 lg:h-24 shrink-0 rounded-2xl overflow-hidden bg-white dark:bg-[#0C1322] p-1 flex items-center justify-center">
+            <img
+              src={MORNING_BREAKFAST_CARD_IMG}
+              alt={
+                lang === 'hi'
+                  ? 'इडली, डोसा, पोहा, सांभर वड़ा और ढोकला की सुबह के नाश्ते की थाली'
+                  : 'Indian morning breakfast platter with Idli, Dosa, Poha, Sambar Vada, and Dhokla'
+              }
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-200"
+            />
+          </div>
+
+          <div className="flex-1 min-w-0 w-full flex flex-col justify-between md:h-full">
+            <div className="min-w-0">
+              <h2 className="font-display font-extrabold text-lg sm:text-xl lg:text-2xl text-[#092558] dark:text-white tracking-tight leading-tight">
+                {lang === 'hi' ? 'सुबह का नाश्ता' : 'Morning Breakfast'}
+              </h2>
+              <p className="text-xs sm:text-sm lg:text-[15px] text-[#64748B] dark:text-slate-300 mt-1 leading-snug">
+                {lang === 'hi'
+                  ? 'स्वादिष्ट भारतीय नाश्ते के साथ अपने दिन की शुरुआत करें।'
+                  : 'Start your day with delicious Indian breakfast.'}
+              </p>
+            </div>
+            <div className="mt-2 md:mt-4 md:pt-1 w-full flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm lg:text-[15px] font-bold text-[#CA8A04] dark:text-[#FACC15] tabular-nums leading-tight">
+                {breakfastCountText}
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden md:flex w-10 h-10 lg:w-11 lg:h-11 rounded-full bg-[#FACC15] group-hover:bg-[#EAB308] text-[#092558] items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:translate-x-0.5"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </span>
+            </div>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="flex md:hidden w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#FACC15] group-hover:bg-[#EAB308] text-[#092558] items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:translate-x-0.5"
           >
             <ArrowRight className="w-5 h-5" />
           </span>

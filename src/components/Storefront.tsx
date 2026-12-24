@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Store,
+  Sunrise,
   Tag,
   User as UserIcon,
   Utensils,
@@ -44,6 +45,7 @@ import {
   useMarketing,
 } from '../contexts/MarketingContext';
 import {
+  BreakfastCatalogItem,
   calculateDeliverySummary,
   GroceryCatalogItem,
   LiveRestaurantFood,
@@ -68,6 +70,11 @@ import {
   parseAddonIdFromCartItemId,
 } from '../data/foodAddonsData';
 import {
+  DEFAULT_BREAKFAST_CLOSE_TIME,
+  DEFAULT_BREAKFAST_CLOSED_MSG_EN,
+  DEFAULT_BREAKFAST_CLOSED_MSG_HI,
+  DEFAULT_BREAKFAST_OPEN_TIME,
+  formatHHMM12h,
   resolveRestaurantScheduleStatus,
   resolveVendorScheduleStatus,
   RestaurantScheduleResolution,
@@ -172,11 +179,15 @@ function parsePathToView(pathname: string, search = ''): ViewState {
     const pref: RestaurantFoodType | undefined =
       shopSlug !== 'grocery' &&
       shopSlug !== 'street_food' &&
+      shopSlug !== 'morning_breakfast' &&
       (rawPref === 'veg' || rawPref === 'non_veg')
         ? rawPref
         : undefined;
     const rawVendor = params.get('vendor')?.trim();
-    const vendor = shopSlug === 'street_food' && rawVendor ? rawVendor : undefined;
+    const vendor =
+      (shopSlug === 'street_food' || shopSlug === 'morning_breakfast') && rawVendor
+        ? rawVendor
+        : undefined;
     return {
       v: 'shop',
       s: shopSlug,
@@ -201,10 +212,10 @@ function viewToPath(st: ViewState): string {
     const base = st.c
       ? `/shop/${encodeURIComponent(st.s)}/${encodeURIComponent(st.c)}`
       : `/shop/${encodeURIComponent(st.s)}`;
-    if (st.pref && st.s !== 'grocery' && st.s !== 'street_food') {
+    if (st.pref && st.s !== 'grocery' && st.s !== 'street_food' && st.s !== 'morning_breakfast') {
       return `${base}?pref=${st.pref}`;
     }
-    if (st.vendor && st.s === 'street_food') {
+    if (st.vendor && (st.s === 'street_food' || st.s === 'morning_breakfast')) {
       return `${base}?vendor=${encodeURIComponent(st.vendor)}`;
     }
     return base;
@@ -255,6 +266,9 @@ export function Storefront({
     looseGroceryCategories,
     streetFoodCatalog,
     streetFoodVendors,
+    breakfastCatalog,
+    breakfastVendors,
+    breakfastScheduleStatus,
     liveRestaurants,
     allRestaurants,
     groceryCategories,
@@ -266,6 +280,8 @@ export function Storefront({
     getLooseGroceryItemState,
     getStreetFoodItemState,
     getStreetFoodVendor,
+    getBreakfastItemState,
+    getBreakfastVendor,
     getFoodItemState,
     getAddonsForRestaurant,
     getAddonStateForRestaurant,
@@ -558,6 +574,20 @@ export function Storefront({
       }
     });
 
+    const breakfastPhotos: Record<string, string> = {};
+    const breakfastCatImg: Record<string, string> = {};
+    breakfastCatalog.forEach((item) => {
+      if (item.imageUrl) {
+        breakfastPhotos[String(item.id)] = item.imageUrl;
+        if (!breakfastCatImg[item.c]) {
+          breakfastCatImg[item.c] = item.imageUrl;
+        }
+      }
+    });
+
+    const isBreakfastOpenNow =
+      Boolean(storeSettings.breakfastSectionEnabled) && breakfastScheduleStatus.isOpen;
+
     const map: Record<string, LiveShopView> = {
       grocery: {
         id: 'grocery',
@@ -583,6 +613,21 @@ export function Storefront({
         photos: streetFoodPhotos,
         catImg: streetFoodCatImg,
       },
+      morning_breakfast: {
+        id: 'morning_breakfast',
+        name: 'Morning Breakfast',
+        nameHi: SHOP_HI.morning_breakfast || 'सुबह का नाश्ता',
+        logo: '',
+        description:
+          lang === 'hi'
+            ? 'नगरी नाश्ता सेंटर से स्वादिष्ट भारतीय नाश्ता।'
+            : 'Start your day with delicious Indian breakfast from Nagri Nashta Center.',
+        isOpen: isBreakfastOpenNow,
+        scheduleStatus: breakfastScheduleStatus,
+        menu: breakfastCatalog,
+        photos: breakfastPhotos,
+        catImg: breakfastCatImg,
+      },
     };
 
     for (const r of liveRestaurants) {
@@ -605,7 +650,17 @@ export function Storefront({
     }
 
     return map;
-  }, [groceryCatalog, groceryCategories, streetFoodCatalog, streetFoodCategories, liveRestaurants, lang]);
+  }, [
+    groceryCatalog,
+    groceryCategories,
+    streetFoodCatalog,
+    streetFoodCategories,
+    breakfastCatalog,
+    breakfastScheduleStatus,
+    storeSettings.breakfastSectionEnabled,
+    liveRestaurants,
+    lang,
+  ]);
 
   const comboByIdMap = useMemo(() => {
     const map = new Map<string, EvaluatedSmartCombo>();
@@ -1005,12 +1060,18 @@ export function Storefront({
 
       const isGrocery = sid === 'grocery';
       const isStreetFood = sid === 'street_food';
-      const isNonRestaurant = isGrocery || isStreetFood;
+      const isBreakfast = sid === 'morning_breakfast';
+      const isNonRestaurant = isGrocery || isStreetFood || isBreakfast;
       const liveState = isGrocery ? getGroceryItemState(m.id) : null;
       const streetFoodState = isStreetFood ? getStreetFoodItemState(String(m.id)) : null;
+      const breakfastState = isBreakfast ? getBreakfastItemState(String(m.id)) : null;
       const sfVendor =
         isStreetFood && streetFoodState?.vendorId
           ? getStreetFoodVendor(streetFoodState.vendorId)
+          : null;
+      const bfVendor =
+        isBreakfast && breakfastState?.vendorId
+          ? getBreakfastVendor(breakfastState.vendorId)
           : null;
       const foodState = !isNonRestaurant ? getFoodItemState(sid, m.id) : null;
       const available = isGrocery
@@ -1025,6 +1086,17 @@ export function Storefront({
                 ? sfVendor.available && sfVendor.enabled && sfVendor.scheduleStatus.isOpen
                 : true)
           )
+        : isBreakfast
+        ? Boolean(
+            storeSettings.breakfastSectionEnabled &&
+              breakfastScheduleStatus.isOpen &&
+              breakfastState &&
+              breakfastState.available &&
+              breakfastState.enabled &&
+              (bfVendor
+                ? bfVendor.available && bfVendor.enabled && bfVendor.scheduleStatus.isOpen
+                : true)
+          )
         : Boolean(sh.isOpen && (foodState ? foodState.available && foodState.enabled : true));
       const unitSuffix = m.u ? ` (${m.u})` : '';
       const sizePrice =
@@ -1034,6 +1106,8 @@ export function Storefront({
           ? liveState?.price ?? m.f
           : isStreetFood
           ? streetFoodState?.f ?? m.f
+          : isBreakfast
+          ? breakfastState?.f ?? m.f
           : foodState?.f ?? m.f;
       const price = sizePrice ?? 0;
 
@@ -1053,6 +1127,14 @@ export function Storefront({
           streetFoodState.regularPrice > price
         ) {
           originalPrice = streetFoodState.regularPrice;
+        }
+      } else if (isBreakfast) {
+        if (
+          breakfastState?.discountPrice !== undefined &&
+          typeof breakfastState.regularPrice === 'number' &&
+          breakfastState.regularPrice > price
+        ) {
+          originalPrice = breakfastState.regularPrice;
         }
       } else {
         const manualRegular =
@@ -1077,20 +1159,32 @@ export function Storefront({
           }) ?? price;
       }
 
-      const sfVendorPrefix =
-        isStreetFood && streetFoodState?.vendorName ? `[${streetFoodState.vendorName}] ` : '';
-      const sfVendorDisplay =
-        isStreetFood && streetFoodState?.vendorName
-          ? lang === 'hi' && streetFoodState.vendorNameHi
-            ? streetFoodState.vendorNameHi
-            : streetFoodState.vendorName
-          : undefined;
+      const activeVendorName = isStreetFood
+        ? streetFoodState?.vendorName
+        : isBreakfast
+        ? breakfastState?.vendorName
+        : undefined;
+      const activeVendorNameHi = isStreetFood
+        ? streetFoodState?.vendorNameHi
+        : isBreakfast
+        ? breakfastState?.vendorNameHi
+        : undefined;
+      const sfVendorPrefix = activeVendorName ? `[${activeVendorName}] ` : '';
+      const sfVendorDisplay = activeVendorName
+        ? lang === 'hi' && activeVendorNameHi
+          ? activeVendorNameHi
+          : activeVendorName
+        : undefined;
 
       return {
         shop: sh,
         category: m.c,
-        vendorId: isStreetFood ? streetFoodState?.vendorId : undefined,
-        vendorName: isStreetFood ? streetFoodState?.vendorName : undefined,
+        vendorId: isStreetFood
+          ? streetFoodState?.vendorId
+          : isBreakfast
+          ? breakfastState?.vendorId
+          : undefined,
+        vendorName: activeVendorName,
         vendorLabel: sfVendorDisplay,
         name: `${sfVendorPrefix}${m.n}${unitSuffix}${m.h ? ` (${size})` : ''}`,
         displayName: `${dishName(sh, m)}${unitSuffix}${
@@ -1103,10 +1197,13 @@ export function Storefront({
       };
     },
     [
+      breakfastScheduleStatus.isOpen,
       comboByIdMap,
       customItems,
       dishName,
       getAddonStateForRestaurant,
+      getBreakfastItemState,
+      getBreakfastVendor,
       getFoodItemState,
       getGroceryItemState,
       getLooseGroceryItemState,
@@ -1116,6 +1213,7 @@ export function Storefront({
       liveShops,
       looseCartMeta,
       restaurantByIdMap,
+      storeSettings.breakfastSectionEnabled,
       storeSettings.globalRestaurantDiscountEnabled,
       storeSettings.globalRestaurantDiscountPercent,
       t,
@@ -1565,6 +1663,7 @@ export function Storefront({
         sid !== 'grocery' &&
         sid !== 'loose_grocery' &&
         sid !== 'street_food' &&
+        sid !== 'morning_breakfast' &&
         sid !== 'custom'
       ) {
         cartRestaurantSet.add(sid);
@@ -1651,6 +1750,72 @@ export function Storefront({
       }
     }
 
+    // Fresh live IST validation for every Morning Breakfast item right at checkout click time
+    for (const [k, qty] of Object.entries(cart)) {
+      if (!qty || qty <= 0) continue;
+      const [sid, id] = k.split('|');
+      if (sid !== 'morning_breakfast' || !id) continue;
+      if (!storeSettings.breakfastSectionEnabled) {
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? storeSettings.breakfastClosedMessageHi || DEFAULT_BREAKFAST_CLOSED_MSG_HI
+            : storeSettings.breakfastClosedMessageEn || DEFAULT_BREAKFAST_CLOSED_MSG_EN
+        );
+        return;
+      }
+      const liveBfSectionStatus = resolveVendorScheduleStatus({
+        openTime: storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME,
+        closeTime: storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME,
+        scheduleEnabled: true,
+        manualOverride: storeSettings.breakfastManualOverride,
+        nowMs: checkoutNowMs,
+      });
+      if (!liveBfSectionStatus.isOpen) {
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? storeSettings.breakfastClosedMessageHi || DEFAULT_BREAKFAST_CLOSED_MSG_HI
+            : storeSettings.breakfastClosedMessageEn || DEFAULT_BREAKFAST_CLOSED_MSG_EN
+        );
+        return;
+      }
+      const bfState = getBreakfastItemState(id);
+      if (!bfState || !bfState.available || !bfState.enabled) {
+        setOrderErrorNotice(
+          lang === 'hi'
+            ? 'आपके कार्ट का एक नाश्ता आइटम अभी उपलब्ध नहीं है। कृपया आगे बढ़ने के लिए उसे हटाएँ।'
+            : 'A Morning Breakfast item in your cart is currently out of stock. Please remove it to place an order.'
+        );
+        return;
+      }
+      if (bfState.vendorId) {
+        const bfVendor = getBreakfastVendor(bfState.vendorId);
+        if (!bfVendor || !bfVendor.enabled || !bfVendor.available) {
+          setOrderErrorNotice(
+            lang === 'hi'
+              ? storeSettings.breakfastClosedMessageHi || DEFAULT_BREAKFAST_CLOSED_MSG_HI
+              : storeSettings.breakfastClosedMessageEn || DEFAULT_BREAKFAST_CLOSED_MSG_EN
+          );
+          return;
+        }
+        const liveBfVendorStatus = resolveVendorScheduleStatus({
+          openTime: bfVendor.openTime,
+          closeTime: bfVendor.closeTime,
+          scheduleEnabled: bfVendor.scheduleEnabled,
+          manualOverride: bfVendor.manualOverride,
+          weeklySchedule: bfVendor.weeklySchedule,
+          nowMs: checkoutNowMs,
+        });
+        if (!liveBfVendorStatus.isOpen) {
+          setOrderErrorNotice(
+            lang === 'hi'
+              ? storeSettings.breakfastClosedMessageHi || DEFAULT_BREAKFAST_CLOSED_MSG_HI
+              : storeSettings.breakfastClosedMessageEn || DEFAULT_BREAKFAST_CLOSED_MSG_EN
+          );
+          return;
+        }
+      }
+    }
+
     // Revalidate all water bottle add-ons in cart right before order dispatch
     for (const [cartKey, qty] of Object.entries(cart)) {
       if (!qty || qty <= 0) continue;
@@ -1706,6 +1871,7 @@ export function Storefront({
             entry.shopId !== 'grocery' &&
             entry.shopId !== 'loose_grocery' &&
             entry.shopId !== 'street_food' &&
+            entry.shopId !== 'morning_breakfast' &&
             entry.shopId !== 'custom' &&
             entry.shopId !== 'combo'
           ) {
@@ -1953,6 +2119,11 @@ export function Storefront({
     [streetFoodCatalog]
   );
 
+  const homeBreakfastCount = useMemo(
+    () => breakfastCatalog.filter((x) => x.available).length,
+    [breakfastCatalog]
+  );
+
   const handleImageError = useCallback((key: string) => {
     setBrokenImages((p) => (p[key] ? p : { ...p, [key]: true }));
   }, []);
@@ -1964,6 +2135,10 @@ export function Storefront({
   );
   const handleSelectStreetFood = useCallback(
     () => navigate({ v: 'shop', s: 'street_food' }),
+    [navigate]
+  );
+  const handleSelectBreakfast = useCallback(
+    () => navigate({ v: 'shop', s: 'morning_breakfast' }),
     [navigate]
   );
   const handleSelectRestaurantById = useCallback(
@@ -2681,6 +2856,9 @@ export function Storefront({
         }
         return lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food';
       }
+      if (currentShop.id === 'morning_breakfast') {
+        return lang === 'hi' ? 'सुबह का नाश्ता' : 'Morning Breakfast';
+      }
       return shopName(currentShop);
     }
     if (view.v === 'rests') {
@@ -3031,7 +3209,11 @@ export function Storefront({
               type="button"
               onClick={() => navigate({ v: 'rests' })}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view.v === 'rests' || (view.v === 'shop' && view.s !== 'grocery' && view.s !== 'street_food')
+                view.v === 'rests' ||
+                (view.v === 'shop' &&
+                  view.s !== 'grocery' &&
+                  view.s !== 'street_food' &&
+                  view.s !== 'morning_breakfast')
                   ? 'text-[#FFBF24] font-bold'
                   : ''
               }`}
@@ -3048,6 +3230,17 @@ export function Storefront({
               }`}
             >
               {lang === 'hi' ? 'स्ट्रीट फूड' : 'Street Food'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ v: 'shop', s: 'morning_breakfast' })}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view.v === 'shop' && view.s === 'morning_breakfast'
+                  ? 'text-[#FACC15] font-bold'
+                  : ''
+              }`}
+            >
+              {lang === 'hi' ? 'सुबह का नाश्ता' : 'Breakfast'}
             </button>
             <button
               type="button"
@@ -3398,6 +3591,27 @@ export function Storefront({
                   type="button"
                   onClick={() => {
                     setShowDrawer(false);
+                    navigate({ v: 'shop', s: 'morning_breakfast' });
+                  }}
+                  className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
+                    view.v === 'shop' && view.s === 'morning_breakfast'
+                      ? 'bg-[#FEFCE8] dark:bg-[#242010] text-[#092558] dark:text-white'
+                      : 'text-[#092558] dark:text-slate-200 hover:bg-[#FAF6EF] dark:hover:bg-[#1B2740]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Sunrise className="w-4 h-4 text-[#EAB308]" />
+                    <span>{lang === 'hi' ? 'सुबह का नाश्ता' : 'Morning Breakfast'}</span>
+                  </span>
+                  <span className="text-xs text-[#CA8A04] dark:text-[#FACC15] font-bold tabular-nums">
+                    {breakfastCatalog.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDrawer(false);
                     navigate({ v: 'shop', s: 'grocery' });
                   }}
                   className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between font-display font-semibold text-sm transition-colors cursor-pointer ${
@@ -3608,10 +3822,12 @@ export function Storefront({
             restaurantCount={visibleRestaurants.length}
             groceryCount={homeGroceryCount}
             streetFoodCount={homeStreetFoodCount}
+            breakfastCount={homeBreakfastCount}
             isSignedIn={Boolean(user)}
             onSelectRestaurants={handleSelectRestaurants}
             onSelectGrocery={handleSelectGrocery}
             onSelectStreetFood={handleSelectStreetFood}
+            onSelectBreakfast={handleSelectBreakfast}
             onOpenLogin={onOpenLogin}
             homepageBannerAds={homepageBannerAds}
             featuredProductAds={featuredProductAds}
@@ -4179,6 +4395,68 @@ export function Storefront({
           );
         })()}
 
+        {/* MORNING BREAKFAST SECTION HEADER & LIVE TIMING BANNER */}
+        {view.v === 'shop' && currentShop?.id === 'morning_breakfast' && (
+          <div className="mb-4 space-y-3">
+            <div className="bg-white dark:bg-[#131C2E] rounded-[22px] border-2 border-[#FDE047] dark:border-[#FACC15] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#FACC15] text-[#092558] flex items-center justify-center shrink-0">
+                  <Sunrise className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-display font-extrabold text-lg sm:text-xl text-[#092558] dark:text-white leading-tight">
+                    {lang === 'hi'
+                      ? 'मॉर्निंग ब्रेकफास्ट – नगरी नाश्ता सेंटर'
+                      : 'Morning Breakfast – Nagri Nashta Center'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">
+                    <Clock className="w-3.5 h-3.5 inline mr-1 -mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
+                    {formatHHMM12h(storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME)}{' '}
+                    –{' '}
+                    {formatHHMM12h(
+                      storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME
+                    )}{' '}
+                    IST
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`px-3 py-1.5 rounded-full text-xs font-extrabold self-start sm:self-center ${
+                  storeSettings.breakfastSectionEnabled && breakfastScheduleStatus.isOpen
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300'
+                }`}
+              >
+                {storeSettings.breakfastSectionEnabled && breakfastScheduleStatus.isOpen
+                  ? lang === 'hi'
+                    ? 'ऑर्डर के लिए खुला'
+                    : 'Open Now'
+                  : lang === 'hi'
+                  ? 'अभी बंद है'
+                  : 'Currently Closed'}
+              </span>
+            </div>
+
+            {(!storeSettings.breakfastSectionEnabled || !breakfastScheduleStatus.isOpen) && (
+              <div className="rounded-2xl border border-amber-300 dark:border-amber-600/60 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 text-sm font-bold text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p>
+                    {lang === 'hi'
+                      ? storeSettings.breakfastClosedMessageHi || DEFAULT_BREAKFAST_CLOSED_MSG_HI
+                      : storeSettings.breakfastClosedMessageEn || DEFAULT_BREAKFAST_CLOSED_MSG_EN}
+                  </p>
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mt-0.5 tabular-nums">
+                    {lang === 'hi'
+                      ? `समय: ${formatHHMM12h(storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME)} – ${formatHHMM12h(storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME)} IST`
+                      : `Daily Hours: ${formatHHMM12h(storeSettings.breakfastOpenTime || DEFAULT_BREAKFAST_OPEN_TIME)} – ${formatHHMM12h(storeSettings.breakfastCloseTime || DEFAULT_BREAKFAST_CLOSE_TIME)} IST`}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* HORIZONTAL CAPSULE CATEGORY PILLS (Shop View — Light & Dark Theme Match) */}
         {view.v === 'shop' && currentShop && currentShop.menu.length > 0 && (
           <div className="mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
@@ -4203,7 +4481,13 @@ export function Storefront({
                 }`}
               >
                 <span>
-                  {currentShop.id === 'grocery' ? '🛒' : currentShop.id === 'street_food' ? '🧆' : '🍽️'}
+                  {currentShop.id === 'grocery'
+                    ? '🛒'
+                    : currentShop.id === 'street_food'
+                    ? '🧆'
+                    : currentShop.id === 'morning_breakfast'
+                    ? '🍳'
+                    : '🍽️'}
                 </span>
                 <span>{lang === 'hi' ? 'सभी' : 'All'}</span>
               </button>
@@ -4380,12 +4664,15 @@ export function Storefront({
                   ? 'grocery'
                   : currentShop.id === 'street_food'
                   ? 'street_food'
+                  : currentShop.id === 'morning_breakfast'
+                  ? 'breakfast'
                   : 'restaurant'
               }
               lang={lang}
               storeSettings={storeSettings}
               restaurantCount={liveRestaurants.length}
               streetFoodCount={currentShop.id === 'street_food' ? currentShop.menu.length : 0}
+              breakfastCount={currentShop.id === 'morning_breakfast' ? currentShop.menu.length : 0}
               onAction={() => {
                 mobileProductsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
               }}
@@ -4843,10 +5130,14 @@ export function Storefront({
                         const imgKey = `mitem_${pKey}`;
                         const isGrocery = currentShop.id === 'grocery';
                         const isStreetFood = currentShop.id === 'street_food';
-                        const isRetailCatalog = isGrocery || isStreetFood;
+                        const isBreakfast = currentShop.id === 'morning_breakfast';
+                        const isRetailCatalog = isGrocery || isStreetFood || isBreakfast;
                         const groceryState = isGrocery ? getGroceryItemState(m.id) : null;
                         const streetFoodState = isStreetFood
                           ? getStreetFoodItemState(String(m.id))
+                          : null;
+                        const breakfastState = isBreakfast
+                          ? getBreakfastItemState(String(m.id))
                           : null;
                         const foodState = !isRetailCatalog
                           ? getFoodItemState(currentShop.id, m.id)
@@ -4854,6 +5145,10 @@ export function Storefront({
                         const sfVendor =
                           isStreetFood && streetFoodState?.vendorId
                             ? getStreetFoodVendor(streetFoodState.vendorId)
+                            : null;
+                        const bfVendor =
+                          isBreakfast && breakfastState?.vendorId
+                            ? getBreakfastVendor(breakfastState.vendorId)
                             : null;
                         const isUnassignedSfMaster =
                           isStreetFood &&
@@ -4864,6 +5159,15 @@ export function Storefront({
                             sfVendor &&
                             (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
                         );
+                        const isBreakfastClosed = Boolean(
+                          isBreakfast &&
+                            (!storeSettings.breakfastSectionEnabled ||
+                              !breakfastScheduleStatus.isOpen ||
+                              (bfVendor &&
+                                (!bfVendor.available ||
+                                  !bfVendor.enabled ||
+                                  !bfVendor.scheduleStatus.isOpen)))
+                        );
                         const isAvailable = isGrocery
                           ? Boolean(groceryState?.available)
                           : isStreetFood
@@ -4873,6 +5177,13 @@ export function Storefront({
                                 streetFoodState.available &&
                                 streetFoodState.enabled &&
                                 !isStreetFoodVendorClosed
+                            )
+                          : isBreakfast
+                          ? Boolean(
+                              breakfastState &&
+                                breakfastState.available &&
+                                breakfastState.enabled &&
+                                !isBreakfastClosed
                             )
                           : Boolean(
                               currentShop.isOpen &&
@@ -5182,10 +5493,12 @@ export function Storefront({
                     ...(activeShopPref ? { pref: activeShopPref } : {}),
                   })
                 }
-                className={`w-full text-white rounded-[20px] p-4 text-center font-display font-bold text-base transition-colors cursor-pointer border ${
+                className={`w-full rounded-[20px] p-4 text-center font-display font-bold text-base transition-colors cursor-pointer border ${
                   currentShop.id === 'street_food'
-                    ? 'bg-[#EC4899] hover:bg-[#DB2777] border-transparent'
-                    : 'bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] border-transparent dark:border-[#D4A44A]/50'
+                    ? 'bg-[#EC4899] hover:bg-[#DB2777] text-white border-transparent'
+                    : currentShop.id === 'morning_breakfast'
+                    ? 'bg-[#FACC15] hover:bg-[#EAB308] text-[#092558] border-[#EAB308]'
+                    : 'bg-[#0A2558] dark:bg-[#1B3261] hover:bg-[#133575] dark:hover:bg-[#23407A] text-white border-transparent dark:border-[#D4A44A]/50'
                 }`}
               >
                 <div>
@@ -5195,6 +5508,10 @@ export function Storefront({
                     ? lang === 'hi'
                       ? 'सभी स्ट्रीट फूड आइटम'
                       : 'All Street Food Items'
+                    : currentShop.id === 'morning_breakfast'
+                    ? lang === 'hi'
+                      ? 'सभी नाश्ता आइटम'
+                      : 'All Breakfast Items'
                     : t('fullMenu')}
                 </div>
                 <div className="text-xs font-normal text-white/80 mt-0.5">
@@ -5347,10 +5664,14 @@ export function Storefront({
                   const imgKey = `item_${pKey}`;
                   const isGrocery = currentShop.id === 'grocery';
                   const isStreetFood = currentShop.id === 'street_food';
-                  const isRetailCatalog = isGrocery || isStreetFood;
+                  const isBreakfast = currentShop.id === 'morning_breakfast';
+                  const isRetailCatalog = isGrocery || isStreetFood || isBreakfast;
                   const groceryState = isGrocery ? getGroceryItemState(m.id) : null;
                   const streetFoodState = isStreetFood
                     ? getStreetFoodItemState(String(m.id))
+                    : null;
+                  const breakfastState = isBreakfast
+                    ? getBreakfastItemState(String(m.id))
                     : null;
                   const foodState = !isRetailCatalog
                     ? getFoodItemState(currentShop.id, m.id)
@@ -5358,6 +5679,10 @@ export function Storefront({
                   const sfVendor =
                     isStreetFood && streetFoodState?.vendorId
                       ? getStreetFoodVendor(streetFoodState.vendorId)
+                      : null;
+                  const bfVendor =
+                    isBreakfast && breakfastState?.vendorId
+                      ? getBreakfastVendor(breakfastState.vendorId)
                       : null;
                   const isUnassignedSfMaster =
                     isStreetFood &&
@@ -5367,6 +5692,15 @@ export function Storefront({
                     isStreetFood &&
                       sfVendor &&
                       (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
+                  );
+                  const isBreakfastClosed = Boolean(
+                    isBreakfast &&
+                      (!storeSettings.breakfastSectionEnabled ||
+                        !breakfastScheduleStatus.isOpen ||
+                        (bfVendor &&
+                          (!bfVendor.available ||
+                            !bfVendor.enabled ||
+                            !bfVendor.scheduleStatus.isOpen)))
                   );
                   const isAvailable = isGrocery
                     ? Boolean(groceryState?.available)
@@ -5378,15 +5712,24 @@ export function Storefront({
                           streetFoodState.enabled &&
                           !isStreetFoodVendorClosed
                       )
+                    : isBreakfast
+                    ? Boolean(
+                        breakfastState &&
+                          breakfastState.available &&
+                          breakfastState.enabled &&
+                          !isBreakfastClosed
+                      )
                     : Boolean(
                         currentShop.isOpen &&
                           (foodState ? foodState.available && foodState.enabled : true)
                       );
                   const stockNote = isGrocery
                     ? groceryState?.stockNote
+                    : isBreakfast
+                    ? breakfastState?.stockNote
                     : streetFoodState?.stockNote;
                   const vendorLabel =
-                    isStreetFood &&
+                    (isStreetFood || isBreakfast) &&
                     'vendorName' in m &&
                     typeof m.vendorName === 'string' &&
                     m.vendorName
@@ -5492,7 +5835,7 @@ export function Storefront({
                             <span>{t('addPhoto')}</span>
                           </>
                         )}
-                        {!isRetailCatalog && (
+                        {(!isRetailCatalog || isBreakfast) && (
                           <FoodDietBadgeOverlay
                             classification={m.vegClassification}
                             size="sm"
@@ -5843,7 +6186,11 @@ export function Storefront({
                 <div key={sid} className="mb-3">
                   <div
                     className={`text-xs font-bold uppercase tracking-wider py-1 ${
-                      sid === 'street_food' ? 'text-[#EC4899] dark:text-[#F472B6]' : 'text-[#FF8500]'
+                      sid === 'street_food'
+                        ? 'text-[#EC4899] dark:text-[#F472B6]'
+                        : sid === 'morning_breakfast'
+                        ? 'text-[#CA8A04] dark:text-[#FACC15]'
+                        : 'text-[#FF8500]'
                     }`}
                   >
                     {shopName(sh)}
@@ -6342,6 +6689,9 @@ export function Storefront({
                       (!sfVendor.available || !sfVendor.enabled || !sfVendor.scheduleStatus.isOpen)
                   );
                 }
+                if (info.shop.id === 'morning_breakfast') {
+                  return !storeSettings.breakfastSectionEnabled || !breakfastScheduleStatus.isOpen;
+                }
                 return info.shop.id !== 'grocery' && !info.shop.isOpen;
               });
               return (
@@ -6431,13 +6781,21 @@ export function Storefront({
             ? (previewItem.item as LooseGroceryItem)
             : null;
         const isPreviewRetail =
-          previewItem.shopId === 'grocery' || previewItem.shopId === 'street_food';
+          previewItem.shopId === 'grocery' ||
+          previewItem.shopId === 'street_food' ||
+          previewItem.shopId === 'morning_breakfast';
         const previewSfState =
           previewItem.shopId === 'street_food'
             ? getStreetFoodItemState(String(previewItem.item.id))
             : null;
+        const previewBfState =
+          previewItem.shopId === 'morning_breakfast'
+            ? getBreakfastItemState(String(previewItem.item.id))
+            : null;
         const previewSfVendor =
           previewSfState?.vendorId ? getStreetFoodVendor(previewSfState.vendorId) : null;
+        const previewBfVendor =
+          previewBfState?.vendorId ? getBreakfastVendor(previewBfState.vendorId) : null;
         const previewUnassignedMaster = Boolean(
           previewItem.shopId === 'street_food' &&
             (previewSfState?.isMasterUnassigned ||
@@ -6448,6 +6806,14 @@ export function Storefront({
             (!previewSfVendor.available ||
               !previewSfVendor.enabled ||
               !previewSfVendor.scheduleStatus.isOpen)
+        );
+        const previewBfClosed = Boolean(
+          !storeSettings.breakfastSectionEnabled ||
+            !breakfastScheduleStatus.isOpen ||
+            (previewBfVendor &&
+              (!previewBfVendor.available ||
+                !previewBfVendor.enabled ||
+                !previewBfVendor.scheduleStatus.isOpen))
         );
         const previewAvail = looseItemMatch
           ? (() => {
@@ -6463,6 +6829,13 @@ export function Storefront({
                 !previewSfVendorClosed &&
                 previewSfState.available &&
                 previewSfState.enabled
+            )
+          : previewItem.shopId === 'morning_breakfast'
+          ? Boolean(
+              previewBfState &&
+                !previewBfClosed &&
+                previewBfState.available &&
+                previewBfState.enabled
             )
           : Boolean(
               previewShop?.isOpen &&

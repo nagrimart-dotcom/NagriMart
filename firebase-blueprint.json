@@ -1014,6 +1014,35 @@
           "type": "number",
           "description": "Global regular price increase percentage [0..200] applied above original restaurant selling prices when enabled."
         },
+        "breakfastSectionEnabled": {
+          "type": "boolean",
+          "description": "Whether the Morning Breakfast section is enabled on the storefront."
+        },
+        "breakfastOpenTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Default Morning Breakfast opening time in IST (24h HH:mm, e.g. 06:00)."
+        },
+        "breakfastCloseTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Default Morning Breakfast closing time in IST (24h HH:mm, e.g. 11:00)."
+        },
+        "breakfastManualOverride": {
+          "type": "string",
+          "enum": ["auto", "open", "closed"],
+          "description": "Morning Breakfast section mode: auto follows schedule, open forces open, closed forces closed."
+        },
+        "breakfastClosedMessageEn": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "English message shown when Morning Breakfast is unavailable or closed."
+        },
+        "breakfastClosedMessageHi": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Hindi message shown when Morning Breakfast is unavailable or closed."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -1358,6 +1387,250 @@
         "isCustom": {
           "type": "boolean",
           "description": "True if created via Super Admin / menu importer."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin/super-admin who updated this doc."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "vendorId",
+        "name",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "BreakfastProduct": {
+      "title": "BreakfastProduct",
+      "description": "Morning Breakfast catalog item managed by Super Admin (associated with a breakfast vendor such as Nagri Nashta Center).",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Breakfast product ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product name in English."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional product name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional short description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Breakfast category (e.g., South Indian, Light Bites, Gujarati Snacks)."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional serving unit or plate size."
+        },
+        "price": {
+          "type": "number",
+          "description": "Regular price in INR."
+        },
+        "discountPrice": {
+          "type": "number",
+          "description": "Optional discounted selling price in INR."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Cloudinary or local image URL."
+        },
+        "isVeg": {
+          "type": "boolean",
+          "description": "Whether the breakfast item is vegetarian (true = veg, false = non-veg)."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether product is currently in stock."
+        },
+        "stockQty": {
+          "type": "integer",
+          "description": "Optional stock count."
+        },
+        "stockNote": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional short freshness or stock note."
+        },
+        "vendorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Breakfast vendor identifier (e.g., nagri_nashta_center)."
+        },
+        "vendorName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Breakfast vendor display name in English."
+        },
+        "vendorNameHi": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Breakfast vendor display name in Hindi."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether visible to customers."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin panel."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin/super-admin who updated this doc."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "productId",
+        "name",
+        "category",
+        "price",
+        "available",
+        "enabled",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "BreakfastVendor": {
+      "title": "BreakfastVendor",
+      "description": "Morning Breakfast vendor/center inside Nagri Mart (e.g., Nagri Nashta Center) with independent IST operating hours.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Breakfast vendor ID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Vendor name in English (e.g., Nagri Nashta Center)."
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional vendor name in Hindi."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional short vendor description."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional stall/shop location."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional vendor logo/photo URL."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the vendor is currently open for Morning Breakfast orders."
+        },
+        "openTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Daily opening time in IST (24h HH:mm, e.g. 06:00)."
+        },
+        "closeTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Daily closing time in IST (24h HH:mm, e.g. 11:00)."
+        },
+        "openMinutes": {
+          "type": "integer",
+          "description": "Opening time in minutes since midnight IST [0..1439]."
+        },
+        "closeMinutes": {
+          "type": "integer",
+          "description": "Closing time in minutes since midnight IST [0..1439]."
+        },
+        "timezone": {
+          "type": "string",
+          "enum": ["Asia/Kolkata"],
+          "description": "Timezone used for vendor operating schedule enforcement."
+        },
+        "scheduleEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic operating hours enforcement is enabled for this vendor."
+        },
+        "manualOverride": {
+          "type": "string",
+          "enum": ["auto", "open", "closed"],
+          "description": "Vendor operating mode: auto follows schedule, open forces open, closed forces closed."
+        },
+        "weeklySchedule": {
+          "type": "object",
+          "description": "Optional Monday-Sunday per-day schedule overrides ({ enabled, openTime, closeTime })."
+        },
+        "scheduleUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vendor operating schedule was updated."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the vendor is visible on the storefront."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft delete flag."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created via Super Admin."
         },
         "sortOrder": {
           "type": "integer",
@@ -1912,6 +2185,14 @@
     "/streetFoodProducts/{productId}": {
       "schema": { "$ref": "#/entities/StreetFoodProduct" },
       "description": "Public real-time Street Food vendor product listings managed by Super Admin (optionally linked via masterProductId)."
+    },
+    "/breakfastVendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/BreakfastVendor" },
+      "description": "Public real-time Morning Breakfast vendors (such as Nagri Nashta Center) with individual IST schedules managed by Super Admin."
+    },
+    "/breakfastProducts/{productId}": {
+      "schema": { "$ref": "#/entities/BreakfastProduct" },
+      "description": "Public real-time Morning Breakfast product listings managed by Super Admin."
     },
     "/restaurants/{restaurantId}": {
       "schema": { "$ref": "#/entities/Restaurant" },
