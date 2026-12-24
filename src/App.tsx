@@ -13,6 +13,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './components/LoginPage';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { MascotLoadingScreen } from './components/MascotWidgets';
 
 const Storefront = lazy(() =>
   import('./components/Storefront').then((m) => ({ default: m.Storefront }))
@@ -32,16 +33,7 @@ const AdminDashboardModal = lazy(() =>
 );
 
 function AppChunkFallback() {
-  return (
-    <div className="min-h-screen bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center p-6">
-      <div className="text-center">
-        <div className="w-8 h-8 border-2 border-[#092558] dark:border-[#3B82F6] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium text-[#64748B] dark:text-slate-400">
-          Loading Nagri Mart...
-        </p>
-      </div>
-    </div>
-  );
+  return <MascotLoadingScreen />;
 }
 
 function parseAdminRoute(pathname: string):
@@ -318,16 +310,7 @@ function NagriMartApp() {
   };
 
   if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#FAF6EF] dark:bg-[#0C1322] flex items-center justify-center p-6">
-        <div className="text-center">
-          <div className="w-8 h-8 border-2 border-[#092558] dark:border-[#3B82F6] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-[#64748B] dark:text-slate-400">
-            Loading Nagri Mart...
-          </p>
-        </div>
-      </div>
-    );
+    return <MascotLoadingScreen />;
   }
 
   if (!user && !guestMode) {
@@ -381,6 +364,9 @@ function NagriMartApp() {
           onOpenLogin={() => setGuestMode(false)}
           onOpenAccount={() => setShowAccountModal(true)}
           onOpenAdmin={handleOpenAdmin}
+          hideMascotButton={Boolean(
+            needsContactOnboarding || showAccountModal || showAdminModal
+          )}
         />
       </Suspense>
       {needsContactOnboarding && (

@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeCustomerOrderWithHistory } from '../services/recentOrders';
 import {
+  AppuHowToOrderModal,
+  MascotAddToCartPop,
+  MascotClosedNote,
+  MascotFloatingButton,
+  MascotInlineState,
+  MascotWhatsAppNotice,
+} from './MascotWidgets';
+import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -120,7 +128,6 @@ import {
   WishlistPageView,
 } from './mobile/MobileShoppingViews';
 import { CategoriesPage } from './mobile/CategoriesPage';
-import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 type ViewState =
   | { v: 'home' }
@@ -240,6 +247,7 @@ interface StorefrontProps {
   onOpenLogin: () => void;
   onOpenAccount: () => void;
   onOpenAdmin: () => void;
+  hideMascotButton?: boolean;
 }
 
 export function Storefront({
@@ -248,6 +256,7 @@ export function Storefront({
   onOpenLogin,
   onOpenAccount,
   onOpenAdmin,
+  hideMascotButton = false,
 }: StorefrontProps) {
   const { user, profile, isAdmin, isSuperAdmin, isRestaurantAdmin, signOut, updateUserProfile } =
     useAuth();
@@ -322,6 +331,34 @@ export function Storefront({
   const [sendingOrder, setSendingOrder] = useState(false);
   const [orderNotice, setOrderNotice] = useState('');
   const [orderErrorNotice, setOrderErrorNotice] = useState('');
+  const [showAddMascot, setShowAddMascot] = useState(false);
+  const [showWhatsAppMascot, setShowWhatsAppMascot] = useState(false);
+  const addMascotTimerRef = useRef<number | null>(null);
+  const triggerAddMascot = useCallback(() => {
+    setShowAddMascot(false);
+    if (addMascotTimerRef.current !== null) {
+      window.clearTimeout(addMascotTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      setShowAddMascot(true);
+      addMascotTimerRef.current = window.setTimeout(() => {
+        setShowAddMascot(false);
+        addMascotTimerRef.current = null;
+      }, 1500);
+    });
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (addMascotTimerRef.current !== null) {
+        window.clearTimeout(addMascotTimerRef.current);
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (!showCart) {
+      setShowWhatsAppMascot(false);
+    }
+  }, [showCart]);
   const [addonSuggestionDeclined, setAddonSuggestionDeclined] = useState(false);
   const [deliveryOtp, setDeliveryOtp] = useState<string>(() => generateDeliveryOtp());
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -668,8 +705,9 @@ export function Storefront({
 
       const cartKey = `grocery|${metaId}|Full`;
       setCart((prev) => ({ ...prev, [cartKey]: (prev[cartKey] || 0) + 1 }));
+      triggerAddMascot();
     },
-    []
+    [triggerAddMascot]
   );
 
   const loosePackCountMap = useMemo(() => {
@@ -741,6 +779,7 @@ export function Storefront({
       }
       const key = `${shopItem}|${size}`;
       setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
+      triggerAddMascot();
     },
     [
       addLooseToCart,
@@ -750,6 +789,7 @@ export function Storefront({
       getLooseGroceryItemState,
       getStreetFoodItemState,
       getStreetFoodVendor,
+      triggerAddMascot,
     ]
   );
 
@@ -762,7 +802,8 @@ export function Storefront({
       return;
     }
     setCart((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
-  }, []);
+    triggerAddMascot();
+  }, [triggerAddMascot]);
 
   const changeQty = useCallback(
     (cartKey: string, delta: number) => {
@@ -1528,6 +1569,7 @@ export function Storefront({
   const handleWhatsAppCheckout = async () => {
     setOrderNotice('');
     setOrderErrorNotice('');
+    setShowWhatsAppMascot(false);
 
     if (
       !storeSettings.orderingEnabled ||
@@ -1853,6 +1895,7 @@ export function Storefront({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    setShowWhatsAppMascot(true);
   };
 
   const triggerPhotoPick = (key: string) => {
@@ -3612,15 +3655,18 @@ export function Storefront({
                 </p>
               </div>
             </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white text-xs font-bold shrink-0 self-start sm:self-center cursor-pointer"
-              >
-                {lang === 'hi' ? 'स्टोर मैनेज करें' : 'Manage Store'}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-center shrink-0">
+              <MascotClosedNote compact />
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="px-4 py-2 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  {lang === 'hi' ? 'स्टोर मैनेज करें' : 'Manage Store'}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -3745,8 +3791,13 @@ export function Storefront({
             </div>
 
             {filteredMobileRestaurants.length === 0 ? (
-              <div className="md:hidden bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
-                {t('nothing')}
+              <div className="md:hidden bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center">
+                <MascotInlineState
+                  image="surprised"
+                  message="Yeh item nahi mila."
+                  subtitle={t('nothing')}
+                  compact
+                />
               </div>
             ) : (
               <MobileRestaurantGrid
@@ -3769,8 +3820,12 @@ export function Storefront({
 
             {/* Desktop Restaurant Cards */}
             {filteredMobileRestaurants.length === 0 ? (
-              <div className="hidden md:block bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-8 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
-                {t('nothing')}
+              <div className="hidden md:block bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-8 text-center">
+                <MascotInlineState
+                  image="surprised"
+                  message="Yeh item nahi mila."
+                  subtitle={t('nothing')}
+                />
               </div>
             ) : (
             <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
@@ -4830,8 +4885,13 @@ export function Storefront({
 
                 {/* Two-Column Mobile Product / Food Grid (Packaged Grocery & Restaurants) */}
                 {mobileShopItems.length === 0 && mobileLooseItems.length === 0 ? (
-                  <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-2">
-                    <p className="text-sm font-medium text-[#64748B] dark:text-[#94A3B8]">{t('nothing')}</p>
+                  <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center space-y-2.5">
+                    <MascotInlineState
+                      image="surprised"
+                      message="Yeh item nahi mila."
+                      subtitle={t('nothing')}
+                      compact
+                    />
                     {hasActiveMobileFilter && (
                       <button
                         type="button"
@@ -5349,9 +5409,13 @@ export function Storefront({
             )}
 
             {filteredItems.length === 0 && filteredLooseItems.length === 0 ? (
-              <p className="text-base text-[#64748B] dark:text-[#94A3B8] py-8 text-center bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A]">
-                {t('nothing')}
-              </p>
+              <div className="py-8 px-4 text-center bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A]">
+                <MascotInlineState
+                  image="surprised"
+                  message="Yeh item nahi mila."
+                  subtitle={t('nothing')}
+                />
+              </div>
             ) : filteredItems.length > 0 ? (
               <div className="space-y-3">
                 {currentShop.id === 'grocery' && filteredLooseItems.length > 0 && (
@@ -5733,6 +5797,23 @@ export function Storefront({
         onChange={handleFileChange}
       />
 
+      {/* Non-blocking happy mascot pop-up on add to cart (1.5s) */}
+      <MascotAddToCartPop visible={showAddMascot} />
+
+      {/* Interactive small mascot button in bottom-left corner */}
+      <MascotFloatingButton
+        hidden={Boolean(
+          hideMascotButton ||
+            showCart ||
+            showHow ||
+            showDrawer ||
+            showProfileMenu ||
+            previewItem ||
+            showMobileFilter
+        )}
+        hasCartBar={totals.n > 0}
+      />
+
       {/* Sticky Bottom Cart Bar — Desktop (>= 768px) */}
       {totals.n > 0 && (
         <div className="hidden md:block fixed left-0 right-0 bottom-0 z-30 bg-white dark:bg-[#091120] border-t border-[#EAE4D8] dark:border-[#1E2B45] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(9,37,88,0.08)] dark:shadow-[0_-6px_20px_rgba(0,0,0,0.45)]">
@@ -5840,6 +5921,22 @@ export function Storefront({
               </button>
             </div>
 
+            {totals.n === 0 ? (
+              <div className="py-6 text-center space-y-4">
+                <MascotInlineState
+                  image="sad"
+                  message="Cart khali hai. Kuch add karo na?"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCart(false)}
+                  className="px-6 py-2.5 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm cursor-pointer"
+                >
+                  {t('keep')}
+                </button>
+              </div>
+            ) : (
+            <>
             {Object.entries(groupedCart).map(([sid, keys]) => {
               const sh =
                 sid === 'combo'
@@ -6328,6 +6425,8 @@ export function Storefront({
               <p className="mt-2 text-xs font-semibold text-[#16A34A] dark:text-[#22C55E]">{orderNotice}</p>
             )}
 
+            {showWhatsAppMascot && <MascotWhatsAppNotice />}
+
             {orderErrorNotice && (
               <div className="mt-3 p-3 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-300">
                 {orderErrorNotice}
@@ -6377,13 +6476,16 @@ export function Storefront({
             })()}
 
             {!storeSettings.orderingEnabled && (
-              <div className="mt-3 p-3 rounded-2xl bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#FF8500] dark:border-[#63502A] text-xs text-[#092558] dark:text-[#F5EFE6]">
-                <span className="font-bold">
-                  {lang === 'hi' ? 'स्टोर अभी बंद है: ' : 'Store Paused: '}
-                </span>
-                <span>
-                  {lang === 'hi' ? storeSettings.closedMessageHi : storeSettings.closedMessageEn}
-                </span>
+              <div className="mt-3 p-3 rounded-2xl bg-[#F7E8CC] dark:bg-[#1A1916] border border-[#FF8500] dark:border-[#63502A] text-xs text-[#092558] dark:text-[#F5EFE6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <span className="font-bold">
+                    {lang === 'hi' ? 'स्टोर अभी बंद है: ' : 'Store Paused: '}
+                  </span>
+                  <span>
+                    {lang === 'hi' ? storeSettings.closedMessageHi : storeSettings.closedMessageEn}
+                  </span>
+                </div>
+                <MascotClosedNote compact />
               </div>
             )}
 
@@ -6426,6 +6528,8 @@ export function Storefront({
             >
               {t('keep')}
             </button>
+            </>
+            )}
           </div>
         </div>
       )}
@@ -6727,92 +6831,16 @@ export function Storefront({
 
       {/* How To Order Modal */}
       {showHow && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowHow(false);
-              try {
-                localStorage.setItem('nm_help_seen', '1');
-              } catch {
-                // ignore
-              }
+        <AppuHowToOrderModal
+          onClose={() => {
+            setShowHow(false);
+            try {
+              localStorage.setItem('nm_help_seen', '1');
+            } catch {
+              // ignore
             }
           }}
-        >
-          <div className="bg-[#FAF6EF] dark:bg-[#131C2E] rounded-[24px] max-w-md w-full max-h-[88dvh] overflow-y-auto border border-[#EAE4D8] dark:border-[#22304A] shadow-2xl nm-fade-up">
-            <div className="relative w-full aspect-[16/9] bg-[#DFF0FF] dark:bg-[#1B2740] overflow-hidden">
-              <img
-                src={scooterDeliveryImg}
-                alt={lang === 'hi' ? 'नागरी मार्ट डिलीवरी' : 'NagriMart delivery'}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain object-center block"
-              />
-              <button
-                type="button"
-                onClick={() => setShowHow(false)}
-                aria-label="Close"
-                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#0A2558]/85 text-white flex items-center justify-center hover:bg-[#0A2558] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5">
-              <h3 className="font-display text-xl font-extrabold text-[#092558] dark:text-white">
-                {lang === 'hi' ? 'ऑर्डर कैसे करें?' : 'How to order?'}
-              </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 mb-4">{t('howSub')}</p>
-              <div className="space-y-3">
-                {[
-                  [t('s1t'), t('s1d')],
-                  [t('s2t'), t('s2d')],
-                  [t('s3t'), t('s3d')],
-                  [t('s4t'), t('s4d')],
-                  [t('s5t'), t('s5d')],
-                ].map(([title, desc], idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start gap-3 pb-3 border-b border-[#EAE4D8] dark:border-[#22304A] last:border-0"
-                  >
-                    <div className="w-7 h-7 rounded-full bg-[#FF8500] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                      {idx + 1}
-                    </div>
-                    <div className="text-xs sm:text-sm leading-relaxed">
-                      <div className="font-display font-bold text-[#092558] dark:text-white">{title}</div>
-                      <div className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                      {desc.split(/(<em>.*?<\/em>)/g).map((part, i) =>
-                        part.startsWith('<em>') && part.endsWith('</em>') ? (
-                          <strong key={i} className="font-semibold text-[#092558] dark:text-white">
-                            {part.slice(4, -5)}
-                          </strong>
-                        ) : (
-                          <React.Fragment key={i}>{part}</React.Fragment>
-                        )
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowHow(false);
-                  try {
-                    localStorage.setItem('nm_help_seen', '1');
-                  } catch {
-                    // ignore
-                  }
-                }}
-                className="w-full mt-4 py-3 rounded-full bg-[#0A2558] dark:bg-[#1B3261] dark:border dark:border-[#D4A44A]/50 text-white font-display font-bold text-sm hover:bg-[#133575] cursor-pointer"
-              >
-                {t('gotIt')}
-              </button>
-            </div>
-          </div>
-        </div>
+        />
       )}
     </div>
   );

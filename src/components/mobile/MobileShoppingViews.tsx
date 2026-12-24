@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LangCode } from '../../contexts/AuthContext';
+import { MascotInlineState } from '../MascotWidgets';
 import type { PromotionalOffer } from '../../contexts/MarketingContext';
 import type {
   GroceryCatalogItem,
@@ -819,10 +820,17 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
 
       {scopeTab === 'street_food' ? (
         activeStreetFoodCats.length === 0 ? (
-          <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
-            {lang === 'hi'
-              ? 'कोई स्ट्रीट फूड कैटेगरी नहीं मिली।'
-              : 'No matching street food categories found.'}
+          <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center">
+            <MascotInlineState
+              image="surprised"
+              message="Yeh item nahi mila."
+              subtitle={
+                lang === 'hi'
+                  ? 'कोई स्ट्रीट फूड कैटेगरी नहीं मिली।'
+                  : 'No matching street food categories found.'
+              }
+              compact
+            />
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -965,18 +973,32 @@ export const CategoriesPageView = React.memo(function CategoriesPageView({
               </div>
             </div>
           ) : activeLooseCats.length === 0 ? (
-            <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
-              {lang === 'hi'
-                ? 'खोज के अनुसार कोई कैटेगरी नहीं मिली।'
-                : 'No matching grocery categories found.'}
+            <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center">
+              <MascotInlineState
+                image="surprised"
+                message="Yeh item nahi mila."
+                subtitle={
+                  lang === 'hi'
+                    ? 'खोज के अनुसार कोई कैटेगरी नहीं मिली।'
+                    : 'No matching grocery categories found.'
+                }
+                compact
+              />
             </div>
           ) : null}
         </div>
       ) : activeRestCats.length === 0 ? (
-        <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
-          {lang === 'hi'
-            ? 'इस रेस्टोरेंट में कोई मिलान करने वाली कैटेगरी नहीं मिली।'
-            : 'No matching categories found for this restaurant.'}
+        <div className="bg-white dark:bg-[#131C2E] rounded-[20px] border border-[#EAE4D8] dark:border-[#22304A] p-6 text-center">
+          <MascotInlineState
+            image="surprised"
+            message="Yeh item nahi mila."
+            subtitle={
+              lang === 'hi'
+                ? 'इस रेस्टोरेंट में कोई मिलान करने वाली कैटेगरी नहीं मिली।'
+                : 'No matching categories found for this restaurant.'
+            }
+            compact
+          />
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">

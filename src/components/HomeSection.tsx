@@ -8,10 +8,10 @@ import { resolveRestaurantDisplayRegularPrice } from '../utils/displayPrice';
 import { FoodDietBadgeOverlay } from './FoodDietBadgeOverlay';
 import { HeroFloatingCarousel } from './HeroFloatingCarousel';
 import { SmartComboCard } from './SmartComboCard';
+import { AppuHowToOrderScene } from './MascotWidgets';
 import restaurantsPlateImg from '../assets/images/card_restaurants_plate_3d_1796461808584.jpg';
 import groceryCartImg from '../assets/images/card_grocery_cart_3d_1796461809310.jpg';
 import streetFoodPlatterImg from '../assets/images/card_street_food_3d_1797408876143.jpg';
-import scooterDeliveryImg from '../assets/images/banner_scooter_delivery_3d_1796461809632.jpg';
 
 interface HomeSectionProps {
   lang: LangCode;
@@ -836,29 +836,8 @@ export const HomeSection = React.memo(function HomeSection({
             </div>
           </div>
 
-          {/* Right Delivery Scooter Illustration */}
-          <div className="w-full sm:w-56 md:w-64 lg:w-72 aspect-[16/9] shrink-0 relative overflow-hidden bg-[#DFF0FF] dark:bg-[#131C2E]">
-            <img
-              src={scooterDeliveryImg}
-              alt={
-                lang === 'hi'
-                  ? 'ऑरेंज स्कूटर पर नागरी मार्ट डिलीवरी राइडर'
-                  : 'NagriMart delivery rider on an orange scooter'
-              }
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain object-center block group-hover:scale-[1.03] transition-transform duration-200"
-            />
-            <div
-              aria-hidden="true"
-              className="hidden sm:block absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#EBF5FF] dark:from-[#182A48] to-transparent pointer-events-none"
-            />
-            <div
-              aria-hidden="true"
-              className="sm:hidden absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-[#EBF5FF] dark:from-[#182A48] to-transparent pointer-events-none"
-            />
-          </div>
+          {/* Right Appu Mascot City & Road Scene */}
+          <AppuHowToOrderScene />
         </button>
       </section>
     </div>

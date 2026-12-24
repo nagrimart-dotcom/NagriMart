@@ -125,6 +125,87 @@
   }
 }
 
+@keyframes nm-mascot-bounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  45% {
+    transform: translateY(-14px) scale(0.98, 1.03);
+  }
+  55% {
+    transform: translateY(-12px) scale(1, 1);
+  }
+  92% {
+    transform: translateY(0px) scale(1.04, 0.96);
+  }
+}
+
+@keyframes nm-road-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes nm-mascot-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04);
+  }
+  28%, 82% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+}
+
+@keyframes nm-mascot-tap-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-9px) scale(1.08);
+  }
+  55% {
+    transform: translateY(0) scale(0.95);
+  }
+  78% {
+    transform: translateY(-4px) scale(1.03);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nm-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nm-appu-gentle-bounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
 .nm-float {
   animation: nm-float 5.5s ease-in-out infinite;
 }
@@ -133,9 +214,45 @@
   animation: nm-fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.nm-mascot-bounce {
+  animation: nm-mascot-bounce 0.85s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.nm-appu-gentle-bounce {
+  animation: nm-appu-gentle-bounce 2.2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.nm-road-scroll {
+  animation: nm-road-scroll 0.9s linear infinite;
+}
+
+.nm-mascot-pop {
+  animation: nm-mascot-pop 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center bottom;
+}
+
+.nm-mascot-tap-bounce {
+  animation: nm-mascot-tap-bounce 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center bottom;
+}
+
+.nm-bubble-pop {
+  animation: nm-bubble-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: left bottom;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nm-float,
-  .nm-fade-up {
+  .nm-fade-up,
+  .nm-mascot-bounce,
+  .nm-appu-gentle-bounce,
+  .nm-road-scroll,
+  .nm-mascot-pop,
+  .nm-mascot-tap-bounce,
+  .nm-bubble-pop {
     animation: none !important;
   }
 }
+

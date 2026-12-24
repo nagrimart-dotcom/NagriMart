@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
 import type { LangCode } from '../contexts/AuthContext';
 import heroFoodImgFallback from '../assets/images/hero_food_grocery_3d_1796461809036.jpg';
+import { MASCOT_IMAGES } from './MascotWidgets';
 
 export interface HeroCarouselSlide {
   id: string;
@@ -9,8 +10,9 @@ export interface HeroCarouselSlide {
   fallbackSrc: string;
   altEn: string;
   altHi: string;
-  fit: 'cover' | 'contain-ambient';
+  fit: 'cover' | 'contain-ambient' | 'mascot-banner';
   ambientBgClass: string;
+  caption?: string;
 }
 
 const HERO_CAROUSEL_SLIDES: HeroCarouselSlide[] = [
@@ -58,6 +60,17 @@ const HERO_CAROUSEL_SLIDES: HeroCarouselSlide[] = [
     altHi: 'ताज़ा दूध, डेयरी उत्पाद और रोज़मर्रा की ज़रूरी वस्तुएँ',
     fit: 'cover',
     ambientBgClass: 'bg-[#EEF1F5] dark:bg-[#131C2E]',
+  },
+  {
+    id: 'mascot-namaste',
+    webpSrc: MASCOT_IMAGES.hello,
+    fallbackSrc: MASCOT_IMAGES.hello,
+    altEn: 'Namaste! Kya mangaoge?',
+    altHi: 'Namaste! Kya mangaoge?',
+    fit: 'mascot-banner',
+    ambientBgClass:
+      'bg-gradient-to-br from-[#FFF3DC] via-[#FAF6EF] to-[#FFE2B2] dark:from-[#0F1B33] dark:via-[#131C2E] dark:to-[#1B2B4A]',
+    caption: 'Namaste! Kya mangaoge?',
   },
 ];
 
@@ -387,6 +400,24 @@ export const HeroFloatingCarousel = React.memo(function HeroFloatingCarousel({
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#FFF3DC] to-[#FFE2B2] dark:from-[#131C2E] dark:to-[#1B2B4A] text-[#092558] dark:text-white px-4 text-center">
                   <ShoppingBag className="w-9 h-9 text-[#FF8500]" />
                   <span className="font-display font-bold text-sm">{altText}</span>
+                </div>
+              ) : slide.fit === 'mascot-banner' ? (
+                <div className="w-full h-full flex items-center justify-center gap-3 sm:gap-5 px-4 sm:px-6 pb-6 pt-3">
+                  <img
+                    src={slide.webpSrc}
+                    alt={altText}
+                    loading="eager"
+                    fetchPriority="low"
+                    decoding="async"
+                    draggable={false}
+                    onError={() => handleImageError(slide.id)}
+                    className="h-[78%] max-h-[210px] w-auto object-contain shrink-0 pointer-events-none select-none drop-shadow-[0_6px_14px_rgba(9,37,88,0.16)] dark:drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]"
+                  />
+                  <div className="min-w-0 text-left">
+                    <p className="font-display font-extrabold text-lg sm:text-2xl text-[#092558] dark:text-white leading-tight">
+                      {slide.caption || altText}
+                    </p>
+                  </div>
                 </div>
               ) : slide.fit === 'contain-ambient' ? (
                 <>
